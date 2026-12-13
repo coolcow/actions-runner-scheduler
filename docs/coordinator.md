@@ -153,7 +153,8 @@ configuration it reads:
 - `0` for a reserve: the node gets a job only when no other node would start it at once.
 
 A node with a [warm runner](how-it-works.md#warm-runners) idle for the class goes before all
-others, whatever its weight: the job starts there without a runner to start first. The journal
+others, whatever its weight: the job starts there without a runner to start first. A reserve
+(preference 0) is the exception: it still gets a job only when no other node would start it. The journal
 then says `build-2 has a warm runner for it`.
 
 What does not change: the order of the jobs (priority, aging), the reservation on each node, and

@@ -485,7 +485,7 @@ func (m *Manager) plan(ctx context.Context) {
 		s := m.classes[r.Name]
 		names := m.idleRunners(s, r.Count)
 		if len(names) > 0 {
-			m.record(Event{Kind: EventRetire, Class: r.Name, Count: len(names), Reason: m.retireReason(d)})
+			m.record(Event{Kind: EventRetire, Class: r.Name, Count: len(names), Reason: r.Reason, Blocker: r.For})
 		}
 		for _, n := range names {
 			s.runners[n].leaving = true
@@ -707,15 +707,19 @@ func (m *Manager) reconcile(ctx context.Context) {
 			}
 			over = max(over, min(adopted, len(s.runners)-s.assigned))
 		}
-		for n, r := range s.runners {
-			if over <= 0 {
-				break
-			}
-			idleNow := !r.busy || r.adopted && m.Release != nil
-			if idleNow && !r.leaving && !r.ready.IsZero() && m.now().Sub(r.started) > m.StartGrace {
-				r.leaving = true
-				surplus = append(surplus, idle{s.cfg.Name, n})
-				over--
+		// Adopted runners first: GitHub has yet to say whether they have a job, and a warm
+		// runner the class keeps stays.
+		for _, adopted := range []bool{true, false} {
+			for n, r := range s.runners {
+				if over <= 0 {
+					break
+				}
+				idleNow := !r.busy || r.adopted && m.Release != nil
+				if r.adopted == adopted && idleNow && !r.leaving && !r.ready.IsZero() && m.now().Sub(r.started) > m.StartGrace {
+					r.leaving = true
+					surplus = append(surplus, idle{s.cfg.Name, n})
+					over--
+				}
 			}
 		}
 		m.updateWaiting(s)
@@ -809,23 +813,6 @@ func (m *Manager) idleRunners(s *classState, n int) []string {
 	return names[:min(n, len(names))]
 }
 
-// retireReason says why the planner retires idle runners, for the decision log. The caller holds
-// m.mu.
-func (m *Manager) retireReason(d plan.Decision) string {
-	for _, h := range d.Holds {
-		if h.Reason == plan.ReasonBudget {
-			return "room for " + h.Name
-		}
-	}
-	for _, n := range m.order {
-		s := m.classes[n]
-		if s.cfg.Exclusive && (s.waiting() > 0 || len(s.runners) > 0) {
-			return "exclusive " + n
-		}
-	}
-	return "budget"
-}
-
 // Connected records that the class's listener has a session with GitHub.
 func (m *Manager) Connected(class string) {
 	m.mu.Lock()
@@ -886,8 +873,10 @@ type ClassStatus struct {
 	Priority           int  `json:"priority"`
 	ConfiguredPriority *int `json:"configuredPriority,omitempty"`
 	Exclusive          bool `json:"exclusive,omitempty"`
-	// Warm is how many idle runners the class keeps for jobs to come (config.Class.Warm).
+	// Warm is how many idle runners the class keeps for jobs to come (config.Class.Warm); Idle
+	// is how many runners wait for a job now, without those on their way out.
 	Warm int `json:"warm,omitempty"`
+	Idle int `json:"idle,omitempty"`
 	// Paused: an override pauses the class on this host; it starts no new runner.
 	Paused bool `json:"paused,omitempty"`
 	// Coordinated: the class takes its jobs from the coordinator (Manager.Coordinated).
@@ -1016,10 +1005,14 @@ func (m *Manager) status() Status {
 			p := s.cfg.Priority
 			cs.ConfiguredPriority = &p
 		}
+		leaving := 0
 		for n, r := range s.runners {
 			rs := RunnerStatus{Name: n, Started: r.started, Busy: r.busy, Job: r.job, Usage: r.usage}
 			if r.busy {
 				cs.Busy++
+			}
+			if r.leaving {
+				leaving++
 			}
 			if !r.busySince.IsZero() {
 				t := r.busySince
@@ -1027,6 +1020,7 @@ func (m *Manager) status() Status {
 			}
 			cs.RunnerList = append(cs.RunnerList, rs)
 		}
+		cs.Idle = max(0, len(s.runners)-leaving-s.assigned)
 		sort.Slice(cs.RunnerList, func(i, j int) bool { return cs.RunnerList[i].Started.Before(cs.RunnerList[j].Started) })
 		if s.hold != nil {
 			h := *s.hold

@@ -70,7 +70,7 @@ func TestWaitingJobGetsTheRoomOfWarmRunners(t *testing.T) {
 		t.Fatalf("used %+v of %+v", st.Used, st.Budget)
 	}
 	ev := m.State().Events
-	if !slices.ContainsFunc(ev, func(e Event) bool { return e.Kind == EventRetire && e.Reason == "room for e2e" }) {
+	if !slices.ContainsFunc(ev, func(e Event) bool { return e.Kind == EventRetire && e.Reason == "room" && e.Blocker == "e2e" }) {
 		t.Fatalf("no retire event: %+v", ev)
 	}
 }
@@ -130,6 +130,30 @@ func TestRoomsNameTheWarmRunners(t *testing.T) {
 	for _, r := range m.Rooms([]string{"check"}) {
 		if r.Idle != 2 || r.Start != 6 {
 			t.Fatalf("check %+v: two warm runners and four more units", r)
+		}
+	}
+}
+
+func TestIdleRunnersTakeNoJobWhileAnotherClassRunsExclusively(t *testing.T) {
+	host := `{"name":"test","reserveCpus":2,"classes":[
+ {"name":"release","repo":"https://github.com/o/a","labels":["release"],"weight":2,"priority":1,"exclusive":true,"runner":{"image":"i","command":["/run.sh"]}},
+ {"name":"check","repo":"https://github.com/o/a","labels":["check"],"weight":1,"priority":6,"warm":1,"runner":{"image":"i","command":["/run.sh"]}}]}`
+	m, rt, _ := newTestHost(t, host)
+	ctx := context.Background()
+	m.schedule(ctx)
+	if rt.count("check") != 1 {
+		t.Fatalf("running %v", rt.running)
+	}
+	for _, r := range m.Rooms([]string{"check"}) {
+		if r.Idle != 1 {
+			t.Fatalf("check %+v", r)
+		}
+	}
+	m.Statistics("release", stats(1))
+	m.schedule(ctx)
+	for _, r := range m.Rooms([]string{"check"}) {
+		if r.Idle != 0 || r.Start != 0 {
+			t.Fatalf("check %+v while release runs alone", r)
 		}
 	}
 }

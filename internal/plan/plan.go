@@ -126,9 +126,29 @@ type Decision struct {
 	Warm []Start
 	// Retire are idle runners to remove now: their room is needed by a waiting job, by an
 	// exclusive class, or because the budget shrank below what the runners take. Only idle
-	// runners are named; one that took a job in the meantime stays.
-	Retire []Start
+	// runners are meant; one that took a job in the meantime stays.
+	Retire []Retire
 }
+
+// Retire says: remove Count idle runners of class Name, for Reason.
+type Retire struct {
+	Name  string
+	Count int
+	// Reason is RetireBudget, RetireExclusive or RetireRoom; For names the class that needs the
+	// room (exclusive, room).
+	Reason string
+	For    string
+}
+
+// Reasons to retire idle runners.
+const (
+	// RetireBudget: the budget shrank below what the runners take (load beside them).
+	RetireBudget = "budget"
+	// RetireExclusive: an exclusive class runs alone.
+	RetireExclusive = "exclusive"
+	// RetireRoom: a waiting job of another class fits once they are gone.
+	RetireRoom = "room"
+)
 
 // Decide returns the runners to start now.
 func Decide(budget Budget, states []ClassState, now time.Time) []Start {
@@ -158,13 +178,16 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 	// demand: the class has jobs without a runner, here or on their way back.
 	demand := func(s ClassState) bool { return !s.Paused && (s.Waiting() > 0 || s.Expected > 0) }
 
+	// An exclusive class counts while it has demand or runners with a job; its own idle runners
+	// do not make it exclusive.
 	exclusive := ""
 	for _, s := range states {
-		if s.Exclusive && (demand(s) || s.Runners > 0) && exclusive == "" {
+		if s.Exclusive && (demand(s) || min(s.Runners, s.Assigned) > 0) && exclusive == "" {
 			exclusive = s.Name
 		}
 	}
 
+	var d Decision
 	// idle is what each class has idle and keeps in this round; freed is the room of the idle
 	// runners retired in this round, free once they are gone.
 	idle := map[string]int{}
@@ -173,13 +196,23 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 			idle[s.Name] = n
 		}
 	}
+	// Runners already on their way out free their room too.
 	freed, freedMem := 0, 0
-	retired := map[string]int{}
-	retire := func(s ClassState, n int) {
+	for _, s := range states {
+		freed += s.Leaving * s.Weight
+		freedMem += s.Leaving * s.MemoryMB
+	}
+	retire := func(s ClassState, n int, reason, of string) {
 		idle[s.Name] -= n
-		retired[s.Name] += n
 		freed += n * s.Weight
 		freedMem += n * s.MemoryMB
+		for i, r := range d.Retire {
+			if r.Name == s.Name && r.Reason == reason && r.For == of {
+				d.Retire[i].Count += n
+				return
+			}
+		}
+		d.Retire = append(d.Retire, Retire{Name: s.Name, Count: n, Reason: reason, For: of})
 	}
 	// donors give idle runners up, the least urgent class first.
 	donors := slices.Clone(states)
@@ -192,14 +225,14 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 	// The budget shrank below what the runners take (load beside them grew): idle runners go.
 	for _, s := range donors {
 		for idle[s.Name] > 0 && (used-freed > budget.CPU || usedMem-freedMem > budget.MemoryMB) {
-			retire(s, 1)
+			retire(s, 1, RetireBudget, "")
 		}
 	}
 	// An exclusive class runs alone: idle runners of the others go.
 	if exclusive != "" {
 		for _, s := range donors {
 			if !s.Exclusive && idle[s.Name] > 0 {
-				retire(s, idle[s.Name])
+				retire(s, idle[s.Name], RetireExclusive, exclusive)
 			}
 		}
 	}
@@ -227,7 +260,7 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 			}
 			for _, d := range donors {
 				if take[d.Name] > 0 {
-					retire(d, take[d.Name])
+					retire(d, take[d.Name], RetireRoom, s.Name)
 				}
 			}
 			claimed += s.Weight
@@ -239,7 +272,6 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 		state     ClassState
 		effective int
 	}
-	var d Decision
 	var queue []candidate
 	for _, s := range states {
 		if s.Paused {
@@ -354,11 +386,6 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 			if n > 0 {
 				d.Warm = append(d.Warm, Start{Name: s.Name, Count: n})
 			}
-		}
-	}
-	for _, s := range donors {
-		if n := retired[s.Name]; n > 0 {
-			d.Retire = append(d.Retire, Start{Name: s.Name, Count: n})
 		}
 	}
 	return d

@@ -60,7 +60,7 @@ function reason(c) {
 function eventText(e) {
   switch (e.kind) {
     case "start": return e.reason === "warm" ? e.count + " warm runner(s) started, ready for jobs to come" : e.count + " runner(s) started";
-    case "retire": return e.count + " idle runner(s) gave way" + (e.reason ? " – " + e.reason : "");
+    case "retire": return e.count + " idle runner(s) gave way – " + ({ room: "room for " + e.blocker, exclusive: e.blocker + " exclusive", budget: "budget shrank" }[e.reason] || e.reason);
     case "hold": return e.count + " waiting – " + ({ budget: "budget full", reserved: "behind " + e.blocker, max: "maximum reached",
       exclusive: e.blocker + " exclusive", backoff: "backing off", paused: "paused" }[e.reason] || e.reason);
     case "backoff": return (e.reason === "start" ? "Runner could not be started" : "Runner exited without a job") + ", the class pauses (failure " + e.count + ")";
@@ -999,8 +999,7 @@ function classTable(classes) {
 // warmText says how many idle runners of a class wait for its next jobs.
 function warmText(c) {
   if (!c.warm) return "";
-  const ready = Math.max(0, (c.runners || 0) - (c.assigned || 0));
-  return " · " + ready + " of " + c.warm + " warm";
+  return " · " + (c.idle || 0) + " of " + c.warm + " warm";
 }
 // The decision log, newest first: the first 15, all on request.
 function eventTable(events, withHost, key) {

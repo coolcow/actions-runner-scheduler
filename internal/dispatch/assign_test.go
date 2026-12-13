@@ -229,3 +229,14 @@ func TestAssignPrefersAWarmRunner(t *testing.T) {
 		t.Fatalf("why %q", got[0].Why)
 	}
 }
+
+func TestAssignKeepsAReserveWithAWarmRunnerForLast(t *testing.T) {
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 1, Start: 1, Idle: 1, Weight: 0, Fresh: true},
+		{Machine: "b", Class: "check", Room: 3, Start: 3, Weight: 1, Fresh: true},
+	}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), []Move{{Request: 1, To: "b"}}) {
+		t.Fatalf("got %v: a reserve gets a job only when no other machine would start it", got)
+	}
+}

@@ -45,13 +45,15 @@ func (m *Manager) room(s *classState) (start, wait, idle int) {
 		}
 		states[j].Warm = 0
 	}
-	blocked := false
-	for _, h := range plan.Explain(m.budget, states, m.now()).Holds {
-		if h.Name == s.cfg.Name && (h.Reason == plan.ReasonExclusive || h.Reason == plan.ReasonPaused) {
+	// While another class runs exclusively, or this one is paused, its idle runners take no job.
+	blocked := states[i].Paused
+	for j, o := range states {
+		if j != i && !states[i].Exclusive && o.Exclusive && !o.Paused &&
+			(o.Waiting() > 0 || o.Expected > 0 || min(o.Runners, o.Assigned) > 0) {
 			blocked = true
 		}
 	}
-	if states[i].Paused || blocked {
+	if blocked {
 		idle = 0
 	}
 	starts := func(states []plan.ClassState) int {

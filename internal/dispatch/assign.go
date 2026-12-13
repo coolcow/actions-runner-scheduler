@@ -135,13 +135,17 @@ func Assign(jobs []Waiting, places []Place) []Move {
 	return moves
 }
 
+// warm reports whether a warm runner of the place takes a job at once. A reserve (weight 0)
+// keeps its warm runners for when no other machine would start the job.
+func warm(p Place) bool { return p.Idle > 0 && p.Weight > 0 }
+
 // score is what a machine that starts a job at once offers: its weight times its free starts.
 func score(p Place) float64 { return p.Weight * float64(p.Start) }
 
 // better reports whether p is a better place for a job than q.
 func better(p, q Place) bool {
-	if (p.Idle > 0) != (q.Idle > 0) {
-		return p.Idle > 0
+	if warm(p) != warm(q) {
+		return warm(p)
 	}
 	if (p.Start > 0) != (q.Start > 0) {
 		return p.Start > 0
@@ -180,14 +184,14 @@ func why[S any](j Waiting, to Place, prio int, slots []S, of func(S) (Place, boo
 	switch {
 	case j.Machine != "":
 		fmt.Fprintf(&b, "%s holds it back, %s starts it at once", j.Machine, to.Machine)
-	case to.Idle > 0:
+	case warm(to):
 		fmt.Fprintf(&b, "%s has a warm runner for it", to.Machine)
 	case to.Start > 0:
 		fmt.Fprintf(&b, "%s starts it at once", to.Machine)
 	default:
 		fmt.Fprintf(&b, "%s has room to queue it", to.Machine)
 	}
-	w := to.Start > 0 && to.Idle == 0 && weighted(j.Class, slots, of)
+	w := to.Start > 0 && !warm(to) && weighted(j.Class, slots, of)
 	if w {
 		fmt.Fprintf(&b, " (priority %d; weight %s × %d free = %s)", prio, num(to.Weight), to.Start, num(score(to)))
 	} else {
@@ -204,7 +208,7 @@ func why[S any](j Waiting, to Place, prio int, slots []S, of func(S) (Place, boo
 			others = append(others, p.Machine+" just got another job")
 		case p.Room <= 0:
 			others = append(others, p.Machine+" is full")
-		case to.Idle > 0 && p.Idle == 0:
+		case warm(to) && !warm(p):
 			others = append(others, p.Machine+" has no warm runner")
 		case w && p.Start > 0 && score(p) < score(to):
 			others = append(others, fmt.Sprintf("%s scores lower (%s × %d = %s)", p.Machine, num(p.Weight), p.Start, num(score(p))))

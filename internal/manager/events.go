@@ -27,7 +27,7 @@ func jobOf(b scaleset.JobMessageBase) Job {
 const (
 	EventStart = "start" // the planner started runners for waiting jobs; Reason "warm": ahead of jobs
 	// EventRetire: idle runners leave, because a waiting job, an exclusive class or a smaller
-	// budget needs their room (Reason says which).
+	// budget needs their room: Reason is plan.Retire*, Blocker the class that needs it.
 	EventRetire    = "retire"
 	EventHold      = "hold"      // a class with waiting jobs starts nothing, Reason says why
 	EventBackoff   = "backoff"   // a runner did not start or exited before it took a job; the class pauses
