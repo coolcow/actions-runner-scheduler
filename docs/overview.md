@@ -103,20 +103,21 @@ set to day or night at its foot, and that choice stays in the browser.
   GitHub's queue, waited for room and ran, and where it went and why. Below, what the
   coordinator did with classes and nodes (sessions with GitHub, refused classes, silent nodes).
   The reasons come from the coordinator's journal (`GET /api/v1/journal`); a node that takes
-  its jobs from GitHub itself shows them as its own.
-- **A node**: *Status* (key numbers, load, its classes with what runs, waits and why, its jobs
-  over the range, its runners), *Journal* (what the node decided, and what the coordinator did
-  with it) and, with the configuration in the coordinator, *Settings*: a form for the node (what
-  stays free, what it offers, its lifetime, updates, whether its jobs come from the
-  coordinator), the shared classes it offers and each of its own classes (repository, labels,
-  image, CPU, memory, priority, maximum, hardening, and more behind a fold). The page checks a
-  class before it saves; the coordinator checks the whole configuration again. The JSON and the
-  earlier versions are behind a fold. What stays on the node itself, in its `host.json`: its
-  name, the overview's address and its token, and whether classes may reach into the node
-  (`coordinator.hostAccess`: volumes, devices, extra `docker run` arguments).
+  its jobs from GitHub itself shows them as its own. A node has no page of its own: its link in
+  the side bar opens the job flow with only that node chosen, which then adds its state and
+  version (with its Update button), its classes with what runs, waits and why, its runners, what
+  its scheduler decided, and what the coordinator did with it.
 - **Settings**: *Installation* (every part with its version, its state and how it updates, an
   Update button per part and *Update all*: the overview and the coordinator first, the nodes once
-  the overview runs the new build), *Shared classes*, *Overrides* and *Add a node*.
+  the overview runs the new build), *Nodes*, *Shared classes*, *Overrides* and *Add a node*.
+  With the configuration in the coordinator, *Nodes* has a form per node: what stays free, what
+  it offers, its lifetime, updates, whether its jobs come from the coordinator, the shared
+  classes it offers and each of its own classes (repository, labels, image, CPU, memory,
+  priority, maximum, hardening, and more behind a fold). The page checks a class before it
+  saves; the coordinator checks the whole configuration again. The JSON and the earlier versions
+  are behind a fold. What stays on the node itself, in its `host.json`: its name, the overview's
+  address and its token, and whether classes may reach into the node (`coordinator.hostAccess`:
+  volumes, devices, extra `docker run` arguments).
 
 Graphs show the load over the last 1, 6 or 24 hours: CPU and memory with what the runners use
 (line), what they reserve (area) and what the node offers (dashed). The range and the colours
@@ -128,7 +129,7 @@ budget is full (with what is free and what is needed), room is reserved for a mo
 class, an exclusive class has jobs, the class runs its maximum, an override pauses it, or its
 runners fail to start. A class whose connection to GitHub is down is shown with the reason.
 
-**Decisions.** A node's page lists what its scheduler decided, newest first: runners started,
+**Decisions.** The job flow with one node chosen lists what its scheduler decided, newest first: runners started,
 jobs started and finished, holds, overrides taking effect.
 
 **Versions.** The footer shows the version of the page and of nodes that run another one. A

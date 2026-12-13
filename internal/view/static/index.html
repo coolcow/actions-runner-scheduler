@@ -26,7 +26,6 @@
   <div id="nav-hosts"></div>
   <div class="foot">
     <span id="demo" class="pill warn" hidden>Demo data</span>
-    <div class="ver" id="foot"></div>
     <div class="theme" role="group" aria-label="Colours" id="theme">
       <button type="button" data-t="">Auto</button><button type="button" data-t="light">Day</button><button type="button" data-t="dark">Night</button>
     </div>
@@ -44,10 +43,10 @@
   <main>
     <section class="view" id="v-dashboard"></section>
     <section class="view" id="v-flow" hidden></section>
-    <section class="view" id="v-machine" hidden></section>
 
     <section class="view" id="v-settings" hidden>
     <div id="s-install"></div>
+    <div id="s-nodes" hidden><div class="lensbar" id="s-nodepick"></div><div id="s-nodecfg"></div></div>
     <div id="s-classes" hidden></div>
     <div id="s-add" hidden></div>
     <div id="v-overrides" hidden>
@@ -78,9 +77,8 @@
     </div>
     </section>
 
-    <section class="view" id="v-nodecfg" hidden></section>
-
   </main>
+  <footer class="pagefoot" id="foot"></footer>
 </div>
 </body>
 </html>

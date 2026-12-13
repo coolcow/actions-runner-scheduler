@@ -1,7 +1,8 @@
 # actions-runner-scheduler
 
-Priority scheduling for self-hosted GitHub Actions runners. A scheduler on every node starts
-ephemeral runners in priority order within the node's CPU and memory budget. Optionally there is
+Priority scheduling for self-hosted GitHub Actions runners. A service on every node starts
+ephemeral runners in priority order within the node's CPU and memory budget; with the coordinator,
+the coordinator decides which node takes which job. Optionally there is
 also an overview page with a REST API for all nodes, and a coordinator next to it that holds the
 nodes' configuration, the GitHub App's key and, if you want, the jobs. Start with `README.md`;
 the details are in `docs/` (`how-it-works.md`, `configuration.md`, `coordinator.md`,

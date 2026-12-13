@@ -208,7 +208,8 @@ function hostLook(h, now) {
   }[h.status] || ["var(--muted)", h.status];
 }
 const dot = (color) => el("i", { class: "dot", style: "background:" + color });
-const hostHref = (name) => "#machine/" + encodeURIComponent(name);
+// A node has no page of its own: its link opens the job flow with only that node chosen.
+const hostHref = (name) => "#flow/" + encodeURIComponent(name);
 // What the runners of the given hosts reserve and use, added up; use is null while runners
 // exist but none reports a measurement yet.
 function sumLoad(hosts) {
@@ -257,7 +258,7 @@ function mini(label, use, res, bud, color, fmt) {
 function runnerTable(list, now) {
   if (!list.length) return el("div", { class: "empty" }, "No runner right now.");
   list.sort((a, b) => new Date(a.r.started) - new Date(b.r.started));
-  return el("div", { class: "scroll" }, el("table", {},
+  return el("div", { class: "scroll" }, el("table", { class: "tight" },
     el("thead", {}, el("tr", {}, el("th", {}, "Class"), el("th", {}, "Job"), el("th", { class: "hide-s" }, "Repository"), el("th", {}, "Use"), el("th", {}, "for"))),
     el("tbody", {}, list.map(({ cls, repo, r }) => el("tr", {},
       el("td", {}, clsTag(cls)),
@@ -684,26 +685,54 @@ function lensBar(o) {
     ...names.map((n) => chip([n], lens.has(n), () => setLens(lens.has(n) ? [...lens].filter((x) => x !== n) : [...lens, n], names),
       lens.has(n) ? "leave " + n + " out" : "add " + n))];
 }
-function flowView(o, now, jobs) {
+function flowView(o, now, jobs, events) {
   const names = new Set(o.hosts.filter((h) => inLens(h.name)).map((h) => h.name));
   const where = lens.size ? [...lens].join(" + ") : "all nodes";
   const mine = jobs.filter((j) => j.node ? names.has(j.node) : true);
   const hosts = o.hosts.filter((h) => names.has(h.name) && h.status === "ok" && h.state);
   const t = hosts.length ? sumLoad(hosts) : null;
   const n = jobNumbers(o, mine, names, now);
+  // With one node chosen, the flow also shows what belongs to that node alone.
+  const h = lens.size === 1 ? o.hosts.find((x) => lens.has(x.name)) : null;
   const other = jrn.filter((e) => !e.kind.startsWith("job-") && e.t >= now - prefs.hours * 3600e3 && (!e.node || names.has(e.node))).reverse();
+  const several = !h;
   $("v-flow").replaceChildren(
     el("div", { class: "lensbar" }, ...lensBar(o)),
+    ...(h ? nodeHead(h, o, now) : []),
     kpis([
-      { l: "Running", v: n.running, s: lens.size > 1 || !lens.size ? hosts.filter((h) => sumLoad([h]).running).map((h) => h.name + " " + sumLoad([h]).running).join(" · ") || "none" : "" },
+      { l: "Running", v: n.running, s: several ? hosts.filter((x) => sumLoad([x]).running).map((x) => x.name + " " + sumLoad([x]).running).join(" · ") || "none" : t ? "of " + t.runners + " runners" : "" },
       { l: "Waiting", v: n.waiting, cls: n.waiting ? "warn" : "", s: n.waiting ? "longest " + dur(n.oldest) : "nothing waits" },
       t ? loadKpi("CPU", t.cpuUse, t.used.cpu, t.budget.cpu, one, " cores") : { l: "CPU in use", v: "–" },
       t ? loadKpi("RAM", t.memUse, t.used.memoryMB, t.budget.memoryMB, gbs, " GB") : { l: "RAM in use", v: "–" },
       { l: "Finished · " + rangeLabel(), v: n.finished, s: n.failed ? el("span", { class: "bad" }, n.failed + " failed") : "none failed" }]),
-    card("Load of " + where + " · last " + rangeLabel(), lens.size > 1 || !lens.size ? "Added up over the chosen nodes." : "", charts("flow", hist && sumHistory(hist), now, false, "") || el("div", { class: "empty" }, "No history yet: it builds up from the reports.")),
+    card("Load of " + where + " · last " + rangeLabel(), several ? "Added up over the chosen nodes." :
+      "What the node offers to jobs, what its runners reserve and what they use." + (t && (t.ext.cpu || t.ext.memoryMB) ? " Other containers take " + t.ext.cpu + (t.ext.cpu === 1 ? " core / " : " cores / ") + gb(t.ext.memoryMB) + "." : ""),
+      charts("flow", hist && (h ? hist.hosts[h.name] : sumHistory(hist)), now, false, "") || el("div", { class: "empty" }, "No history yet: it builds up from the reports.")),
+    h && h.state ? card("Classes on " + h.name, "What it runs, how much of it, and what holds jobs back.", classTable(h.state.classes || [])) : "",
     card("Every job: from GitHub to a node", "One line per job over the last " + rangeLabel() + ": how long it sat in GitHub's queue, waited for room and ran, and on the right where it went and why.",
       jobLanes(mine, now - prefs.hours * 3600e3, now, "flow")),
-    other.length ? card("Classes and nodes at the coordinator", "Sessions with GitHub, refused classes, silent nodes.", journalTable(other.slice(0, 30))) : "");
+    ...(h ? nodeLogs(h, now, events, t) : [other.length ? card("Classes and nodes at the coordinator", "Sessions with GitHub, refused classes, silent nodes.", journalTable(other.slice(0, 30))) : ""]));
+}
+// nodeHead: the state, version and update of the one node the flow shows.
+function nodeHead(h, o, now) {
+  const st = h.state, look = hostLook(h, now);
+  return [el("div", { class: "mh" }, el("p", {}, dot(look[0]), el("b", {}, h.name), " · ", el("span", {}, look[1]), st ? [" · ", ...hostMeta(h, o)] : "",
+    st && st.capacity && (st.capacity.gpus || []).length ? " · GPU " + st.capacity.gpus.join(", ") : "",
+    st && st.until ? (st.accepting ? " · takes jobs until " : " · no new jobs until ") + fmtDay(st.until) : "",
+    cfgOn ? [" · ", el("a", { href: "#settings/nodes/" + encodeURIComponent(h.name) }, "settings ›")] : ""), updateLine(h, o)),
+  ...(h.status === "ok" ? offlineLines([h], now) : []),
+  ...(st && hostPhase(h, now) && !(st.update && st.update.state === "running") ? [el("div", { class: "small phase", style: "margin-bottom:14px" }, hostPhase(h, now))] : [])];
+}
+// nodeLogs: the runners of the one node, what its scheduler decided and what the coordinator did with it.
+function nodeLogs(h, now, events, t) {
+  const name = h.name;
+  const mineJ = jrn.filter((e) => e.node === name || e.from === name).slice(-500).reverse();
+  return [t ? card("Runners now", "", runnerTable(t.list, now)) : "",
+    card("Decisions of " + name, "What the node decided for its classes: runners started, jobs held back and why, failed starts, overrides.",
+      el("div", { class: "scroll" }, eventTable(events.filter((x) => x.host === name), false, "log:" + name))),
+    card("The coordinator about " + name, "Jobs it handed to the node or moved away, classes it refused, times the node went silent.",
+      mineJ.length ? el("div", { class: "scroll" }, journalTable(expanded.has("jr:" + name) ? mineJ : mineJ.slice(0, 15)), moreButton(mineJ.length, "jr:" + name, 15))
+        : el("div", { class: "empty" }, "Nothing yet: the node takes its jobs from GitHub itself, or the coordinator did nothing with it."))];
 }
 const journalWhat = (e) => ({ "class-online": "connected to GitHub", "class-offline": "no session with GitHub", "class-refused": "refused", "node-silent": "node silent",
   "jobs-unknown": e.count + " job(s) without details", "job-assigned": "handed to " + e.node, "job-moved": "moved " + e.from + " → " + e.node, "job-waits": "waits",
@@ -714,49 +743,10 @@ function journalTable(list) {
       el("td", {}, journalWhat(e) + (e.job ? " · " + e.job : "")), el("td", { class: "sm2" }, e.reason || "")))));
 }
 
-// ---- One node ----
-function machineView(o, now, name, events, jobs, tab) {
-  const box = $("v-machine");
-  const h = o.hosts.find((x) => x.name === name);
-  if (!h) { box.replaceChildren(el("div", { class: "empty" }, "No node called " + name + ".")); return; }
-  const st = h.state, look = hostLook(h, now);
-  const head = el("div", { class: "mh" }, el("p", {}, dot(look[0]), el("span", {}, look[1]), st ? [" · ", ...hostMeta(h, o)] : "",
-    st && st.capacity && (st.capacity.gpus || []).length ? " · GPU " + st.capacity.gpus.join(", ") : "",
-    st && st.until ? (st.accepting ? " · takes jobs until " : " · no new jobs until ") + fmtDay(st.until) : ""), updateLine(h, o));
-  if (tab === "journal") {
-    const mineJ = jrn.filter((e) => e.node === name || e.from === name).slice(-500).reverse();
-    box.replaceChildren(head,
-      card("Decisions of " + name, "What the node decided for its classes: runners started, jobs held back and why, failed starts, overrides.",
-        el("div", { class: "scroll" }, eventTable(events.filter((x) => x.host === name), false, "log:" + name))),
-      card("The coordinator about " + name, "Jobs it handed to the node or moved away, classes it refused, times the node went silent.",
-        mineJ.length ? el("div", { class: "scroll" }, journalTable(expanded.has("jr:" + name) ? mineJ : mineJ.slice(0, 15)), moreButton(mineJ.length, "jr:" + name, 15))
-          : el("div", { class: "empty" }, "Nothing yet: the node takes its jobs from GitHub itself, or the coordinator did nothing with it.")));
-    return;
-  }
-  if (!st) { box.replaceChildren(head); return; }
-  const t = sumLoad([h]);
-  const mine = jobs.filter((j) => j.node === name);
-  const n = jobNumbers(o, mine, new Set([name]), now);
-  box.replaceChildren(head,
-    ...(h.status === "ok" ? offlineLines([h], now) : []),
-    ...(hostPhase(h, now) && !(st.update && st.update.state === "running") ? [el("div", { class: "small phase", style: "margin-bottom:14px" }, hostPhase(h, now))] : []),
-    kpis([
-      { l: "Running", v: t.running, s: "of " + t.runners + " runners" },
-      { l: "Waiting", v: n.waiting, cls: n.waiting ? "warn" : "", s: n.waiting ? "longest " + dur(n.oldest) : "nothing waits" },
-      loadKpi("CPU", t.cpuUse, t.used.cpu, t.budget.cpu, one, " cores"),
-      loadKpi("RAM", t.memUse, t.used.memoryMB, t.budget.memoryMB, gbs, " GB"),
-      { l: "Finished · " + rangeLabel(), v: n.finished, s: n.failed ? el("span", { class: "bad" }, n.failed + " failed") : "none failed" }]),
-    card("Load · last " + rangeLabel(), "What the node offers to jobs, what its runners reserve and what they use." +
-      (t.ext.cpu || t.ext.memoryMB ? " Other containers take " + t.ext.cpu + (t.ext.cpu === 1 ? " core / " : " cores / ") + gb(t.ext.memoryMB) + "." : ""),
-      charts(h.name, hist && hist.hosts[h.name], now, false, "") || el("div", { class: "empty" }, "No history yet.")),
-    card("Classes on " + name, "What it runs, how much of it, and what holds jobs back.", classTable(st.classes || [])),
-    card("Jobs on " + name, "", jobLanes(mine, now - prefs.hours * 3600e3, now, "node:" + name)),
-    card("Runners now", "", runnerTable(t.list, now)));
-}
-
 // ---- Settings: the installation with its updates, the shared classes, overrides, a new node ----
-function settingsView(o, now, tab) {
+function settingsView(o, now, tab, host) {
   if (tab === "install") $("s-install").replaceChildren(...installTable(o, now));
+  if (tab === "nodes") $("s-nodepick").replaceChildren(...o.hosts.map((h) => el("a", { class: "pick", href: "#settings/nodes/" + encodeURIComponent(h.name), "aria-pressed": String(h.name === host) }, h.name)));
 }
 // updateAll: the overview and the coordinator first; the nodes follow once the overview runs
 // the new build, because a node fetches the overview's version.
@@ -843,40 +833,44 @@ function installTable(o, now) {
 }
 
 // ---- Views and routes ----
-const views = ["dashboard", "flow", "machine", "settings"];
-const nodeTabs = [["", "Status"], ["journal", "Journal"], ["settings", "Settings"]];
-const settingsTabs = [["", "Installation"], ["classes", "Shared classes"], ["overrides", "Overrides"], ["add", "Add a node"]];
-// Routes: #dashboard, #flow, #machine/<name>[/journal|/settings], #settings[/classes|/overrides|/add].
+const views = ["dashboard", "flow", "settings"];
+const settingsTabs = [["", "Installation"], ["nodes", "Nodes"], ["classes", "Shared classes"], ["overrides", "Overrides"], ["add", "Add a node"]];
+// Routes: #dashboard, #flow[/<node>], #settings[/nodes[/<node>]|/classes|/overrides|/add]. #flow/<node>
+// chooses that node alone and becomes #flow; the old #machine/<node> links lead there too.
 // The views that once were their own lead to where they went.
 function route() {
   const [v, arg, tab] = (location.hash.slice(1) || "dashboard").split("/");
   if (v === "overrides") return { view: "settings", host: "", tab: "overrides" };
   if (v === "add") return { view: "settings", host: "", tab: "add" };
   if (v === "coordinator") return { view: "settings", host: "", tab: "" };
-  if (v === "machine") return { view: "machine", host: decodeURIComponent(arg || ""), tab: ["journal", "settings"].includes(tab) ? tab : "" };
-  if (v === "settings") return { view: "settings", host: "", tab: ["classes", "overrides", "add"].includes(arg) ? arg : "" };
+  if (v === "machine" && tab === "settings") return { view: "settings", host: decodeURIComponent(arg || ""), tab: "nodes" };
+  if (v === "machine" || v === "flow") return { view: "flow", host: decodeURIComponent(arg || ""), tab: "" };
+  if (v === "settings") return { view: "settings", host: arg === "nodes" ? decodeURIComponent(tab || "") : "", tab: ["nodes", "classes", "overrides", "add"].includes(arg) ? arg : "" };
   return { view: views.includes(v) ? v : "dashboard", host: "", tab: "" };
 }
 const titles = { dashboard: "Dashboard", flow: "Job flow", settings: "Settings" };
 function showView() {
   const r = route();
+  // A node's link: choose that node alone, then show the plain job flow.
+  if (r.view === "flow" && r.host) {
+    const all = last ? last.hosts.map((h) => h.name) : [r.host];
+    if (all.includes(r.host)) { lens.clear(); lens.add(r.host); try { localStorage.setItem("overview.lens", JSON.stringify([...lens])); } catch (_) { /* not kept */ } }
+    history.replaceState(null, "", "#flow");
+    r.host = "";
+  }
+  if (r.view === "settings" && r.tab === "nodes" && !r.host && last && last.hosts.length) r.host = last.hosts[0].name;
   $("v-dashboard").hidden = r.view !== "dashboard";
   $("v-flow").hidden = r.view !== "flow";
-  $("v-machine").hidden = !(r.view === "machine" && r.tab !== "settings");
-  $("v-nodecfg").hidden = !(r.view === "machine" && r.tab === "settings");
   $("v-settings").hidden = r.view !== "settings";
-  for (const [t, id] of [["", "s-install"], ["classes", "s-classes"], ["overrides", "v-overrides"], ["add", "s-add"]]) $(id).hidden = !(r.view === "settings" && r.tab === t);
-  // The tabs of a node or of the settings, in the bar.
-  const tabs = r.view === "machine" ? nodeTabs.filter(([t]) => t !== "settings" || cfgOn) : r.view === "settings" ? settingsTabs.filter(([t]) => cfgOn || (t !== "classes" && t !== "add")) : [];
+  for (const [t, id] of [["", "s-install"], ["nodes", "s-nodes"], ["classes", "s-classes"], ["overrides", "v-overrides"], ["add", "s-add"]]) $(id).hidden = !(r.view === "settings" && r.tab === t);
+  // The tabs of the settings, in the bar.
+  const tabs = r.view === "settings" ? settingsTabs.filter(([t]) => cfgOn || (t !== "classes" && t !== "add" && t !== "nodes")) : [];
   $("vtabs").hidden = !tabs.length;
-  $("vtabs").replaceChildren(...tabs.map(([t, label]) => el("a", { href: (r.view === "machine" ? hostHref(r.host) : "#settings") + (t ? "/" + t : ""), "aria-pressed": String(t === r.tab) }, label)));
-  $("title").textContent = r.view === "machine" ? r.host : titles[r.view];
-  for (const a of document.querySelectorAll(".side a.nav")) {
-    const cur = r.view === "machine" ? a.dataset.host === r.host : a.dataset.view === r.view;
-    if (cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  }
-  // The time range changes the dashboard, the job flow and a node's status.
-  $("range").hidden = !(r.view === "dashboard" || r.view === "flow" || (r.view === "machine" && !r.tab));
+  $("vtabs").replaceChildren(...tabs.map(([t, label]) => el("a", { href: "#settings" + (t ? "/" + t : ""), "aria-pressed": String(t === r.tab) }, label)));
+  $("title").textContent = titles[r.view];
+  markNav(r);
+  // The time range changes the dashboard and the job flow.
+  $("range").hidden = !(r.view === "dashboard" || r.view === "flow");
   const cur = document.querySelector(".tabs a[aria-current]"), tabsEl = cur && cur.closest(".tabs");
   if (tabsEl && tabsEl.scrollWidth > tabsEl.clientWidth) tabsEl.scrollLeft = cur.offsetLeft - tabsEl.offsetLeft - 24;
   cfgOpen();
@@ -892,25 +886,40 @@ function postButton(label, url, title) {
   };
   return b;
 }
+// markNav marks the current place in the side bar: a node while the flow shows it alone.
+function markNav(r) {
+  const one = r.view === "flow" && lens.size === 1 ? [...lens][0] : "";
+  for (const a of document.querySelectorAll(".side a.nav")) {
+    const cur = a.dataset.host ? a.dataset.host === one : a.dataset.view === r.view && !one;
+    if (cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+}
 function navHosts(o, now) {
-  const r = route();
   $("nav-hosts").replaceChildren(...o.hosts.map((h) => {
     const look = hostLook(h, now), t = h.state ? sumLoad([h]) : null;
     const a = el("a", { class: "nav" + (h.status === "ok" || h.status === "lost" ? "" : " dim"), href: hostHref(h.name), title: look[1] },
       dot(look[0]), el("span", { class: h.status === "lost" ? "bad" : "" }, h.name), el("span", { class: "n" }, t && t.running ? t.running : ""));
     a.dataset.host = h.name;
-    if (r.view === "machine" && r.host === h.name) a.setAttribute("aria-current", "page");
     return a;
   }));
+  markNav(route());
 }
+// The footer links to the project's website, or for a fork or mirror to its own source.
+const ownSource = "https://github.com/coolcow/actions-runner-scheduler", website = "https://coolcow.org/actions-runner-scheduler/";
+function projectLink(url) {
+  if (url === ownSource) return [el("a", { href: website, target: "_blank", rel: "noopener" }, "Project website")];
+  return /^https?:\/\//.test(url || "") ? [el("a", { href: url, target: "_blank", rel: "noopener" }, "Source")] : [];
+}
+// Non-empty parts with a dot between them.
+const sep = (parts) => parts.filter(Boolean).flatMap((x, i) => i ? [el("span", { class: "sep", "aria-hidden": "true" }, "·"), x] : [x]);
 function render(o) {
   o.hosts = o.hosts || [];
   const now = new Date(o.time).getTime();
   $("demo").hidden = !o.demo;
   const versions = [...new Set(o.hosts.map((h) => h.state && h.state.version).filter((v) => v && v !== o.version))];
-  $("foot").replaceChildren("actions-runner-scheduler " + (o.version || "?"),
-    versions.length ? el("br") : "", versions.length ? "nodes on " + versions.join(", ") : "",
-    /^https?:\/\//.test(o.projectUrl || "") ? el("br") : "", /^https?:\/\//.test(o.projectUrl || "") ? el("a", { href: o.projectUrl, target: "_blank", rel: "noopener" }, "source on GitHub") : "");
+  $("foot").replaceChildren(...sep([el("span", { class: "ver" }, "actions-runner-scheduler " + (o.version || "?")),
+    versions.length ? "nodes on " + versions.join(", ") : "", ...projectLink(o.projectUrl),
+    el("a", { href: "https://www.apache.org/licenses/LICENSE-2.0", target: "_blank", rel: "noopener" }, "Apache License 2.0")]));
   $("stamp").textContent = fmtTime.format(new Date(o.time)) + " · every " + o.refreshSeconds + " s";
   // Drop a lens on nodes that are gone.
   if ([...lens].some((n) => !o.hosts.some((h) => h.name === n))) { const keep = [...lens].filter((n) => o.hosts.some((h) => h.name === n)); lens.clear(); keep.forEach((n) => lens.add(n)); }
@@ -945,16 +954,15 @@ function render(o) {
 
   const r = route();
   if (r.view === "dashboard") dashboardView(o, now, jobs, events);
-  if (r.view === "flow") flowView(o, now, jobs);
-  if (r.view === "machine" && r.tab !== "settings") machineView(o, now, r.host, events, jobs, r.tab);
-  if (r.view === "settings") settingsView(o, now, r.tab || "install");
+  if (r.view === "flow") flowView(o, now, jobs, events);
+  if (r.view === "settings") settingsView(o, now, r.tab || "install", r.host || (o.hosts[0] && o.hosts[0].name));
 }
 
 // The classes of one node: what runs and waits, how urgent, why jobs wait, and how the runners
 // are hardened (anything but the preset standard stands out, so that an exception is seen).
 function classTable(classes) {
   if (!classes.length) return el("div", { class: "empty" }, "This node offers no class.");
-  return el("div", { class: "scroll" }, el("table", {},
+  return el("div", { class: "scroll" }, el("table", { class: "tight" },
     el("thead", {}, el("tr", {}, el("th", {}, "Class"), el("th", { class: "num" }, "Running"), el("th", { class: "num" }, "Waiting"), el("th", { class: "num" }, "Priority"),
       el("th", {}, "Jobs from"), el("th", {}, "Hardening"), el("th", {}, "Now"))),
     el("tbody", {}, ...classes.map((c) => el("tr", {},
@@ -962,7 +970,7 @@ function classTable(classes) {
       el("td", { class: "num" }, c.busy + " / " + c.runners),
       el("td", { class: "num" + (c.waiting ? " warn" : "") }, String(c.waiting || 0)),
       el("td", { class: "num" }, prioText(c)),
-      el("td", {}, c.coordinated ? "coordinator" : "GitHub directly"),
+      el("td", {}, c.coordinated ? "coordinator" : "GitHub"),
       el("td", c.hardening && c.hardening !== "standard" ? { class: "warn", title: "departs from the preset standard" } : {}, c.hardening || "—"),
       el("td", { class: "sm2" + (c.offline ? " bad" : "") }, c.offline ? "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "") : reason(c) || (c.busy ? "running" : "idle")))))));
 }
@@ -1365,11 +1373,12 @@ function addForm() {
 let cfgShown = "";
 async function cfgOpen() {
   const r = route();
-  const key = r.view === "machine" && r.tab === "settings" ? "host:" + r.host : r.view === "settings" && (r.tab === "classes" || r.tab === "add") ? r.tab : "";
+  if (r.view === "settings" && r.tab === "nodes" && !r.host && last && last.hosts.length) r.host = last.hosts[0].name;
+  const key = r.view === "settings" && r.tab === "nodes" && r.host ? "host:" + r.host : r.view === "settings" && (r.tab === "classes" || r.tab === "add") ? r.tab : "";
   if (key === cfgShown) return;
   cfgShown = key;
   if (!key || !cfgOn) return;
-  const box = key === "classes" ? $("s-classes") : key === "add" ? $("s-add") : $("v-nodecfg");
+  const box = key === "classes" ? $("s-classes") : key === "add" ? $("s-add") : $("s-nodecfg");
   try { await cfgLists(); } catch (err) { box.replaceChildren(el("div", { class: "empty bad" }, err.message)); return; }
   if (key === "add") box.replaceChildren(addForm());
   else if (key === "classes") cfgEditor(box, "classes", false, "Shared classes");

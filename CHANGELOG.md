@@ -10,8 +10,9 @@ The first public version. What it does:
 
 ### Added
 
-- **A scheduler per node** that starts ephemeral runners through runner scale sets, in priority
-  order and only within the node's CPU and memory budget (reserve, offer, external load), with
+- **A service per node** that starts ephemeral runners in priority order and only within the
+  node's CPU and memory budget; on its own it takes its jobs from runner scale sets itself, with
+  the coordinator it runs what the coordinator hands it (reserve, offer, external load), with
   reservation, aging, exclusive classes, burst, time windows and GPU classes. Running jobs are
   never stopped.
 - **Runner hardening by default** (`standard`, `strict`, `off`, per class), a process limit per
@@ -21,8 +22,8 @@ The first public version. What it does:
   anyone could run code on the node through a pull request.
 - **Priority overrides** for a limited time, on every node at once, from a file in a
   repository, the page or the API.
-- **The overview:** a page of all nodes with a dashboard, a job flow, a page per node and the
-  settings, plus a REST API (`/api/v1`, OpenAPI) with tokens of level read, write and admin, and
+- **The overview:** a page of all nodes with a dashboard, a job flow (for any choice of nodes,
+  so also per node) and the settings, plus a REST API (`/api/v1`, OpenAPI) with tokens of level read, write and admin, and
   Prometheus metrics.
 - **The coordinator** beside it: it keeps every node's configuration (with its last versions)
   and the GitHub App's key, gives nodes short-lived GitHub tokens, and optionally hands jobs of

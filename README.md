@@ -1,8 +1,11 @@
 # actions-runner-scheduler
 
-**Priority scheduling for self-hosted GitHub Actions runners.** One small service per node
-starts ephemeral runners for the jobs of several repositories, in priority order and only as far
-as the node's CPU and memory budget allows. It needs no Kubernetes and no inbound connections.
+**Priority scheduling for self-hosted GitHub Actions runners.** Ephemeral runners for the jobs
+of several repositories start in priority order and only as far as each node's CPU and memory
+budget allows. A small service on every node starts the runners; one optional coordinator decides
+for all nodes which job goes where. It needs no Kubernetes and no inbound connections.
+
+Website: [coolcow.org/actions-runner-scheduler](https://coolcow.org/actions-runner-scheduler/)
 
 > **For private repositories only.** Every job runs code of its repository on your node,
 > inside your network. With a public repository, anyone can open a pull request whose code then
@@ -52,13 +55,13 @@ It is not
   takes a job and when it starts a runner for it;
 - for Windows or macOS runners.
 
-## A scheduler on every node, one overview
+## Nodes, overview and coordinator
 
 ![The coordinator holds one scale set per class at GitHub and hands each job to a node with room; the nodes report their room and fetch their jobs outbound and run the runners; the overview shows all of them](docs/deployment.svg)
 
-- **A scheduler on every node that runs jobs.** It starts the runners and keeps the node
-  within its budget. On its own it talks to GitHub by itself and decides alone; it keeps working
-  when the overview is away.
+- **A service on every node that runs jobs.** It starts the runners and keeps the node
+  within its budget. Without a coordinator it also does the scheduling: it talks to GitHub by
+  itself, decides alone which job to start, and keeps working when the overview is away.
 - **One overview for all of them,** optional: on one of the nodes or anywhere else. Nodes
   report to it outbound; it needs no list of them and never connects to a node.
 - **A coordinator beside the overview,** optional: its own container, usually on the same
@@ -70,7 +73,7 @@ It is not
   the most urgent class first ([One coordinator for all nodes](docs/coordinator.md#one-coordinator-for-all-nodes)).
   The nodes then only run what it hands them. It is the one place that must not fail: while it
   is down, running jobs finish, but no new ones start on coordinated nodes.
-- **A single node** has just one scheduler, and the overview can run next to it.
+- **A single node** needs only its own service, and the overview can run next to it.
 - **Updates from the page:** the Update button tells a node in the answer to its report, and
   the node pulls the new version itself ([Updates](docs/updates.md)).
 

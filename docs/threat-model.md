@@ -54,7 +54,7 @@ Configuration:
 - Keep `weight`, `memoryMB` and `max` honest: they are the limits a job cannot exceed.
 - Keep the hardening preset `standard` (the default), or `strict` for code you trust less;
   depart from it only per switch (`sudo`, `keepCapabilities`), and only where a job needs it.
-  The node's page marks every departure.
+  The job flow with that node chosen marks every departure.
 - [`runner-firewall.sh`](../examples/deploy/maintenance/runner-firewall.sh) keeps the runners
   out of your LAN, with the addresses you allow (DNS, a registry).
 
