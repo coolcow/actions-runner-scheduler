@@ -289,3 +289,17 @@ func classStatus(t *testing.T, m *Manager, name string) ClassStatus {
 	t.Fatalf("class %s not in status", name)
 	return ClassStatus{}
 }
+
+func TestStatusShowsTheMeasuredSpeed(t *testing.T) {
+	m, _, now := newTest(t)
+	if m.Status().Speed != nil || m.Speed() != nil {
+		t.Fatal("a speed before any measurement")
+	}
+	m.SetSpeed(capacity.Speed{Score: 150, MeasuredAt: *now})
+	if st := m.Status(); st.Speed == nil || st.Speed.Score != 150 {
+		t.Fatalf("status: %+v", st.Speed)
+	}
+	if m.Busy() != 0 {
+		t.Fatal("busy runners on a new node")
+	}
+}

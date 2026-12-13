@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path"
@@ -60,8 +61,11 @@ type Host struct {
 	// Schedule, when set, limits when the host accepts new jobs (a desktop at night).
 	Schedule *Schedule `json:"schedule,omitempty"`
 	// Update, when set, lets the overview page update this host to its version (package update).
-	Update  *Update `json:"update,omitempty"`
-	Classes []Class `json:"classes"`
+	Update *Update `json:"update,omitempty"`
+	// Preference, when set, tells the coordinator how much to prefer this node over others,
+	// on top of its measured speed (docs/coordinator.md "Faster nodes first").
+	Preference *Preference `json:"preference,omitempty"`
+	Classes    []Class     `json:"classes"`
 	// Central, when set, takes everything but this node's own settings from the coordinator,
 	// reached through the overview of Report (central.go, docs/coordinator.md "Configure in one place").
 	// In host.json it is "coordinator"; "central", its first name, is still read.
@@ -77,6 +81,31 @@ type Host struct {
 	// noHostAccess: the configuration came from the overview and this machine does not allow
 	// classes with access to it (Central.HostAccess); Offer skips them.
 	noHostAccess bool
+}
+
+// Preference is a node's preference factor: it multiplies the node's measured speed when the
+// coordinator picks among the nodes that would start a job at once. 1 is as measured, 2 twice as
+// eager, 0 a reserve that gets a job only when no other node starts it.
+type Preference struct {
+	// Factor applies to every class of the node; nil is 1.
+	Factor *float64 `json:"factor,omitempty"`
+	// Classes overrides Factor for single classes, by name.
+	Classes map[string]float64 `json:"classes,omitempty"`
+}
+
+// maxPreference keeps a factor in a range where it still means something.
+const maxPreference = 100
+
+// PreferenceOf is the node's preference factor for a class, nil for the default of 1.
+func (h *Host) PreferenceOf(class string) *float64 {
+	p := h.Preference
+	if p == nil {
+		return nil
+	}
+	if f, ok := p.Classes[class]; ok {
+		return &f
+	}
+	return p.Factor
 }
 
 // Update is how the host updates itself to the overview's version: it pulls the published
@@ -292,6 +321,17 @@ func (h *Host) validate() error {
 	}
 	if h.Lifetime != LifetimePermanent && h.Lifetime != LifetimeTemporary {
 		errs = append(errs, fmt.Errorf("lifetime %q: permanent or temporary", h.Lifetime))
+	}
+	if p := h.Preference; p != nil {
+		bad := func(f float64) bool { return f < 0 || f > maxPreference || math.IsNaN(f) }
+		if p.Factor != nil && bad(*p.Factor) {
+			errs = append(errs, fmt.Errorf("preference.factor %v: from 0 to %d", *p.Factor, maxPreference))
+		}
+		for n, f := range p.Classes {
+			if bad(f) {
+				errs = append(errs, fmt.Errorf("preference.classes.%s %v: from 0 to %d", n, f, maxPreference))
+			}
+		}
 	}
 	if len(h.Classes) == 0 && h.Catalog == nil && h.Central == nil {
 		errs = append(errs, errors.New("no classes"))

@@ -51,7 +51,8 @@ func fixtureHosts() []view.Host {
 
 	build1 := &manager.State{Time: at(-5 * time.Second), Status: manager.Status{
 		Host: "build-1", Lifetime: "permanent", Version: "v1.1.0", SchedulerVersion: "0a1b2c3", Accepting: true,
-		Capacity: capacity.Capacity{CPUs: 8, MemoryMB: 15900},
+		Capacity: capacity.Capacity{CPUs: 8, MemoryMB: 15900, CPUModel: "Example 8-core CPU", CPUMHz: 4700},
+		Speed:    &capacity.Speed{Score: 182.4, MeasuredAt: at(-3 * time.Hour)},
 		Budget:   plan.Budget{CPU: 6, MemoryMB: 9800},
 		External: &plan.Budget{CPU: 1, MemoryMB: 1900},
 		Used:     plan.Budget{CPU: 4, MemoryMB: 6144},

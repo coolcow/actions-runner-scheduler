@@ -227,6 +227,7 @@ is a gauge; labels are `host`, `class` and `repo`.
 | `runner_scheduler_host_info{version, scheduler_version, lifetime}` | The host's build (always 1) |
 | `runner_scheduler_host_accepting` | 1 while the host's schedule lets it take jobs |
 | `runner_scheduler_host_capacity_cpus`, `_capacity_memory_bytes` | The machine |
+| `runner_scheduler_host_speed` | Measured speed of one core (MB/s of a fixed compression), once the host measured it |
 | `runner_scheduler_host_budget_cpus`, `_budget_memory_bytes` | What the runners may reserve together |
 | `runner_scheduler_host_reserved_cpus`, `_reserved_memory_bytes` | What they reserve now |
 | `runner_scheduler_host_external_cpus`, `_external_memory_bytes` | Load outside the runners, where the host counts it |

@@ -210,6 +210,7 @@ var schemaOf = map[reflect.Type]string{
 	reflect.TypeFor[view.Host]():             "Host",
 	reflect.TypeFor[manager.State]():         "HostState",
 	reflect.TypeFor[capacity.Capacity]():     "Capacity",
+	reflect.TypeFor[capacity.Speed]():        "Speed",
 	reflect.TypeFor[plan.Budget]():           "Budget",
 	reflect.TypeFor[manager.ClassStatus]():   "Class",
 	reflect.TypeFor[manager.Offline]():       "Offline",

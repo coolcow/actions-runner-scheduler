@@ -432,7 +432,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	c := capacity.Detect(root)
 	b := host.Budget(c)
-	log.Info("host measured", "host", host.Name, "cpus", c.CPUs, "memoryMB", c.MemoryMB, "gpus", c.GPUs,
+	log.Info("host measured", "host", host.Name, "cpus", c.CPUs, "memoryMB", c.MemoryMB, "gpus", c.GPUs, "cpu", c.CPUModel,
 		"budgetCpu", b.CPU, "budgetMemoryMB", b.MemoryMB)
 	if check {
 		offered, skipped := host.Offer(c)
@@ -545,6 +545,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 
 	go watchUsage(ctx, mgr, log.With("part", "usage"))
+	go newSpeedWatch(mgr, root, c.CPUs, log.With("part", "speed")).run(ctx)
 	if e := host.ExternalLoad; e != nil {
 		go watchExternal(ctx, mgr, e, log.With("part", "external"))
 	}

@@ -140,6 +140,7 @@ error, so a typo does not pass silently.
 | `lifetime` | `permanent` (a server: silence is a fault, default) or `temporary` (a desktop or laptop that comes and goes) |
 | `schedule` | when the node takes new jobs: `timeZone` (IANA, default local) and `windows` with `days` (`mon` … `sun`, empty = every day), `from`, `to` (`HH:MM`; past midnight when `from` is later, the whole day when equal). Outside them it tells GitHub that it has no room, so other nodes get the jobs; jobs it already took still run |
 | `runnerGroup` | runner group (default `default`) |
+| `preference` | with the coordinator: how much to prefer this node among those that would start a job at once, on top of its measured speed. `factor` (default 1; 0 = only when no other node starts it), `classes` (a factor per class name). See [Faster nodes first](coordinator.md#faster-nodes-first) |
 | `coordinated` | take the jobs from the coordinator instead of listening to GitHub ([One coordinator for all nodes](coordinator.md#one-coordinator-for-all-nodes)); `classes[].coordinated` overrides it per class |
 | `githubApp` | sign in as a GitHub App ([GitHub App](#github-app)): `clientId`, `privateKeyFile` (path in the container), `installationId` (optional) |
 | `tokenEnv` | without `githubApp`: environment variable with the token (default `GITHUB_RUNNER_ACCESS_TOKEN`) |

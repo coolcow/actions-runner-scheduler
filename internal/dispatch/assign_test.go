@@ -129,3 +129,86 @@ func TestAssignSaysWhy(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestAssignWeightDecidesAmongStarts(t *testing.T) {
+	// b is faster: with the same free starts, it gets the job.
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 2, Start: 2, Weight: 0.8, Fresh: true},
+		{Machine: "b", Class: "check", Room: 2, Start: 2, Weight: 1.2, Fresh: true},
+	}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), []Move{{Request: 1, To: "b"}}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAssignBusyFastNodeLosesToIdleSlowOne(t *testing.T) {
+	// a is twice as fast but has one free start left; b has four: 2 × 1 < 1 × 4.
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 1, Start: 1, Weight: 2, Fresh: true},
+		{Machine: "b", Class: "check", Room: 4, Start: 4, Weight: 1, Fresh: true},
+	}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), []Move{{Request: 1, To: "b"}}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAssignWeightNeverBeatsAStart(t *testing.T) {
+	// a is much faster but would only let the job wait; b starts it now.
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 1, Start: 0, Weight: 5, Fresh: true},
+		{Machine: "b", Class: "check", Room: 1, Start: 1, Weight: 0.5, Fresh: true},
+	}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), []Move{{Request: 1, To: "b"}}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAssignWeightZeroIsAReserve(t *testing.T) {
+	// a (weight 0) gets jobs only while no other node starts them.
+	jobs := []Waiting{
+		{Request: 1, Class: "check", QueuedAt: at(0)},
+		{Request: 2, Class: "check", QueuedAt: at(1)},
+	}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 4, Start: 4, Weight: 0, Fresh: true},
+		{Machine: "b", Class: "check", Room: 1, Start: 1, Weight: 1, Fresh: true},
+	}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), []Move{{Request: 1, To: "b"}, {Request: 2, To: "a"}}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAssignFillsByWeightOverSeveralJobs(t *testing.T) {
+	// a has weight 2, b weight 1, both three free starts: a scores 6, then 4, then 2 against
+	// b's 3, so a takes two jobs and b the third.
+	jobs := []Waiting{
+		{Request: 1, Class: "check", QueuedAt: at(0)},
+		{Request: 2, Class: "check", QueuedAt: at(1)},
+		{Request: 3, Class: "check", QueuedAt: at(2)},
+	}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 3, Start: 3, Weight: 2, Fresh: true},
+		{Machine: "b", Class: "check", Room: 3, Start: 3, Weight: 1, Fresh: true},
+	}
+	want := []Move{{Request: 1, To: "a"}, {Request: 2, To: "a"}, {Request: 3, To: "b"}}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestAssignSaysWhyWithWeights(t *testing.T) {
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Priority: 3, Room: 2, Start: 2, Weight: 1.4, Fresh: true},
+		{Machine: "b", Class: "check", Priority: 3, Room: 2, Start: 2, Weight: 1, Fresh: true},
+		{Machine: "c", Class: "check", Priority: 3, Room: 0, Weight: 2, Fresh: true},
+	}
+	got := Assign(jobs, places)
+	want := "a starts it at once (priority 3; weight 1.4 × 2 free = 2.8); b scores lower (1 × 2 = 2), c is full"
+	if len(got) != 1 || got[0].Why != want {
+		t.Fatalf("got %+v\nwant %q", got, want)
+	}
+}

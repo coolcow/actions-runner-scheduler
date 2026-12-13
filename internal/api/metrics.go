@@ -137,6 +137,9 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request, _ Client) {
 			m.gauge("runner_scheduler_host_external_cpus", "CPUs used on the host outside the runners, as the budget counts them.", float64(st.External.CPU), host...)
 			m.gauge("runner_scheduler_host_external_memory_bytes", "Memory used on the host outside the runners, as the budget counts it.", float64(st.External.MemoryMB)*mib, host...)
 		}
+		if st.Speed != nil {
+			m.gauge("runner_scheduler_host_speed", "Measured speed of one core of the host, in MB per second of a fixed compression.", st.Speed.Score, host...)
+		}
 		m.gauge("runner_scheduler_host_overrides", "Priority overrides in force on the host.", float64(len(st.Overrides)), host...)
 
 		for _, c := range st.Classes {

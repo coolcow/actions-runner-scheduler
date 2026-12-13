@@ -109,6 +109,14 @@ _Avoid_: host.json (the node's own file)
 **Coordinated node**:
 A **Node** that takes its jobs from the **Coordinator** instead of from its own **Scale sets**.
 
+**Speed**:
+How fast one core of a **Node** compresses a fixed text, measured by the node itself while it is quiet. The **Coordinator** compares it between nodes.
+_Avoid_: performance, benchmark score
+
+**Preference**:
+A factor on a **Node**, or on one **Class** of it, that multiplies its **Speed** when the **Coordinator** picks among the nodes that would start a job at once. 0 makes the node a reserve.
+_Avoid_: node weight, node priority (**Weight** and **Priority** mean other things)
+
 **Shared class**:
 A **Class** defined once for all **Nodes**, in the **Coordinator** or in a catalog file.
 

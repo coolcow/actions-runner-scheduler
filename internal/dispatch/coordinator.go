@@ -122,6 +122,8 @@ type machine struct {
 	name  string
 	start string
 	seen  time.Time
+	// speed is the measured speed the machine told last (Poll.Speed), 0 while unknown.
+	speed float64
 	// offers by Class.Key, as of the last poll.
 	offers map[string]Offer
 	// refused by class name: why the coordinator does not take the class from this machine.
@@ -164,6 +166,27 @@ func (c *Coordinator) Run(ctx context.Context) {
 	}
 }
 
+// weight is how much the coordinator prefers machine m for class key: its speed against the
+// mean of the machines that offer the class and told theirs, times its preference factor. A
+// machine that has not measured its speed counts as average.
+func (c *Coordinator) weight(m *machine, key string, o Offer) float64 {
+	f := 1.0
+	if o.Preference != nil {
+		f = max(0, *o.Preference)
+	}
+	if m.speed <= 0 {
+		return f
+	}
+	sum, n := 0.0, 0
+	for _, x := range c.machines {
+		if _, ok := x.offers[key]; ok && x.speed > 0 {
+			sum += x.speed
+			n++
+		}
+	}
+	return f * m.speed / (sum / float64(n))
+}
+
 func (c *Coordinator) machine(name string) *machine {
 	m, ok := c.machines[name]
 	if !ok {
@@ -189,6 +212,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 	}
 	m.seen = c.now()
 	m.fresh = len(m.news) == 0
+	m.speed = p.Speed
 	c.offer(m, p.Classes, p.Leaving)
 	c.settle()
 	if len(m.news) == 0 && wait > 0 && !p.Leaving {
@@ -391,7 +415,7 @@ func (c *Coordinator) settle() {
 	for _, m := range c.machines {
 		for key, o := range m.offers {
 			places = append(places, Place{Machine: m.name, Class: key, Priority: o.Priority, Room: o.Room, Start: o.Start,
-				Stuck: o.Stuck, Fresh: m.fresh})
+				Stuck: o.Stuck, Weight: c.weight(m, key, o), Fresh: m.fresh})
 		}
 	}
 	for _, mv := range Assign(waiting, places) {
