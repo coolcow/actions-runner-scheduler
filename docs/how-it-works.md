@@ -35,6 +35,8 @@ The words are defined in [GLOSSARY.md](../GLOSSARY.md).
      so a big job is not overtaken forever by a stream of small ones;
    - **aging:** every `agingMinutes` of waiting moves a class up one level, so no repository starves;
    - **exclusive:** while a class marked `exclusive` (a release, say) has jobs, nothing else starts;
+   - **warm runners:** a class with `warm` keeps that many idle runners started, with room nothing
+     else waits for ([below](#warm-runners));
    - **running jobs are never stopped,** not by planning, shutdown, restart or update.
 4. **Limit each container.** `--cpus` is the class weight, `--memory` its memory without extra
    swap, `--pids-limit` bounds its processes, and `RUNNER_CPUS` tells the job how many cores it
@@ -46,6 +48,30 @@ The words are defined in [GLOSSARY.md](../GLOSSARY.md).
    free and what is needed), `reserved` (behind which class), `exclusive`, `max`, `paused` or
    `backoff`. A class whose connection to GitHub is down says so, with the reason. The decision
    log keeps the last 500 events.
+
+## Warm runners
+
+Starting a runner takes a few seconds to a minute: `docker run`, perhaps an image pull, and the
+runner's registration at GitHub. A class with `"warm": 2` keeps two runners started and idle on
+each node that offers it. GitHub hands a new job of the class straight to one of them, and the
+node starts the next warm runner behind it. They follow the rules above:
+
+- **They count.** An idle runner takes its class's weight and memory from the budget and counts
+  toward `max`, like any runner.
+- **They come last.** Warm runners start only with room no job waits for: not while a class
+  reserves the budget, and not while an exclusive class has jobs.
+- **They give way.** When a waiting job of any class does not fit, idle runners of other classes
+  leave until it does, the least urgent class first, and it starts in their room. An exclusive
+  class, a pause, a closed time window and load beside the runners that shrinks the budget make
+  them leave too. A runner that took a job in the same moment is not stopped: the node asks
+  GitHub first, which refuses to take back a runner that has a job.
+- **They cost little.** An idle runner holds a connection to GitHub and some memory for its
+  process, but its weight and memory are reserved for it, so other jobs see less room. Keep the
+  number small: one or two for the classes whose jobs are short and often.
+
+With the coordinator, a node reports its idle runners, and the coordinator gives the next job of
+the class to a node that has one before any other. GitHub may still hand the job to an idle
+runner of another node in the same moment; the coordinator follows where it actually runs.
 
 A restart stops no job: running containers finish and remove themselves, and the new process
 counts them against the budget until then. The scale sets stay registered at GitHub, so waiting

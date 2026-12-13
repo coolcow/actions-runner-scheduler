@@ -4,6 +4,19 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Warm runners:** `warm` on a class (on the page: "Warm runners" in the class's form) keeps
+  that many idle runners started on each node that offers it, so a job starts within seconds
+  instead of waiting for `docker run` and the runner's registration. They take only room no
+  waiting job needs: a job of any class that does not fit makes idle runners give way, and so do
+  an exclusive class, a closed time window, a pause and load beside the runners. With the
+  coordinator, a node with a warm runner for a class gets its next job first. The default 0
+  changes nothing. Update all nodes before you set it: older nodes refuse a configuration with
+  `warm`.
+
 ## 0.10.0 – 2026-12-13
 
 ### Added

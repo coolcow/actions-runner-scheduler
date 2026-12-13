@@ -194,6 +194,8 @@ this project adds as a combination:
 - **No inbound connections:** the official scale set API works with outbound long polling, so a
   node behind NAT or a home router needs no public address and no webhook.
 - **GPU-aware classes:** a class that requires a GPU is only offered where one is.
+- **Warm runners that give way:** a class can keep a few idle runners for a quick start, and
+  they leave the moment a waiting job of any class needs their room.
 
 Prefer **ARC** if you already run Kubernetes, **GARM** for fleets of cloud VMs, **Zoomies** if you
 want a complete fleet product (GitHub App, web UI with configuration, several operating systems,

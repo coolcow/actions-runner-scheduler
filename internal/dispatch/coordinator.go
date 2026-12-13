@@ -415,7 +415,7 @@ func (c *Coordinator) settle() {
 	for _, m := range c.machines {
 		for key, o := range m.offers {
 			places = append(places, Place{Machine: m.name, Class: key, Priority: o.Priority, Room: o.Room, Start: o.Start,
-				Stuck: o.Stuck, Weight: c.weight(m, key, o), Fresh: m.fresh})
+				Idle: min(o.Idle, o.Start), Stuck: o.Stuck, Weight: c.weight(m, key, o), Fresh: m.fresh})
 		}
 	}
 	for _, mv := range Assign(waiting, places) {

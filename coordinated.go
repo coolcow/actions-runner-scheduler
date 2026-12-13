@@ -115,7 +115,7 @@ func (c *coordinated) poll(ctx context.Context, leaving bool) (dispatch.Answer, 
 		cl := c.classes[r.Class]
 		p.Classes = append(p.Classes, dispatch.Offer{
 			Class:    dispatch.Class{Name: cl.Name, Repo: cl.Repo, Labels: cl.Labels, RunnerGroup: c.host.RunnerGroup},
-			Priority: r.Priority, Room: r.Start + r.Wait, Start: r.Start, Stuck: r.Stuck, Busy: r.Busy,
+			Priority: r.Priority, Room: r.Start + r.Wait, Start: r.Start, Idle: r.Idle, Stuck: r.Stuck, Busy: r.Busy,
 			Preference: c.host.PreferenceOf(cl.Name),
 		})
 	}

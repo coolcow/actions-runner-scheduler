@@ -52,6 +52,9 @@ type Offer struct {
 	Room int `json:"room"`
 	// Start is the part of Room the machine would start at once.
 	Start int `json:"start"`
+	// Idle is the part of Start that idle runners of the class (warm runners) take the moment a
+	// job comes, without a runner to start first.
+	Idle int `json:"idle,omitempty"`
 	// Stuck is how many of the class's jobs wait on the machine without a runner coming: the
 	// planner holds them back.
 	Stuck int `json:"stuck,omitempty"`
