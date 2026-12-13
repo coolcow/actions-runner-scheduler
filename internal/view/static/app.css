@@ -8,7 +8,7 @@
   color-scheme: light;
   --bg: #ffffff; --bg2: #f6f7fb; --card: #ffffff; --text: #161a2b; --muted: #646b85; --line: #e5e7f0;
   --accent: #4b4fd8; --accent-soft: #ecedfd; --ok: #139a74; --warn: #c2780f; --bad: #d23f5a; --bar: #eceef6;
-  --cpu: #2a8fd6; --mem: #8a55d8;
+  --cpu: #2a8fd6; --mem: #8a55d8; --disk: #0e9aa7;
   /* One colour per node: six that stay apart from each other and from ok, warn and bad. */
   --n0: #2a8fd6; --n1: #8a55d8; --n2: #0e9aa7; --n3: #c04fb0; --n4: #7a8a1c; --n5: #4b4fd8;
   --grad: linear-gradient(90deg, #2a8fd6, #4b4fd8 50%, #8a55d8);
@@ -21,7 +21,7 @@
   color-scheme: dark;
   --bg: #0b0f1e; --bg2: #10152b; --card: #141a35; --text: #e7e9f6; --muted: #9096b4; --line: #232a4a;
   --accent: #8f93ff; --accent-soft: #1e2350; --ok: #3fd3a0; --warn: #f2b35a; --bad: #ff7a93; --bar: #1c2240;
-  --cpu: #5ab6ff; --mem: #b88cff;
+  --cpu: #5ab6ff; --mem: #b88cff; --disk: #3fc8d4;
   --n0: #5ab6ff; --n1: #b88cff; --n2: #3fc8d4; --n3: #e683d6; --n4: #b9c95a; --n5: #8f93ff;
   --grad: linear-gradient(90deg, #5ab6ff, #8f93ff 50%, #b88cff); --shadow: none;
 }
@@ -30,7 +30,7 @@
     color-scheme: dark;
     --bg: #0b0f1e; --bg2: #10152b; --card: #141a35; --text: #e7e9f6; --muted: #9096b4; --line: #232a4a;
     --accent: #8f93ff; --accent-soft: #1e2350; --ok: #3fd3a0; --warn: #f2b35a; --bad: #ff7a93; --bar: #1c2240;
-    --cpu: #5ab6ff; --mem: #b88cff;
+    --cpu: #5ab6ff; --mem: #b88cff; --disk: #3fc8d4;
     --n0: #5ab6ff; --n1: #b88cff; --n2: #3fc8d4; --n3: #e683d6; --n4: #b9c95a; --n5: #8f93ff;
     --grad: linear-gradient(90deg, #5ab6ff, #8f93ff 50%, #b88cff); --shadow: none;
   }
@@ -335,6 +335,15 @@ td .sm { white-space: nowrap; }
 .kpi .v small { font-size: 15px; color: var(--muted); font-weight: 700; }
 .kpi .v.warn { color: var(--warn); } .kpi .v.bad { color: var(--bad); }
 .kpi .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+/* The node's Actions cache in numbers. */
+.cachek { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 22px; margin-top: 10px; }
+.cachek .l { font-size: 12px; color: var(--muted); }
+.cachek .v { font: 800 22px/1.25 var(--head); font-variant-numeric: tabular-nums; }
+.cachek .v small { font-size: 13px; color: var(--muted); font-weight: 700; }
+.cachek .v.warn, .cachek .s.warn { color: var(--warn); }
+.cachek .s { font-size: 12px; color: var(--muted); }
+.cachek .bar-m { margin-top: 6px; }
+td .sm .pill { margin-left: 6px; font-size: 11px; padding: 0 7px; }
 
 /* Dashboard */
 .dg { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }

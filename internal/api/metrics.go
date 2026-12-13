@@ -141,6 +141,20 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request, _ Client) {
 			m.gauge("runner_scheduler_host_speed", "Measured speed of one core of the host, in MB per second of a fixed compression.", st.Speed.Score, host...)
 		}
 		m.gauge("runner_scheduler_host_overrides", "Priority overrides in force on the host.", float64(len(st.Overrides)), host...)
+		if c := st.ActionsCache; c != nil {
+			m.gauge("runner_scheduler_actions_cache_up", "1 while the host's Actions cache works; 0 when its runners fall back to GitHub's.", boolValue(c.Error == ""), host...)
+			m.gauge("runner_scheduler_actions_cache_max_bytes", "The most the host's Actions cache keeps on disk.", float64(c.MaxBytes), host...)
+			m.gauge("runner_scheduler_actions_cache_used_bytes", "What the host's Actions cache holds now, uploads included.", float64(c.UsedBytes), host...)
+			if c.FreeBytes != nil {
+				m.gauge("runner_scheduler_actions_cache_disk_free_bytes", "Free space on the disk of the host's Actions cache.", float64(*c.FreeBytes), host...)
+			}
+			m.gauge("runner_scheduler_actions_cache_entries", "Archives in the host's Actions cache.", float64(c.Entries), host...)
+			m.gauge("runner_scheduler_actions_cache_hits", "Restores from the host's Actions cache that found an archive, since the scheduler started.", float64(c.Hits), host...)
+			m.gauge("runner_scheduler_actions_cache_misses", "Restores from the host's Actions cache that found none, since the scheduler started.", float64(c.Misses), host...)
+			m.gauge("runner_scheduler_actions_cache_saves", "Archives saved in the host's Actions cache, since the scheduler started.", float64(c.Saves), host...)
+			m.gauge("runner_scheduler_actions_cache_evictions", "Archives the host's Actions cache removed for room or age, since the scheduler started.", float64(c.Evictions), host...)
+			m.gauge("runner_scheduler_actions_cache_refused", "Saves the host's Actions cache refused for want of room, since the scheduler started.", float64(c.Refused), host...)
+		}
 
 		for _, c := range st.Classes {
 			class := []string{"host", h.Name, "class", c.Name, "repo", c.Repo}

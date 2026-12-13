@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/override"
@@ -146,6 +147,8 @@ type Manager struct {
 	// image); StopGrace is how long Run waits for starts under way when it stops.
 	StartTimeout time.Duration
 	StopGrace    time.Duration
+	// CacheStats, when set, is the state of the node's Actions cache for the status.
+	CacheStats func() actionscache.Stats
 	// Release, when set, is asked before an idle runner is removed, so a runner that took a job
 	// in the same moment is never stopped. Set it before Run.
 	Release Release
@@ -853,10 +856,12 @@ type Status struct {
 	Speed  *capacity.Speed `json:"speed,omitempty"`
 	Budget plan.Budget     `json:"budget"`
 	// External is the load outside the runners the budget leaves room for (nil when not counted).
-	External *plan.Budget      `json:"external,omitempty"`
-	Used     plan.Budget       `json:"used"`
-	Classes  []ClassStatus     `json:"classes"`
-	Skipped  map[string]string `json:"skipped,omitempty"`
+	External *plan.Budget `json:"external,omitempty"`
+	Used     plan.Budget  `json:"used"`
+	// ActionsCache is the node's own Actions cache, nil when it has none (docs/actions-cache.md).
+	ActionsCache *actionscache.Stats `json:"actionsCache,omitempty"`
+	Classes      []ClassStatus       `json:"classes"`
+	Skipped      map[string]string   `json:"skipped,omitempty"`
 	// Overrides are the priority overrides in force now (package override).
 	Overrides []override.Override `json:"overrides,omitempty"`
 }
@@ -880,12 +885,14 @@ type ClassStatus struct {
 	// Paused: an override pauses the class on this host; it starts no new runner.
 	Paused bool `json:"paused,omitempty"`
 	// Coordinated: the class takes its jobs from the coordinator (Manager.Coordinated).
-	Coordinated bool     `json:"coordinated,omitempty"`
-	Overrides   []string `json:"overrides,omitempty"`
-	Assigned    int      `json:"assigned"`
-	Runners     int      `json:"runners"`
-	Busy        int      `json:"busy"`
-	Waiting     int      `json:"waiting"`
+	Coordinated bool `json:"coordinated,omitempty"`
+	// ActionsCache: the class's runners use the node's Actions cache.
+	ActionsCache bool     `json:"actionsCache,omitempty"`
+	Overrides    []string `json:"overrides,omitempty"`
+	Assigned     int      `json:"assigned"`
+	Runners      int      `json:"runners"`
+	Busy         int      `json:"busy"`
+	Waiting      int      `json:"waiting"`
 	// Available is the number of jobs GitHub holds for this class without offering them here.
 	Available int `json:"available,omitempty"`
 	// Expected is the number of jobs GitHub took back while they waited here and whose place
@@ -979,6 +986,10 @@ func (m *Manager) status() Status {
 		sp := *m.speed
 		st.Speed = &sp
 	}
+	if m.CacheStats != nil {
+		cs := m.CacheStats()
+		st.ActionsCache = &cs
+	}
 	if m.external != nil {
 		e := m.external.peak
 		st.External = &e
@@ -996,7 +1007,7 @@ func (m *Manager) status() Status {
 		pc, ids := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, active)
 		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, Hardening: s.cfg.Runner.HardeningSummary(), Priority: pc.Priority,
 			Exclusive: pc.Exclusive, Paused: pc.Paused, Overrides: ids, Assigned: s.assigned, Runners: len(s.runners), Waiting: s.waiting(),
-			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm}
+			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm, ActionsCache: s.cfg.ActionsCache && m.CacheStats != nil}
 		if s.offline != nil {
 			o := *s.offline
 			cs.Offline = &o

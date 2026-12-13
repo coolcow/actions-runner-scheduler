@@ -65,7 +65,11 @@ type Host struct {
 	// Preference, when set, tells the coordinator how much to prefer this node over others,
 	// on top of its measured speed (docs/coordinator.md "Faster nodes first").
 	Preference *Preference `json:"preference,omitempty"`
-	Classes    []Class     `json:"classes"`
+	// ActionsCache, when set, keeps the Actions cache of the classes that ask for it on this
+	// node instead of at GitHub (docs/actions-cache.md). It belongs to the node (LocalKeys):
+	// the coordinator cannot turn it on or point the runners elsewhere.
+	ActionsCache *ActionsCache `json:"actionsCache,omitempty"`
+	Classes      []Class       `json:"classes"`
 	// Central, when set, takes everything but this node's own settings from the coordinator,
 	// reached through the overview of Report (central.go, docs/coordinator.md "Configure in one place").
 	// In host.json it is "coordinator"; "central", its first name, is still read.
@@ -190,6 +194,9 @@ type Class struct {
 	// scheduler refuses one: anyone could run code on the node through a pull request
 	// (SECURITY.md, "Self-hosted runners and public repositories").
 	AllowPublicRepository bool `json:"allowPublicRepository,omitempty"`
+	// ActionsCache: the runners of the class keep their Actions cache on the node, when the
+	// node has one (Host.ActionsCache); otherwise they use GitHub's as before.
+	ActionsCache bool `json:"actionsCache,omitempty"`
 }
 
 // Runner is how a runner container of a class is started.
@@ -312,6 +319,9 @@ func (h *Host) fill() {
 	if c := h.Central; c != nil {
 		c.defaults()
 	}
+	if a := h.ActionsCache; a != nil {
+		a.defaults()
+	}
 	classDefaults(h.Classes)
 }
 
@@ -377,6 +387,9 @@ func (h *Host) validate() error {
 	}
 	if o := h.Overrides; o != nil && (strings.Count(o.Repo, "/") != 1 || strings.Contains(o.Repo, ":")) {
 		errs = append(errs, errors.New("overrides.repo must be <owner>/<repo>"))
+	}
+	if a := h.ActionsCache; a != nil {
+		errs = append(errs, a.validate()...)
 	}
 	if h.Schedule != nil {
 		if err := h.Schedule.prepare(); err != nil {

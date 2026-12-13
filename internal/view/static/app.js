@@ -262,6 +262,38 @@ function speedTag(st, o) {
     fmtWD.format(new Date(st.speed.measuredAt)) + ")." + (info ? " " + info + "." : "") + " The coordinator prefers faster nodes when several could start a job." },
   " · " + fmtX(rel) + " avg speed");
 }
+// The node's own Actions cache (docs/actions-cache.md): bytes in GB, as the limit is set.
+const gbBytes = (v) => (v / 1e9).toLocaleString(undefined, { maximumFractionDigits: v < 10e9 ? 1 : 0 });
+// cacheBar: what the cache holds of its limit, on the node card.
+function cacheBar(ac) {
+  const pct = ac.maxBytes > 0 ? Math.min(100, Math.round(ac.usedBytes / ac.maxBytes * 100)) : 0;
+  return el("div", { class: "mm", title: "Actions cache on the node: held / limit" + (ac.freeBytes != null ? "; " + gbBytes(ac.freeBytes) + " GB free on its disk" : "") },
+    el("span", {}, "Cache ", el("b", {}, gbBytes(ac.usedBytes)), " of " + gbBytes(ac.maxBytes) + " GB"),
+    el("div", { class: "bar-m" }, el("i", { style: "width:" + pct + "%;background:var(--disk)" })));
+}
+// cacheCard: the node's Actions cache in numbers, on the node's page.
+function cacheCard(h) {
+  const ac = h.state && h.state.actionsCache;
+  if (!ac) return "";
+  const uses = (h.state.classes || []).filter((c) => c.actionsCache).map((c) => c.name);
+  const sub = el("span", {}, ac.error ? el("span", { class: "bad" }, "Off: " + ac.error + ". Jobs use GitHub's cache.") :
+    (uses.length ? "Used by " + classList(uses) + ". " : "No class uses it yet: set actionsCache on a class. ") +
+    "Never more than the limit, and at least " + gbBytes(ac.minFreeBytes) + " GB stay free on the disk; the least recently used archives go first. ",
+  el("a", { href: ownSource + "/blob/main/docs/actions-cache.md", target: "_blank", rel: "noopener" }, "how it works"));
+  if (ac.error) return card("Actions cache on " + h.name, sub);
+  const asked = ac.hits + ac.misses;
+  return card("Actions cache on " + h.name, sub,
+    el("div", { class: "cachek" },
+      el("div", {}, el("div", { class: "l" }, "Held"), el("div", { class: "v" }, gbBytes(ac.usedBytes), el("small", {}, " / " + gbBytes(ac.maxBytes) + " GB")),
+        el("div", { class: "bar-m" }, el("i", { style: "width:" + (ac.maxBytes > 0 ? Math.min(100, Math.round(ac.usedBytes / ac.maxBytes * 100)) : 0) + "%;background:var(--disk)" }))),
+      el("div", {}, el("div", { class: "l" }, "Archives"), el("div", { class: "v" }, String(ac.entries)), el("div", { class: "s" }, ac.repositories + (ac.repositories === 1 ? " repository" : " repositories"))),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "Found"), el("div", { class: "v" }, asked ? Math.round(ac.hits / asked * 100) + " %" : "–"),
+        el("div", { class: "s" }, asked ? ac.hits + " of " + asked + " restores" : "no restore yet")),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "Saved"), el("div", { class: "v" }, String(ac.saves)),
+        el("div", { class: "s" + (ac.refused ? " warn" : "") }, ac.evictions + " removed" + (ac.refused ? " · " + ac.refused + " refused for room" : ""))),
+      ac.freeBytes != null ? el("div", {}, el("div", { class: "l" }, "Disk free"), el("div", { class: "v" + (ac.freeBytes < ac.minFreeBytes ? " warn" : "") }, gbBytes(ac.freeBytes), el("small", {}, " GB")),
+        el("div", { class: "s" }, "keeps " + gbBytes(ac.minFreeBytes) + " GB free")) : ""));
+}
 // What the viewer opened (nodes on the overview, longer lists), kept in this browser.
 const expanded = new Set();
 try { for (const k of JSON.parse(localStorage.getItem("overview.open") || "[]")) expanded.add(k); } catch (_) { /* no storage */ }
@@ -649,8 +681,11 @@ function nodeCard(h, o, now) {
     const t = sumLoad([h]);
     body.push(el("div", { class: "jobs" }, el("b", {}, t.running), " running · ", el("b", { class: t.waiting ? "warn" : "" }, t.waiting), " waiting"),
       mini("CPU", t.cpuUse, t.used.cpu, t.budget.cpu, "var(--cpu)", one), mini("RAM", t.memUse, t.used.memoryMB, t.budget.memoryMB, "var(--mem)", gbs));
+    const ac = st.actionsCache;
+    if (ac && !ac.error) body.push(cacheBar(ac));
     const ph = hostPhase(h, now), offl = offlineClasses(h, now);
     if (offl.length) body.push(el("div", { class: "sm bad" }, classList(offl.flatMap((g) => g.names)) + ": no connection to GitHub"));
+    else if (ac && ac.error) body.push(el("div", { class: "sm warn" }, "Actions cache off: jobs use GitHub's"));
     else if (ph) body.push(el("div", { class: "sm phase" }, ph));
     else if (behind(st, o)) body.push(el("div", { class: "sm warn" }, "runs " + st.version + " · needs an update"));
   } else body.push(el("div", { class: "jobs" }, look[1]));
@@ -665,6 +700,8 @@ function attention(o, now, jobs, events) {
   if (co && co.reachable === false) add(now, "Coordinator", "bad", "the overview does not reach it: coordinated nodes get no new jobs");
   for (const h of o.hosts) {
     if (h.status === "lost") add(new Date(h.lastSeen).getTime(), "Silent", "bad", el("a", { href: hostHref(h.name) }, h.name), " · " + hostLook(h, now)[1]);
+    const ac = h.status === "ok" && h.state && h.state.actionsCache;
+    if (ac && ac.error) add(now, "Cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ac.error + " · jobs use GitHub's cache");
     if (h.status === "ok") for (const g of offlineClasses(h, now)) add(now - g.ms, "No GitHub", "bad", el("a", { href: hostHref(h.name) }, h.name), " · " + classList(g.names) + (g.reason ? " · " + g.reason : ""));
   }
   for (const j of jobs) if (j.state === "waiting" && now - jobBegin(j) > 5 * 60e3)
@@ -729,6 +766,7 @@ function flowView(o, now, jobs, events) {
       "What the node offers to jobs, what its runners reserve and what they use." + (t && (t.ext.cpu || t.ext.memoryMB) ? " Other containers take " + t.ext.cpu + (t.ext.cpu === 1 ? " core / " : " cores / ") + gb(t.ext.memoryMB) + "." : ""),
       charts("flow", hist && (h ? hist.hosts[h.name] : sumHistory(hist)), now, false, "") || el("div", { class: "empty" }, "No history yet: it builds up from the reports.")),
     h && h.state ? card("Classes on " + h.name, "What it runs, how much of it, and what holds jobs back.", classTable(h.state.classes || [])) : "",
+    h ? cacheCard(h) : "",
     card("Every job: from GitHub to a node", "One line per job over the last " + rangeLabel() + ": how long it sat in GitHub's queue, waited for room and ran, and on the right where it went and why.",
       jobLanes(mine, now - prefs.hours * 3600e3, now, "flow")),
     ...(h ? nodeLogs(h, now, events, t) : [other.length ? card("Classes and nodes at the coordinator", "Sessions with GitHub, refused classes, silent nodes.", journalTable(other.slice(0, 30))) : ""]));
@@ -988,7 +1026,7 @@ function classTable(classes) {
     el("thead", {}, el("tr", {}, el("th", {}, "Class"), el("th", { class: "num" }, "Running"), el("th", { class: "num" }, "Waiting"), el("th", { class: "num" }, "Priority"),
       el("th", {}, "Jobs from"), el("th", {}, "Hardening"), el("th", {}, "Now"))),
     el("tbody", {}, ...classes.map((c) => el("tr", {},
-      el("td", {}, el("b", {}, c.name), el("div", { class: "sm" }, c.repo)),
+      el("td", {}, el("b", {}, c.name), el("div", { class: "sm" }, c.repo, c.actionsCache ? el("span", { class: "pill", title: "keeps its Actions cache on the node" }, "cache") : "")),
       el("td", { class: "num" }, c.busy + " / " + c.runners),
       el("td", { class: "num" + (c.waiting ? " warn" : "") }, String(c.waiting || 0)),
       el("td", { class: "num" }, prioText(c)),
@@ -1193,6 +1231,7 @@ function classForm(c, all, changed) {
       f("runner.burst", "may use idle cores (burst)", { kind: "bool" }),
       f("exclusive", "exclusive: others wait while it has jobs", { kind: "bool" }),
       f("warm", "Warm runners", { kind: "number", placeholder: "0", hint: "kept started for a quick job start; they give way to waiting jobs" }),
+      f("actionsCache", "Actions cache on the node, where it has one", { kind: "bool" }),
       hardeningField(c, check)),
     el("details", {}, el("summary", {}, "More: start, environment, aging, needs"),
       el("div", { class: "grid4" },

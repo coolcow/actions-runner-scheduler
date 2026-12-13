@@ -232,6 +232,9 @@ is a gauge; labels are `host`, `class` and `repo`.
 | `runner_scheduler_host_reserved_cpus`, `_reserved_memory_bytes` | What they reserve now |
 | `runner_scheduler_host_external_cpus`, `_external_memory_bytes` | Load outside the runners, where the host counts it |
 | `runner_scheduler_host_overrides` | Overrides in force on the host |
+| `runner_scheduler_actions_cache_up` | 1 while the host's [Actions cache](actions-cache.md) works, 0 when its runners fall back to GitHub's |
+| `runner_scheduler_actions_cache_max_bytes`, `_used_bytes`, `_disk_free_bytes`, `_entries` | Its limit, what it holds, the free space on its disk, its archives |
+| `runner_scheduler_actions_cache_hits`, `_misses`, `_saves`, `_evictions`, `_refused` | Since the scheduler started: restores that found an archive or not, archives saved, removed, and refused for want of room |
 | `runner_scheduler_class_priority`, `_weight` | Priority in force (1 is the highest) and CPUs per runner |
 | `runner_scheduler_class_paused`, `_exclusive` | 1 while an override pauses the class, or it runs alone |
 | `runner_scheduler_class_runners`, `_busy_runners` | Runners, and those that run a job |

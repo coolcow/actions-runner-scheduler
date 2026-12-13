@@ -40,7 +40,12 @@ const (
 )
 
 // Docker runs the docker CLI. Binary defaults to "docker"; tests point it at a fake.
-type Docker struct{ Binary string }
+type Docker struct {
+	Binary string
+	// Cache, when set, is the node's Actions cache, which the runners of classes with
+	// actionsCache use (WithCache).
+	Cache *Cache
+}
 
 func (d Docker) bin() string {
 	if d.Binary == "" {
@@ -131,7 +136,11 @@ func RunArgs(class config.Class, name string) []string {
 // Start starts one runner container with the given JIT configuration. ctx bounds the start,
 // which may have to pull the image first.
 func (d Docker) Start(ctx context.Context, class config.Class, name, jitConfig string) error {
-	cmd, cancel := d.command(ctx, 0, RunArgs(class, name)...)
+	args := RunArgs(class, name)
+	if d.Cache != nil && class.ActionsCache {
+		args = WithCache(args, class, *d.Cache)
+	}
+	cmd, cancel := d.command(ctx, 0, args...)
 	defer cancel()
 	cmd.Env = append(cmd.Environ(), "ACTIONS_RUNNER_INPUT_JITCONFIG="+jitConfig)
 	if out, err := cmd.CombinedOutput(); err != nil {

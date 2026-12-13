@@ -73,6 +73,9 @@ It is not
   the most urgent class first ([One coordinator for all nodes](docs/coordinator.md#one-coordinator-for-all-nodes)).
   The nodes then only run what it hands them. It is the one place that must not fail: while it
   is down, running jobs finish, but no new ones start on coordinated nodes.
+- **An Actions cache on the node,** optional: `actions/cache` and the setup actions save and
+  restore on the node's disk instead of at GitHub, per repository and branch as at GitHub, and
+  never beyond the size you give it ([Actions cache](docs/actions-cache.md)).
 - **A single node** needs only its own service, and the overview can run next to it.
 - **Updates from the page:** the Update button tells a node in the answer to its report, and
   the node pulls the new version itself ([Updates](docs/updates.md)).
@@ -133,6 +136,7 @@ overview, with its own `host.json`, is in [docs/configuration.md](docs/configura
 | [docs/coordinator.md](docs/coordinator.md) | configuration in one place, and one coordinator that hands out the jobs of all nodes |
 | [docs/overview.md](docs/overview.md) | the page: views, `view.json`, login, alerts, demo |
 | [docs/overrides.md](docs/overrides.md) | changing priorities for an afternoon |
+| [docs/actions-cache.md](docs/actions-cache.md) | keeping `actions/cache` on the node, with a size limit |
 | [docs/api.md](docs/api.md) | the REST API, its tokens and the Prometheus metrics |
 | [docs/updates.md](docs/updates.md) | updating nodes, the overview and the coordinator without stopping a job |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | pitfalls, why a job waits, known limits |
