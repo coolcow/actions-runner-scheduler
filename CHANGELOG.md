@@ -6,6 +6,8 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+## 0.9.1 – 2026-12-13
+
 ### Changed
 
 - **New name: arsch** (Actions Runner SCHeduler). The repository is `coolcow/arsch`, the
