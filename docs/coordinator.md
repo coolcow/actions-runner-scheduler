@@ -137,7 +137,9 @@ a full fast node is not faster than an idle slow one. A node that has not measur
 counts as average. The journal says when the weights decided, for example
 `build-1 starts it at once (priority 3; weight 1.4 × 2 free = 2.8); build-2 scores lower (1 × 2 = 2)`.
 
-The preference adjusts what the measurement cannot see, in the node's configuration:
+The preference adjusts what the measurement cannot see. On the page it is the card
+"Preference" in the node's settings (a factor for the node and one per class); in the node's
+configuration it reads:
 
 ```json
 "preference": { "factor": 0.5, "classes": { "e2e": 2 } }

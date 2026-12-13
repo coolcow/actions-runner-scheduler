@@ -284,6 +284,7 @@ td.warn { color: var(--warn); }
 .btn { cursor: pointer; padding: 4px 12px; }
 .prim { background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 8px; padding: 5px 16px; font-weight: 600; cursor: pointer; font-size: 13px; }
 .prim:disabled, .btn:disabled { opacity: .45; cursor: default; }
+.fs input:disabled { opacity: .45; cursor: not-allowed; }
 .savebar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 8px 12px; padding: 10px 14px; box-shadow: var(--shadow); flex-wrap: wrap; z-index: 3; }
 .savebar .chg { font-size: 13px; font-weight: 600; }
 .savebar [role=status] { flex: 1; min-width: 160px; }

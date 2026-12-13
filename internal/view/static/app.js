@@ -242,17 +242,24 @@ function hostMeta(h, o) {
   return [(st.lifetime === "temporary" ? "temporary" : "permanent") + " · " + (cap.cpus || 0) + " cores · " + gb(cap.memoryMB || 0),
     speedTag(st, o), st.version ? versionTag(st, o) : ""];
 }
-// speedTag: the node's measured speed of one core against the mean of the nodes that measured
-// theirs, which is what the coordinator goes by; the CPU's name and clock only in the tooltip.
+// speedOf: the node's measured speed of one core against the mean of the nodes that measured
+// theirs, which is what the coordinator goes by; null while not measured.
+function speedOf(st, o) {
+  const sp = st.speed;
+  if (!sp || !sp.score) return null;
+  const all = ((o && o.hosts) || []).map((x) => x.state && x.state.speed && x.state.speed.score).filter((v) => v > 0);
+  return sp.score / (all.length ? all.reduce((a, b) => a + b, 0) / all.length : sp.score);
+}
+const fmtX = (v) => v.toFixed(2).replace(/\.?0+$/, "") + "×";
+// speedTag: the speed beside the node's cores; the CPU's name and clock only in the tooltip.
 function speedTag(st, o) {
   const cap = st.capacity || {};
   const info = [cap.cpuModel, cap.cpuMHz ? (cap.cpuMHz / 1000).toFixed(1) + " GHz" : ""].filter(Boolean).join(", ");
-  const sp = st.speed;
-  if (!sp || !sp.score) return info ? el("span", { title: info + "; speed not measured yet: the node measures it when it is quiet" }, " · speed –") : "";
-  const all = ((o && o.hosts) || []).map((x) => x.state && x.state.speed && x.state.speed.score).filter((v) => v > 0);
-  const mean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : sp.score;
-  return el("span", { title: (info ? info + "; " : "") + "one core compresses " + one(sp.score) + " MB/s (measured " + fmtWD.format(new Date(sp.measuredAt)) + "); the coordinator prefers faster nodes" },
-    " · speed " + (sp.score / mean).toFixed(2).replace(/\.?0+$/, "") + "×");
+  const rel = speedOf(st, o);
+  if (rel == null) return info ? el("span", { title: info + ". Speed not measured yet: the node measures it when it is quiet." }, " · speed not measured") : "";
+  return el("span", { title: "One core is " + fmtX(rel) + " as fast as on the average node (" + one(st.speed.score) + " MB/s compressed, measured " +
+    fmtWD.format(new Date(st.speed.measuredAt)) + ")." + (info ? " " + info + "." : "") + " The coordinator prefers faster nodes when several could start a job." },
+  " · " + fmtX(rel) + " avg speed");
 }
 // What the viewer opened (nodes on the overview, longer lists), kept in this browser.
 const expanded = new Set();
@@ -1111,12 +1118,12 @@ function field(obj, key, label, opts) {
     input.value = o.kind === "env" ? Object.entries(cur || {}).map(([k, v]) => k + "=" + v).join("\n") : (cur || []).join("\n");
   } else {
     input = el("input", { type: o.kind === "number" ? "number" : "text", min: "0", step: o.step || "1", placeholder: o.placeholder || "", spellcheck: "false" });
-    input.value = o.kind === "words" ? (cur || []).join(", ") : cur == null || (cur === 0 && !o.zero) ? "" : String(cur);
+    input.value = o.kind === "words" ? (cur || []).join(", ") : cur == null || cur === 0 ? "" : String(cur);
   }
   const write = () => {
     let v;
     if (o.kind === "bool") v = input.checked || undefined;
-    else if (o.kind === "number") v = input.value === "" ? undefined : o.zero ? (Number.isFinite(Number(input.value)) ? Number(input.value) : undefined) : Number(input.value) || undefined;
+    else if (o.kind === "number") v = input.value === "" ? undefined : Number(input.value) || undefined;
     else if (o.kind === "words") { v = words(input.value); if (!v.length) v = undefined; }
     else if (o.kind === "lines") { v = lines(input.value); if (!v.length) v = undefined; }
     else if (o.kind === "env") {
@@ -1246,6 +1253,48 @@ function classEditorList(doc, state, changed, coordinatedDefault) {
   draw();
   return wrap;
 }
+// preferenceCard: how much the coordinator prefers the node, on top of its measured speed
+// (docs/coordinator.md "Faster nodes first"), for the node and for single classes.
+const preferenceDoc = ownSource + "/blob/main/docs/coordinator.md#faster-nodes-first";
+function preferenceCard(doc, name, coord, changed) {
+  const h = last && (last.hosts || []).find((x) => x.name === name);
+  const st = h && h.state, rel = st && speedOf(st, last);
+  const measured = rel ? "This node measured itself at " + fmtX(rel) + " the speed of the average node per core." :
+    "This node has not measured its speed yet; it does so when it is quiet, and counts as average until then.";
+  const names = [...(doc.classes || []).map((c) => c.name).filter(Boolean), ...((doc.catalog && doc.catalog.classes) || [])];
+  const per = (doc.preference && doc.preference.classes) || {};
+  const tidy = () => {
+    const p = doc.preference || {};
+    if (p.classes && !Object.keys(p.classes).length) delete p.classes;
+    if (!Object.keys(p).length) delete doc.preference;
+    changed();
+  };
+  const num = (value, placeholder, set) => {
+    const i = el("input", { type: "number", min: "0", max: "100", step: "0.1", placeholder });
+    i.value = value == null ? "" : String(value);
+    i.disabled = !coord;
+    i.oninput = () => { const v = i.value === "" ? undefined : Number(i.value); set(Number.isFinite(v) ? v : undefined); tidy(); };
+    return i;
+  };
+  const nodeFactor = doc.preference && doc.preference.factor;
+  const factor = num(nodeFactor, "1", (v) => {
+    doc.preference = doc.preference || {};
+    if (v === undefined) delete doc.preference.factor; else doc.preference.factor = v;
+  });
+  const rows = names.map((n) => el("label", {}, n, num(per[n], nodeFactor == null ? "as the node" : "as the node: " + nodeFactor, (v) => {
+    doc.preference = doc.preference || {};
+    const c = doc.preference.classes = doc.preference.classes || {};
+    if (v === undefined) delete c[n]; else c[n] = v;
+  })));
+  return el("section", { class: "card fs" }, el("div", { class: "fh" }, el("h2", {}, "Preference"),
+    el("a", { href: preferenceDoc, target: "_blank", rel: "noopener" }, "how the coordinator picks")),
+  el("p", { class: "small" }, coord ?
+    "When several nodes could start a job at once, the coordinator gives it to the one with the highest speed × free places. " + measured :
+    "Only for nodes that take their jobs from the coordinator. Without it, GitHub picks the node."),
+  el("div", { class: "grid4" }, el("label", {}, "Factor for the whole node", factor,
+    el("span", { class: "hint2" }, "1: by measured speed · 2: prefer · 0.5: less · 0: only as a reserve")), ...rows),
+  names.length ? el("p", { class: "small" }, "A factor per class replaces the node's for that class: higher for jobs that run better here than the CPU says (fast disk, much memory, a warm cache). To keep room for other work on the node, use “Keep free” above.") : "");
+}
 // cfgEditor edits one document (a node's configuration, or the shared classes) and saves it.
 function cfgEditor(box, path, isHost, title) {
   let saved = null, doc = null;
@@ -1278,13 +1327,11 @@ function cfgEditor(box, path, isHost, title) {
           field(doc, "reserveMemoryMB", "Keep free, MB", { kind: "number", step: "256", onchange: changed }),
           field(doc, "offerCpus", "Offer at most, CPU", { kind: "number", onchange: changed, hint: "empty: all the rest" }),
           field(doc, "offerMemoryMB", "Offer at most, MB", { kind: "number", step: "256", onchange: changed }),
-          field(doc, "preference.factor", "Preference", { kind: "number", step: "0.1", zero: true, onchange: changed, placeholder: "1",
-            hint: "times its measured speed; 0: only when no other node starts the job" }),
           field(doc, "lifetime", "Lifetime", { choices: [["", "permanent: a server"], ["temporary", "temporary: comes and goes"]], onchange: changed }),
           field(doc, "update.auto", "updates itself to the overview's version", { kind: "bool", onchange: changed }),
           field(doc, "coordinated", "takes its jobs from the coordinator", { kind: "bool", onchange: () => { changed(); draw(); } })),
-        el("p", { class: "small" }, "A preference for single classes goes into the JSON below: \"preference\": {\"classes\": {\"e2e\": 2}}."),
         el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, and whether classes may reach into the node (volumes, devices).")));
+      parts.push(preferenceCard(doc, decodeURIComponent(path.split("/").pop()), coord, changed));
       if (cfgShared.length) {
         const used = new Set((doc.catalog && doc.catalog.classes) || []);
         parts.push(el("section", { class: "card fs" }, el("div", { class: "fh" }, el("h2", {}, "Shared classes"), el("a", { href: "#coordinator" }, "edit them")),
