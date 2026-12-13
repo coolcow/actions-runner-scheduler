@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/dispatch"
+	"github.com/coolcow/arsch/internal/manager"
 )
 
 // coordinated is a machine's side of the coordinator (config.Host.Coordinated): it tells

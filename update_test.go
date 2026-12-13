@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/runtime"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/runtime"
+	"github.com/coolcow/arsch/internal/update"
 )
 
 // updateDocker is a docker CLI for the updates of a scheduler in the compose project "sched":
@@ -55,8 +55,8 @@ func helperRecord(running bool, exit int) string {
 	if running {
 		state = `"Running":true,"ExitCode":0,"FinishedAt":"0001-01-01T00:00:00Z"`
 	}
-	return `[{"State":{` + state + `},"Config":{"Labels":{"actions-runner-scheduler.update":"sched",
- "actions-runner-scheduler.update.target":"bbb2222","actions-runner-scheduler.update.request":"r1"}}}]`
+	return `[{"State":{` + state + `},"Config":{"Labels":{"arsch.update":"sched",
+ "arsch.update.target":"bbb2222","arsch.update.request":"r1"}}}]`
 }
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -76,8 +76,8 @@ func TestTheUpdateStartsTheHelperWithCommitAndPreviousImage(t *testing.T) {
 	got := calls()
 	for _, want := range []string{
 		"rm -f sched-update\n",
-		"run --sig-proxy=false --name sched-update --label actions-runner-scheduler.update=sched " +
-			"--label actions-runner-scheduler.update.target=bbb2222 --label actions-runner-scheduler.update.request=r1 ",
+		"run --sig-proxy=false --name sched-update --label arsch.update=sched " +
+			"--label arsch.update.target=bbb2222 --label arsch.update.request=r1 ",
 		" sha256:feed update -image ghcr.io/example-org/scheduler:bbb2222 -revision bbb2222full -local scheduler:local " +
 			"-previous sha256:feed -dir /srv/sched -project sched -service scheduler -files /srv/sched/compose.yml -prune\n",
 	} {

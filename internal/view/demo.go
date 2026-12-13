@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"fmt"
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/plan"
+	"github.com/coolcow/arsch/internal/update"
 	"os"
 )
 
@@ -225,10 +225,10 @@ func demoServices(now time.Time, version string) *Services {
 		Coordinator: &ServiceVersion{Version: version, Reachable: &ok, Checked: &checked},
 		Updater: &UpdaterState{StackReport: update.StackReport{Version: version,
 			Services: []update.Service{
-				{Name: "coordinator", Image: "ghcr.io/example-org/actions-runner-scheduler-view:main", Version: version},
-				{Name: "mcp", Image: "ghcr.io/example-org/actions-runner-scheduler-mcp:main", Version: version},
-				{Name: "updater", Image: "ghcr.io/example-org/actions-runner-scheduler-updater:main", Version: version},
-				{Name: "view", Image: "ghcr.io/example-org/actions-runner-scheduler-view:main", Version: version},
+				{Name: "coordinator", Image: "ghcr.io/example-org/arsch-view:main", Version: version},
+				{Name: "mcp", Image: "ghcr.io/example-org/arsch-mcp:main", Version: version},
+				{Name: "updater", Image: "ghcr.io/example-org/arsch-updater:main", Version: version},
+				{Name: "view", Image: "ghcr.io/example-org/arsch-view:main", Version: version},
 			},
 			Available: &newer,
 			Update: update.Status{State: update.Current, Target: version, Message: "updated to " + version, Time: &last,

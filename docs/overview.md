@@ -37,8 +37,8 @@ To add a node, print its token on the overview and put it into the `.env` of tha
 in its `host.json`:
 
 ```bash
-docker compose -f compose.view.yml exec view /actions-runner-scheduler \
-  -view /etc/actions-runner-scheduler/view.json -token build-1
+docker compose -f compose.view.yml exec view /arsch \
+  -view /etc/arsch/view.json -token build-1
 ```
 
 The token is `<name>.<HMAC of the name>`, keyed with the secret. The overview keeps no list of

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
+	"github.com/coolcow/arsch/internal/override"
 )
 
 // The demo is what a newcomer sees first, on the page and through the API: its hosts must look

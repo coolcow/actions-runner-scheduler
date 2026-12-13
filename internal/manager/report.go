@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/update"
 )
 
 // Reporter sends the manager's state to the overview page, so hosts register themselves there.

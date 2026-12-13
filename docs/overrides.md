@@ -24,14 +24,14 @@ There are four ways to set one. They write the same file and follow the same rul
 ```bash
 export RUNNER_SCHEDULER_PRIORITY_REPO=example-org/runner-config
 export GITHUB_TOKEN=github_pat_…    # Contents: read and write on that repository
-actions-runner-scheduler prio list
-actions-runner-scheduler prio set -id release -classes release,web-e2e -exclusive -for 3h \
+arsch prio list
+arsch prio set -id release -classes release,web-e2e -exclusive -for 3h \
   -by "release workflow" -why "v2.4.0"
-actions-runner-scheduler prio set -id docs-later -repos example-org/docs -priority 9 \
+arsch prio set -id docs-later -repos example-org/docs -priority 9 \
   -until 2026-11-09T18:00:00+01:00 -by alice -why "feature freeze"
-actions-runner-scheduler prio set -id laptop-off -hosts laptop -pause -for 2h \
+arsch prio set -id laptop-off -hosts laptop -pause -for 2h \
   -by alice -why "needs the laptop"
-actions-runner-scheduler prio clear -id release
+arsch prio clear -id release
 ```
 
 **Through the REST API** of the overview, with an API token and no GitHub token on the caller's

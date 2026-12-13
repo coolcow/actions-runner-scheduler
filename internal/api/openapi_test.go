@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
+	"github.com/coolcow/arsch/internal/dispatch"
 
 	"bytes"
 	"encoding/json"
@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/plan"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // These tests keep openapi.json and the server in step: the document must describe every

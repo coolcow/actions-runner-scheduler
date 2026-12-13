@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/actions/scaleset"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 // fakeScaleSets is GitHub's scale set API in memory. The embedded interface is nil: a call the

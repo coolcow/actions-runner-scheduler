@@ -1,4 +1,4 @@
-# actions-runner-scheduler
+# arsch
 
 Decides which waiting GitHub Actions job gets room on a self-hosted node, and when to start its
 runner, so that several repositories share a few nodes in priority order without overloading

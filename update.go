@@ -9,10 +9,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/runtime"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/runtime"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/version"
 )
 
 // newUpdater wires the updates of this host (docs/updates.md): the overview names its
@@ -92,7 +92,7 @@ func resumeUpdate(ctx context.Context, d runtime.Docker, u *update.Updater, log 
 	}()
 }
 
-// runUpdateHelper is the helper container: `actions-runner-scheduler update -image … -dir …`.
+// runUpdateHelper is the helper container: `arsch update -image … -dir …`.
 // -service, -image, -local and -previous take one entry per service, separated by commas, when
 // several services update together (the overview's updater, updater.go).
 func runUpdateHelper(ctx context.Context, args []string) error {

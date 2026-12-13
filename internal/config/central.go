@@ -16,7 +16,7 @@ type Central struct {
 	// overview, and whoever can change its configuration, cannot gain root on this machine.
 	HostAccess bool `json:"hostAccess"`
 	// CacheFile keeps the last configuration from the overview, so the machine can start while
-	// the overview is down (default /var/lib/actions-runner-scheduler/central.json).
+	// the overview is down (default /var/lib/arsch/central.json).
 	CacheFile string `json:"cacheFile"`
 	// IntervalSeconds between two reads of the configuration (default 60).
 	IntervalSeconds int `json:"intervalSeconds"`
@@ -24,7 +24,7 @@ type Central struct {
 
 func (c *Central) defaults() {
 	if c.CacheFile == "" {
-		c.CacheFile = "/var/lib/actions-runner-scheduler/central.json"
+		c.CacheFile = "/var/lib/arsch/central.json"
 	}
 	if c.IntervalSeconds <= 0 {
 		c.IntervalSeconds = 60

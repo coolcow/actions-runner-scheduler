@@ -1,11 +1,11 @@
-# actions-runner-scheduler
+# arsch – Actions Runner SCHeduler
 
 **Priority scheduling for self-hosted GitHub Actions runners.** Ephemeral runners for the jobs
 of several repositories start in priority order and only as far as each node's CPU and memory
 budget allows. A small service on every node starts the runners; one optional coordinator decides
 for all nodes which job goes where. It needs no Kubernetes and no inbound connections.
 
-Website: [coolcow.org/actions-runner-scheduler](https://coolcow.org/actions-runner-scheduler/)
+Website: [arsch.dev](https://arsch.dev)
 
 > **For private repositories only.** Every job runs code of its repository on your node,
 > inside your network. With a public repository, anyone can open a pull request whose code then
@@ -83,8 +83,8 @@ The overview page has a demo with made-up nodes. It needs Go and nothing else: n
 token, no Docker, no runners.
 
 ```bash
-git clone https://github.com/coolcow/actions-runner-scheduler
-cd actions-runner-scheduler
+git clone https://github.com/coolcow/arsch
+cd arsch
 go run . -view examples/view.json -demo      # http://localhost:8080
 ```
 
@@ -100,13 +100,13 @@ Requirements: Linux with Docker Engine 25 or newer and Compose v2.24 or newer, a
 (five minutes, once for all nodes).
 
 ```bash
-git clone https://github.com/coolcow/actions-runner-scheduler
-cd actions-runner-scheduler/examples/deploy/single-host
+git clone https://github.com/coolcow/arsch
+cd arsch/examples/deploy/single-host
 cp view.example.json view.json && cp host.example.json host.json && cp env.example .env && chmod 600 .env
 sed -i "s/^OVERVIEW_SECRET=.*/OVERVIEW_SECRET=$(openssl rand -hex 32)/" .env
 mkdir -p secrets && cp ~/Downloads/<app>.private-key.pem secrets/github-app.pem
 sudo chown 65534:65534 secrets/github-app.pem && sudo chmod 400 secrets/github-app.pem
-docker compose run --rm --no-deps view -view /etc/actions-runner-scheduler/view.json -token build-1   # NODE_TOKEN for .env
+docker compose run --rm --no-deps view -view /etc/arsch/view.json -token build-1   # NODE_TOKEN for .env
 docker compose up -d                       # page on http://127.0.0.1:8080
 ```
 
@@ -183,7 +183,7 @@ hostile code. [SECURITY.md](SECURITY.md) has the details.
 | [GARM](https://github.com/cloudbase/garm) | clouds, LXD/Incus, Kubernetes | not described | no (pools, round robin) | yes | webhooks for pools |
 | [runscaler](https://pkg.go.dev/github.com/ysya/runscaler) | Docker, macOS VMs | no (max per scale set) | no | no | no |
 | [Zoomies](https://github.com/eyupio/zoomies) | Docker/Podman agents, several OSes | yes (elastic CPU and memory) | not described | yes | webhooks to the controller (polling fallback) |
-| **actions-runner-scheduler** | Docker on each node | yes | **yes** | yes (self-registration) | **no** |
+| **arsch** | Docker on each node | yes | **yes** | yes (self-registration) | **no** |
 
 From the projects' own documentation, November 2026; "not described" does not mean missing. What
 this project adds as a combination:

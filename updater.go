@@ -19,11 +19,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
-	"github.com/coolcow/actions-runner-scheduler/internal/runtime"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/runtime"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/version"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // Environment of the overview's updater (docs/updates.md "The overview's own update").
@@ -42,7 +42,7 @@ const (
 // stackImages are the published images an updater keeps up to date, by their last path
 // element: the overview with the coordinator, the MCP server and the updater itself. The
 // scheduler of a node in the same project updates itself.
-var stackImages = []string{"actions-runner-scheduler-view", "actions-runner-scheduler-mcp", "actions-runner-scheduler-updater"}
+var stackImages = []string{"arsch-view", "arsch-mcp", "arsch-updater"}
 
 // How often the updater reports to the overview.
 const updaterReportEvery = 30 * time.Second

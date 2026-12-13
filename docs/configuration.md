@@ -11,12 +11,12 @@ manage the runners of your repositories ([GitHub App](#github-app), five minutes
 nodes). A personal access token works too ([without an app](#without-an-app-a-token)).
 
 ```bash
-git clone https://github.com/coolcow/actions-runner-scheduler
-cd actions-runner-scheduler
+git clone https://github.com/coolcow/arsch
+cd arsch
 cp examples/minimal-host.json host.json    # edit: name, githubApp.clientId, reserve, and the classes with your repository
 mkdir -p secrets && cp ~/Downloads/<your-app>.*.private-key.pem secrets/github-app.pem && chmod 600 secrets/github-app.pem
 # Measures this node and lists the classes it would offer; changes nothing:
-docker compose run --rm --no-deps scheduler -config /etc/actions-runner-scheduler/host.json -check
+docker compose run --rm --no-deps scheduler -config /etc/arsch/host.json -check
 docker compose up -d --build               # starts the scheduler (restart: always)
 curl -s 127.0.0.1:8095/status              # budget, queue, reasons
 docker compose logs -f scheduler           # what it decides, and why
@@ -36,7 +36,7 @@ exist on the node or in a registry.
 
 A scale set stays registered at GitHub when its class is renamed or removed (it is never deleted
 on shutdown, so queued jobs wait). After such a change, `docker compose run --rm --no-deps
-scheduler -config /etc/actions-runner-scheduler/host.json -prune` deletes the scale sets of
+scheduler -config /etc/arsch/host.json -prune` deletes the scale sets of
 this node (`<class>-<node>`) whose class is no longer in `host.json`; those of other
 nodes stay. It refuses with a `catalog`, where `host.json` alone does not list all classes.
 
@@ -61,7 +61,7 @@ On every node, the key goes to `secrets/github-app.pem` next to `compose.yml` (r
 owner only, never in Git), and `host.json` names the app:
 
 ```json
-"githubApp": { "clientId": "Iv23li…", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" }
+"githubApp": { "clientId": "Iv23li…", "privateKeyFile": "/etc/arsch/secrets/github-app.pem" }
 ```
 
 With more than one node, the overview can keep the key for all of them instead
@@ -82,7 +82,7 @@ needs: **Administration** for the repositories of its classes, **Contents: read*
 it reads. In the overview's `view.json`:
 
 ```json
-"githubApp": { "clientId": "Iv23li…", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" }
+"githubApp": { "clientId": "Iv23li…", "privateKeyFile": "/etc/arsch/secrets/github-app.pem" }
 ```
 
 with `coordinator` as below and the key in `secrets/github-app.pem` next to `compose.view.yml`
@@ -147,7 +147,7 @@ error, so a typo does not pass silently.
 | `report` | report to an overview page: `url`, `tokenEnv` (default `RUNNER_SCHEDULER_REPORT_TOKEN`), `intervalSeconds` (default 10; a job that starts or ends is reported at once, at most every 2 seconds) |
 | `catalog` | read the classes shared by all nodes (see [Shared classes](#shared-classes)): `repo`, `branch` (default `priority`), `path` (default `classes.json`), `classes` (the names this node offers; empty = all it can run), `tokenEnv`, `intervalSeconds` (default 60) |
 | `overrides` | read priority overrides: `repo` (`owner/repo`), `branch` (default `priority`), `path` (default `priority.json`), `tokenEnv` (default: the node's token, or the GitHub App), `intervalSeconds` (default 60) |
-| `update` | update from the overview page (see [Updates](updates.md)): `auto` (follow the page's version without a button), `repo` (source repository, default the project's), `tokenEnv` (a token that may read `repo`, default the node's token), `image` (published image without tag, default `ghcr.io/<owner>/actions-runner-scheduler`), `registryTokenEnv` (a token that may pull a private image, default `RUNNER_SCHEDULER_REGISTRY_TOKEN`; empty = public image) |
+| `update` | update from the overview page (see [Updates](updates.md)): `auto` (follow the page's version without a button), `repo` (source repository, default the project's), `tokenEnv` (a token that may read `repo`, default the node's token), `image` (published image without tag, default `ghcr.io/<owner>/arsch`), `registryTokenEnv` (a token that may pull a private image, default `RUNNER_SCHEDULER_REGISTRY_TOKEN`; empty = public image) |
 | `classes[].name`, `repo`, `labels` | job kind, repository URL, labels for `runs-on` |
 | `classes[].weight`, `memoryMB` | CPU units and memory of one runner (memory default 1024 MB) |
 | `classes[].priority`, `max`, `agingMinutes`, `exclusive` | priority (smaller first), maximum runners, aging step, exclusive mode |

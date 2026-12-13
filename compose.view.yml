@@ -15,7 +15,7 @@
 # The page has no login of its own. `--profile login` adds one: Caddy with HTTPS and a user name
 # and password (login/Caddyfile, docs/overview.md "Login"). Without the profile, put your own
 # reverse proxy with a login in front of the port below.
-name: actions-runner-scheduler-view
+name: arsch-view
 
 services:
   view:
@@ -25,9 +25,9 @@ services:
       args:
         VERSION: ${VERSION:-}
         SCHEDULER_VERSION: ${SCHEDULER_VERSION:-}
-    image: actions-runner-scheduler-view:local
+    image: arsch-view:local
     restart: unless-stopped
-    command: ["-view", "/etc/actions-runner-scheduler/view.json", "${VIEW_ARGS:-}"]
+    command: ["-view", "/etc/arsch/view.json", "${VIEW_ARGS:-}"]
     environment:
       RUNNER_SCHEDULER_REPORT_TOKEN: ${RUNNER_SCHEDULER_REPORT_TOKEN:-}
       RUNNER_SCHEDULER_API_GITHUB_TOKEN: ${RUNNER_SCHEDULER_API_GITHUB_TOKEN:-}
@@ -44,13 +44,13 @@ services:
     mem_limit: 64m
     pids_limit: 256
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/arsch", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s
       start_interval: 2s
     volumes:
-      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      - ./view.json:/etc/arsch/view.json:ro
     logging:
       driver: json-file
       options:
@@ -61,11 +61,11 @@ services:
   # same view.json and checks tokens with the same secret, but nothing else of the overview: no
   # port of its own outside, the overview and the login reach it over the compose network.
   coordinator:
-    image: actions-runner-scheduler-view:local
+    image: arsch-view:local
     profiles: [coordinator]
     restart: unless-stopped
     depends_on: [view]
-    command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
+    command: ["-coordinator", "/etc/arsch/view.json"]
     environment:
       RUNNER_SCHEDULER_REPORT_TOKEN: ${RUNNER_SCHEDULER_REPORT_TOKEN:-}
     read_only: true
@@ -75,18 +75,18 @@ services:
     mem_limit: 64m
     pids_limit: 256
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8081/healthz"]
+      test: ["CMD", "/arsch", "-probe", "http://127.0.0.1:8081/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s
       start_interval: 2s
     volumes:
-      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      - ./view.json:/etc/arsch/view.json:ro
       # The GitHub App's private key (secrets/github-app.pem), read-only, when the nodes sign
       # in to GitHub through the coordinator (githubApp in view.json).
-      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      - ./secrets:/etc/arsch/secrets:ro
       # The nodes' configuration: a few kilobytes, with the last 20 versions of each file.
-      - coordinator:/var/lib/actions-runner-scheduler
+      - coordinator:/var/lib/arsch
     logging:
       driver: json-file
       options:

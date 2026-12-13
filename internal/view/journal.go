@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
+	"github.com/coolcow/arsch/internal/dispatch"
 )
 
 // JournalSource yields the coordinator's journal: what it did with the jobs, and why.

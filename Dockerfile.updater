@@ -1,6 +1,6 @@
 # The overview's updater (README.md "The overview's own update"): the scheduler's binary with the
 # Docker CLI and Compose, and nothing else. It updates the overview, the coordinator, the MCP
-# server and itself together. Build: docker build -f Dockerfile.updater -t actions-runner-scheduler-updater:local .
+# server and itself together. Build: docker build -f Dockerfile.updater -t arsch-updater:local .
 FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
@@ -10,12 +10,12 @@ COPY . .
 ARG VERSION=
 ARG SCHEDULER_VERSION=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-    -ldflags "-X github.com/coolcow/actions-runner-scheduler/internal/version.Version=${VERSION} -X github.com/coolcow/actions-runner-scheduler/internal/version.Scheduler=${SCHEDULER_VERSION}" \
-    -o /actions-runner-scheduler .
+    -ldflags "-X github.com/coolcow/arsch/internal/version.Version=${VERSION} -X github.com/coolcow/arsch/internal/version.Scheduler=${SCHEDULER_VERSION}" \
+    -o /arsch .
 
 # The Docker CLI with the Compose plugin; about a tenth of the scheduler's image. The helper
 # container of an update runs from this image too, at the same path (runtime.Binary).
 FROM docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
-COPY --from=build /actions-runner-scheduler /usr/local/bin/actions-runner-scheduler
-ENTRYPOINT ["/usr/local/bin/actions-runner-scheduler"]
+COPY --from=build /arsch /usr/local/bin/arsch
+ENTRYPOINT ["/usr/local/bin/arsch"]
 CMD ["-updater", "http://view:8080"]

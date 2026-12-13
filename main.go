@@ -1,13 +1,13 @@
-// Command actions-runner-scheduler schedules GitHub Actions jobs onto one host (README.md): it
+// Command arsch schedules GitHub Actions jobs onto one host (README.md): it
 // measures the host, registers one runner scale set per class it can run, and starts ephemeral
 // runner containers only as far as the host's budget allows, in priority order.
 //
-//	actions-runner-scheduler -config host.json         # the scheduler of one host
-//	actions-runner-scheduler -config host.json -check  # validate, print what the host offers, exit
-//	actions-runner-scheduler -view view.json [-demo]   # overview page of all hosts and its REST API (docs/api.md)
-//	actions-runner-scheduler prio list|set|clear       # time-limited priority overrides (prio.go)
-//	actions-runner-scheduler update …                  # helper container of an update (update.go)
-//	actions-runner-scheduler -updater http://view:8080 # the overview's own updater (updater.go)
+//	arsch -config host.json         # the scheduler of one host
+//	arsch -config host.json -check  # validate, print what the host offers, exit
+//	arsch -view view.json [-demo]   # overview page of all hosts and its REST API (docs/api.md)
+//	arsch prio list|set|clear       # time-limited priority overrides (prio.go)
+//	arsch update …                  # helper container of an update (update.go)
+//	arsch -updater http://view:8080 # the overview's own updater (updater.go)
 //
 // The token comes from the environment variable named in the configuration (tokenEnv). Stopping
 // the scheduler stops no job: running runner containers finish their job and remove themselves,
@@ -34,16 +34,16 @@ import (
 	"time"
 	_ "time/tzdata" // schedule time zones in the scratch image
 
-	"github.com/coolcow/actions-runner-scheduler/internal/api"
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/runtime"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/api"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/dispatch"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/runtime"
+	"github.com/coolcow/arsch/internal/version"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 func main() {

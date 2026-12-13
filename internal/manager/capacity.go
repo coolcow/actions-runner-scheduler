@@ -3,8 +3,8 @@ package manager
 import (
 	"slices"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/plan"
 )
 
 // JobCapacity is how many jobs of a class this host can hold right now: the jobs it already has

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 type received struct {

@@ -1,4 +1,4 @@
-# actions-runner-scheduler
+# arsch
 
 Priority scheduling for self-hosted GitHub Actions runners. A service on every node starts
 ephemeral runners in priority order within the node's CPU and memory budget; with the coordinator,

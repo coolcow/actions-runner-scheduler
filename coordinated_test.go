@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/dispatch"
+	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // coordFake is GitHub for the coordinator: it keeps the listeners and registers every runner.

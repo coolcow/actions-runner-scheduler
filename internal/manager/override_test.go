@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/plan"
 )
 
 func TestOverrideMakesAProjectExclusiveUntilItEnds(t *testing.T) {

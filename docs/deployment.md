@@ -62,7 +62,7 @@ sed -i "s/^OVERVIEW_SECRET=.*/OVERVIEW_SECRET=$(openssl rand -hex 32)/" .env
 mkdir -p secrets && cp ~/Downloads/<app>.private-key.pem secrets/github-app.pem
 sudo chown 65534:65534 secrets/github-app.pem && sudo chmod 400 secrets/github-app.pem
 # The node's token, for NODE_TOKEN in .env:
-docker compose run --rm --no-deps view -view /etc/actions-runner-scheduler/view.json -token build-1
+docker compose run --rm --no-deps view -view /etc/arsch/view.json -token build-1
 docker compose up -d
 ```
 

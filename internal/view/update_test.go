@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/update"
 )
 
 // order sends st and decodes the overview's answer.

@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
+	"github.com/coolcow/arsch/internal/central"
 )
 
 // HostConfigPath is where a machine with `coordinator` in its host.json reads its configuration.

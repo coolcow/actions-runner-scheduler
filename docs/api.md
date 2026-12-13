@@ -94,11 +94,11 @@ there is no list of tokens to keep, and the log names the client with every chan
 
 ```bash
 # level read: every GET
-docker compose -f compose.view.yml run --rm view -view /etc/actions-runner-scheduler/view.json -api-token dashboard
+docker compose -f compose.view.yml run --rm view -view /etc/arsch/view.json -api-token dashboard
 # level write: also set and end overrides, ask hosts to update
-docker compose -f compose.view.yml run --rm view -view /etc/actions-runner-scheduler/view.json -api-token release-bot -api-level write
+docker compose -f compose.view.yml run --rm view -view /etc/arsch/view.json -api-token release-bot -api-level write
 # level admin: also read and change the nodes' configuration, issue node tokens
-docker compose -f compose.view.yml run --rm view -view /etc/actions-runner-scheduler/view.json -api-token ops -api-level admin
+docker compose -f compose.view.yml run --rm view -view /etc/arsch/view.json -api-token ops -api-level admin
 ```
 
 Level `admin` decides what runs on the nodes: give it to as few clients as you would give a
@@ -130,7 +130,7 @@ auth $API
 
 ```json
 {
-  "name": "actions-runner-scheduler",
+  "name": "arsch",
   "version": "v1.2.0",
   "time": "2026-11-09T12:00:00Z",
   "client": { "name": "release-bot", "level": "write" },

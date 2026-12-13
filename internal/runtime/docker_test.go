@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 func TestRunArgsKeepTheJitConfigOutOfTheArguments(t *testing.T) {

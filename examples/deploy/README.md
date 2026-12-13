@@ -30,7 +30,7 @@ proxy file it is at `https://<SITE>/mcp`, past the login, as it asks for an API 
 docker compose -f compose.yml -f with-traefik.yml --profile mcp up -d
 ```
 
-The images are `ghcr.io/coolcow/actions-runner-scheduler` (the scheduler) and
-`ghcr.io/coolcow/actions-runner-scheduler-view` (overview and coordinator) and
-`ghcr.io/coolcow/actions-runner-scheduler-mcp` (the MCP server). `TAG` in
+The images are `ghcr.io/coolcow/arsch` (the scheduler) and
+`ghcr.io/coolcow/arsch-view` (overview and coordinator) and
+`ghcr.io/coolcow/arsch-mcp` (the MCP server). `TAG` in
 `.env` picks the version: pin a release rather than following `main`.

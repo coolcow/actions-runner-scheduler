@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/actions/scaleset"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
+	"github.com/coolcow/arsch/internal/plan"
 )
 
 func TestStateExplainsWhyJobsWaitAndShowsTheirJobs(t *testing.T) {

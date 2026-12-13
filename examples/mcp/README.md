@@ -1,6 +1,6 @@
 # MCP server: the REST API at work
 
-`actions-runner-scheduler-mcp` gives an AI assistant such as Claude Code four tools for your self-hosted
+`arsch-mcp` gives an AI assistant such as Claude Code four tools for your self-hosted
 runners: it can say what the machines are doing and why a job waits, and it can set and end the
 time-limited [priority overrides](../../docs/overrides.md).
 
@@ -25,7 +25,7 @@ with `"updates": true` in its `view.json`.
 ## How it fits together
 
 ```
- assistant ── MCP ──▶ actions-runner-scheduler-mcp ── REST, /api/v1 ──▶ overview ◀── reports ── schedulers
+ assistant ── MCP ──▶ arsch-mcp ── REST, /api/v1 ──▶ overview ◀── reports ── schedulers
  (its API token)      no secret, no state      (the same token)    │                    on the hosts
                                                                    └──▶ override file at GitHub
                                                                         (the hosts read it)
@@ -47,8 +47,8 @@ export RUNNER_SCHEDULER_API_URL=http://localhost:8080
 export RUNNER_SCHEDULER_API_TOKEN=$(go run . -view examples/view-api.json -api-token me -api-level write)
 
 cd examples/mcp
-go build -o actions-runner-scheduler-mcp .
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}' | ./actions-runner-scheduler-mcp
+go build -o arsch-mcp .
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}' | ./arsch-mcp
 ```
 
 That prints the answer of the `status` tool as one line of JSON. To let an assistant use it, add
@@ -57,7 +57,7 @@ the program to your MCP client. For Claude Code:
 ```bash
 claude mcp add runner-scheduler \
   -e RUNNER_SCHEDULER_API_URL=$RUNNER_SCHEDULER_API_URL -e RUNNER_SCHEDULER_API_TOKEN=$RUNNER_SCHEDULER_API_TOKEN \
-  -- "$PWD/actions-runner-scheduler-mcp"
+  -- "$PWD/arsch-mcp"
 ```
 
 Then ask it "what are the runners doing?" or "pause build-2 for an hour, I need the machine", and
@@ -99,7 +99,7 @@ Put it behind the reverse proxy that already serves the overview:
 Print a token for each client on the overview and connect the client:
 
 ```bash
-docker compose -f compose.view.yml run --rm view -view /etc/actions-runner-scheduler/view.json \
+docker compose -f compose.view.yml run --rm view -view /etc/arsch/view.json \
   -api-token laptop -api-level write
 claude mcp add --transport http runner-scheduler https://runners.example.org/mcp \
   --header "Authorization: Bearer <token>"
@@ -114,7 +114,7 @@ The MCP client starts the program itself, and the token comes from the environme
 ```bash
 claude mcp add runner-scheduler \
   -e RUNNER_SCHEDULER_API_URL=https://runners.example.org -e RUNNER_SCHEDULER_API_TOKEN=<token> \
-  -- /usr/local/bin/actions-runner-scheduler-mcp
+  -- /usr/local/bin/arsch-mcp
 ```
 
 This way the program calls `/api/v1` from the machine of the session, so the proxy must let that
@@ -122,7 +122,7 @@ path through ([docs/api.md, "Behind a reverse proxy"](../../docs/api.md#behind-a
 The log goes to standard error, where the client shows it.
 
 ```
-actions-runner-scheduler-mcp -api URL [-listen ADDR]
+arsch-mcp -api URL [-listen ADDR]
   -api URL      the overview (default: RUNNER_SCHEDULER_API_URL)
   -listen ADDR  serve MCP over HTTP at POST /mcp; without it: MCP over stdio,
                 with the API token from RUNNER_SCHEDULER_API_TOKEN

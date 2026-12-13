@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/update"
 )
 
 func TestReporterAnnouncesAndSignsOff(t *testing.T) {

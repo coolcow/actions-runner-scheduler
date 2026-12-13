@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // The configuration the overview keeps for its machines (coordinator in view.json, README.md

@@ -6,7 +6,7 @@
 # overview page.
 # STATUS_PORT in .env moves the status port on the host when 8095 is taken.
 # The host configuration is host.json next to this file (not in Git, templates in examples/).
-name: actions-runner-scheduler
+name: arsch
 
 services:
   scheduler:
@@ -15,7 +15,7 @@ services:
       args:
         VERSION: ${VERSION:-}
         SCHEDULER_VERSION: ${SCHEDULER_VERSION:-}
-    image: actions-runner-scheduler:local
+    image: arsch:local
     restart: always
     # Stopping the scheduler stops no job; 10 s is enough to close the GitHub sessions.
     stop_grace_period: 10s
@@ -28,11 +28,11 @@ services:
     volumes:
       # The scheduler starts runner containers next to itself.
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./host.json:/etc/actions-runner-scheduler/host.json:ro
+      - ./host.json:/etc/arsch/host.json:ro
       # The GitHub App's private key (secrets/github-app.pem), read-only.
-      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      - ./secrets:/etc/arsch/secrets:ro
       # The last configuration read from the overview (coordinator in host.json): a few kilobytes.
-      - state:/var/lib/actions-runner-scheduler
+      - state:/var/lib/arsch
     # GET /status and /api/state (read-only); the port stays on the loopback interface.
     ports:
       - "127.0.0.1:${STATUS_PORT:-8095}:8095"
@@ -40,7 +40,7 @@ services:
     # (statusAddr in host.json; a host.json without one always counts as healthy). Docker only
     # shows the state and restarts nothing because of it.
     healthcheck:
-      test: ["CMD", "/usr/local/bin/actions-runner-scheduler", "-config", "/etc/actions-runner-scheduler/host.json", "-health"]
+      test: ["CMD", "/usr/local/bin/arsch", "-config", "/etc/arsch/host.json", "-health"]
       interval: 30s
       timeout: 5s
       start_period: 60s

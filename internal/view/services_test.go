@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/update"
 )
 
 func TestSelfUpdateDefaultsAndChecks(t *testing.T) {

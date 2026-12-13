@@ -16,9 +16,9 @@ name: ars-overview
 
 services:
   view:
-    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.9.1}
     restart: unless-stopped
-    command: ["-view", "/etc/actions-runner-scheduler/view.json"]
+    command: ["-view", "/etc/arsch/view.json"]
     environment:
       RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
       RUNNER_SCHEDULER_API_GITHUB_TOKEN: ${OVERRIDE_GITHUB_TOKEN:-}
@@ -31,11 +31,11 @@ services:
     mem_limit: 64m
     pids_limit: 256
     volumes:
-      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      - ./view.json:/etc/arsch/view.json:ro
       # Only for a coordinator in plain HTTP with a CA of your own; not needed otherwise.
       # - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/arsch", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -48,7 +48,7 @@ services:
   # The MCP server for AI assistants (examples/mcp), only with --profile mcp. It holds no secret:
   # each request brings its sender's API token, which it passes on to the overview.
   mcp:
-    image: ghcr.io/coolcow/actions-runner-scheduler-mcp:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-mcp:${TAG:-v0.9.1}
     profiles: [mcp]
     restart: unless-stopped
     depends_on: [view]
@@ -63,7 +63,7 @@ services:
     mem_limit: 64m
     pids_limit: 64
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/arsch-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s

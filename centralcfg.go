@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // errNotConfigured: the overview keeps no configuration for this machine yet.

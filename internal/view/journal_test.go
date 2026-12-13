@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
+	"github.com/coolcow/arsch/internal/dispatch"
 )
 
 func TestOverviewKeepsTheJournalAcrossRestartsOfTheCoordinator(t *testing.T) {

@@ -17,12 +17,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/api"
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/api"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/dispatch"
+	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/version"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // The coordinator (`-coordinator`) is a process of its own beside the overview: it keeps the

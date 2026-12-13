@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
+	"github.com/coolcow/arsch/internal/dispatch"
 
 	"bytes"
 	"encoding/base64"
@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 const secret = "secret"
@@ -436,7 +436,7 @@ func TestInfoNamesTheCallerAndTheFeatures(t *testing.T) {
 		t.Fatalf("time %s", info.Time)
 	}
 	info.Time = time.Time{}
-	want := Info{Name: "actions-runner-scheduler", Version: "v1.2.0", SchedulerVersion: "abc1234",
+	want := Info{Name: "arsch", Version: "v1.2.0", SchedulerVersion: "abc1234",
 		Client:    Client{Name: "ci", Level: "write"},
 		Overrides: OverridesInfo{Enabled: true, Writable: true, Repo: "o/r", Branch: "priority", Path: "priority.json", MaxDurationSeconds: 7 * 24 * 3600},
 		Updates:   UpdatesInfo{Enabled: true}}

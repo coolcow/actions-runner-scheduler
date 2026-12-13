@@ -2,10 +2,10 @@ name: Image
 
 # Publishes the images of every commit on main and of every release tag (v*):
 #
-#   ghcr.io/<owner>/actions-runner-scheduler        the scheduler; hosts update to it (docs/updates.md)
-#   ghcr.io/<owner>/actions-runner-scheduler-view   the overview page with its REST API
-#   ghcr.io/<owner>/actions-runner-scheduler-mcp                the MCP server of examples/mcp
-#   ghcr.io/<owner>/actions-runner-scheduler-updater the overview's updater (docs/updates.md "The overview's own update")
+#   ghcr.io/<owner>/arsch        the scheduler; hosts update to it (docs/updates.md)
+#   ghcr.io/<owner>/arsch-view   the overview page with its REST API
+#   ghcr.io/<owner>/arsch-mcp                the MCP server of examples/mcp
+#   ghcr.io/<owner>/arsch-updater the overview's updater (docs/updates.md "The overview's own update")
 #
 # Each gets the tag of its commit (seven characters). A commit on main also moves :main; a
 # release tag also adds its own name and moves :latest, and creates the GitHub release.
@@ -42,16 +42,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: actions-runner-scheduler
+          - name: arsch
             file: Dockerfile
             context: .
-          - name: actions-runner-scheduler-view
+          - name: arsch-view
             file: Dockerfile.view
             context: .
-          - name: actions-runner-scheduler-mcp
+          - name: arsch-mcp
             file: examples/mcp/Dockerfile
             context: examples/mcp
-          - name: actions-runner-scheduler-updater
+          - name: arsch-updater
             file: Dockerfile.updater
             context: .
     steps:

@@ -11,7 +11,7 @@ import (
 // compose files before the rename mount it. A machine that updates from such a version keeps its
 // compose file, so its new image finds the configuration there.
 const (
-	configDir       = "/etc/actions-runner-scheduler/"
+	configDir       = "/etc/arsch/"
 	legacyConfigDir = "/etc/self-hosted-runner-scheduler/"
 )
 

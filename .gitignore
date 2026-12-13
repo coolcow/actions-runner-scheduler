@@ -5,8 +5,8 @@
 .env
 
 # Built by hand from the example (examples/mcp/README.md)
-/examples/mcp/actions-runner-scheduler-mcp
+/examples/mcp/arsch-mcp
 
 # Built by hand with go build
-/actions-runner-scheduler
-/actions-runner-scheduler
+/arsch
+/arsch

@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/update"
 )
 
 //go:embed static
@@ -84,7 +84,7 @@ type CentralConfig struct {
 	// service of compose.view.yml).
 	URL string `json:"url,omitempty"`
 	// Dir is a writable directory of the coordinator (default
-	// /var/lib/actions-runner-scheduler).
+	// /var/lib/arsch).
 	Dir string `json:"dir"`
 	// OwnConfigNodes lets nodes whose configuration the coordinator does not keep (their
 	// host.json holds their classes) get GitHub tokens for any repository the app is installed
@@ -143,7 +143,7 @@ func Parse(b []byte) (*Config, error) {
 		c.MaxHosts = 64
 	}
 	if c := c.Central; c != nil {
-		c.Dir = cmp.Or(c.Dir, "/var/lib/actions-runner-scheduler")
+		c.Dir = cmp.Or(c.Dir, "/var/lib/arsch")
 		c.Listen = cmp.Or(c.Listen, ":8081")
 		c.URL = cmp.Or(c.URL, "http://coordinator:8081")
 		if u, err := url.Parse(c.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || (u.Path != "" && u.Path != "/") {
