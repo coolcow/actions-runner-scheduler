@@ -907,17 +907,19 @@ function navHosts(o, now) {
 // The footer links to the project's website, or for a fork or mirror to its own source.
 const ownSource = "https://github.com/coolcow/actions-runner-scheduler", website = "https://coolcow.org/actions-runner-scheduler/";
 function projectLink(url) {
-  if (url === ownSource) return [el("br"), el("a", { href: website, target: "_blank", rel: "noopener" }, "project website")];
-  return /^https?:\/\//.test(url || "") ? [el("br"), el("a", { href: url, target: "_blank", rel: "noopener" }, "source")] : [];
+  if (url === ownSource) return [el("a", { href: website, target: "_blank", rel: "noopener" }, "Project website")];
+  return /^https?:\/\//.test(url || "") ? [el("a", { href: url, target: "_blank", rel: "noopener" }, "Source")] : [];
 }
+// Non-empty parts with a dot between them.
+const sep = (parts) => parts.filter(Boolean).flatMap((x, i) => i ? [el("span", { class: "sep", "aria-hidden": "true" }, "·"), x] : [x]);
 function render(o) {
   o.hosts = o.hosts || [];
   const now = new Date(o.time).getTime();
   $("demo").hidden = !o.demo;
   const versions = [...new Set(o.hosts.map((h) => h.state && h.state.version).filter((v) => v && v !== o.version))];
-  $("foot").replaceChildren("actions-runner-scheduler " + (o.version || "?"),
-    versions.length ? el("br") : "", versions.length ? "nodes on " + versions.join(", ") : "",
-    ...projectLink(o.projectUrl));
+  $("foot").replaceChildren(...sep([el("span", { class: "ver" }, "actions-runner-scheduler " + (o.version || "?")),
+    versions.length ? "nodes on " + versions.join(", ") : "", ...projectLink(o.projectUrl),
+    el("a", { href: "https://www.apache.org/licenses/LICENSE-2.0", target: "_blank", rel: "noopener" }, "Apache License 2.0")]));
   $("stamp").textContent = fmtTime.format(new Date(o.time)) + " · every " + o.refreshSeconds + " s";
   // Drop a lens on nodes that are gone.
   if ([...lens].some((n) => !o.hosts.some((h) => h.name === n))) { const keep = [...lens].filter((n) => o.hosts.some((h) => h.name === n)); lens.clear(); keep.forEach((n) => lens.add(n)); }
