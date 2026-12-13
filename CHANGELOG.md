@@ -21,8 +21,8 @@ The first public version. What it does:
   anyone could run code on the node through a pull request.
 - **Priority overrides** for a limited time, on every node at once, from a file in a
   repository, the page or the API.
-- **The overview:** a page of all nodes with a dashboard, a job flow, a page per node and the
-  settings, plus a REST API (`/api/v1`, OpenAPI) with tokens of level read, write and admin, and
+- **The overview:** a page of all nodes with a dashboard, a job flow (for any choice of nodes,
+  so also per node) and the settings, plus a REST API (`/api/v1`, OpenAPI) with tokens of level read, write and admin, and
   Prometheus metrics.
 - **The coordinator** beside it: it keeps every node's configuration (with its last versions)
   and the GitHub App's key, gives nodes short-lived GitHub tokens, and optionally hands jobs of

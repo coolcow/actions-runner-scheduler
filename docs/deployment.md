@@ -181,7 +181,7 @@ GitHub
 Nodes
 - [ ] `"hostAccess": false` everywhere, except where a trusted class needs it.
 - [ ] Every class runs with the hardening preset `standard` or `strict`; each departure (the
-      node's page marks it) has a reason.
+      job flow marks it) has a reason.
 - [ ] Every node has its configuration in the coordinator, and `coordinator.ownConfigNodes`
       is off (T11).
 - [ ] Log limits, build cache limit and the daily cleanup are in place.
