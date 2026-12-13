@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>actions-runner-scheduler</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="Priority scheduling for self-hosted GitHub Actions runners: a small scheduler on each of your machines starts the most urgent jobs first and never more than the machine can handle.">
+<meta name="claude:search" content="Project page for actions-runner-scheduler, an open-source tool that schedules self-hosted GitHub Actions runners by priority within each machine's CPU and memory budget. Visitors see the overview page (dashboard, job flow, one node) in day and night mode, read how the scheduler decides what starts next and how the coordinator hands each job to a node with room, and get started. Calm, technical page in blue and indigo with a gradient hairline and a day and night switch matching the screenshots.">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Inter;font-weight:400 600;font-display:swap;src:url(fonts/inter.woff2) format("woff2")}
+@font-face{font-family:Manrope;font-weight:600 800;font-display:swap;src:url(fonts/manrope.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:400 500;font-display:swap;src:url(fonts/jetbrains-mono.woff2) format("woff2")}
+/* VOICE: a precise operator's handbook: calm, factual, no sales talk.
+   IDEA: the page wears the overview page's own look: blue to violet hairline, cards, lanes.
+   PICTURE: the overview's dashboard, in the visitor's day or night theme.
+   COLOUR and TYPE: white or deep night blue, indigo accent, blue/violet gradient; Manrope titles, Inter text, JetBrains Mono for numbers and code.
+   LAYOUT: centred title, framed screenshot, a row of facts, numbered sections that alternate text and picture, a dark band to get started. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0f1e);--bg2:light-dark(#f6f7fb,#10152b);--card:light-dark(#ffffff,#141a35);--ink:light-dark(#161a2b,#e7e9f6);
+--mute:light-dark(#646b85,#9096b4);--line:light-dark(#e5e7f0,#232a4a);--acc:light-dark(#4b4fd8,#8f93ff);--acc-soft:light-dark(#ecedfd,#1e2350);
+--mem:light-dark(#8a55d8,#b88cff);--yes:light-dark(#139a74,#3fd3a0);
+--grad:linear-gradient(90deg,#2a8fd6,#4b4fd8 50%,#8a55d8);
+--head:Manrope,Inter,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h1,h2,h3{font-family:var(--head);letter-spacing:-.02em;margin:0;text-wrap:balance}
+p{margin:0 0 14px;max-width:66ch}
+.top{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px);position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--grad)}
+.brand{display:flex;gap:10px;align-items:center;font-family:var(--head);font-weight:800;color:var(--ink);text-decoration:none}
+.logo{width:26px;height:26px;flex:none;display:block}
+.top nav{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap;font-size:14.5px}.top nav a{color:var(--ink);text-decoration:none}.top nav a:hover{color:var(--acc)}
+.theme{display:inline-flex;background:var(--bg2);border-radius:9px;padding:3px;flex:none}
+.theme button{font:inherit;font-size:13px;min-height:32px;padding:0 11px;border:0;border-radius:7px;background:none;color:var(--mute);cursor:pointer}
+.theme button[aria-pressed=true]{background:var(--card);color:var(--acc);box-shadow:0 1px 3px rgba(22,26,60,.12)}
+.hero{text-align:center;padding:clamp(40px,6vw,76px) max(5vw,16px) 0}
+.pill{display:inline-flex;font-size:13px;padding:2px 11px;border-radius:99px;background:var(--acc-soft);color:var(--acc);font-weight:500}
+.hero h1{font-size:clamp(36px,5.4vw,56px);font-weight:800;line-height:1.06;max-width:900px;margin:18px auto 0}
+.hero h1 em{font-style:normal;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{max-width:640px;margin:18px auto 0;color:var(--mute);font-size:clamp(17px,2vw,19.5px)}
+.cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none}
+.btn.alt{background:var(--bg2);color:var(--ink)}
+.frame{max-width:1240px;margin:clamp(32px,5vw,52px) auto 0;border-radius:16px;padding:10px;background:var(--bg2);border:1px solid var(--line);position:relative;text-align:left}
+.frame::before{content:"";position:absolute;inset:-50px 10% auto;height:300px;background:var(--grad);filter:blur(90px);opacity:.2;z-index:-1}
+.dots{display:flex;gap:6px;padding:2px 6px 10px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.frame img,.shot img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+img.dk{display:none}
+:root[data-theme=dark] img.lt{display:none}:root[data-theme=dark] img.dk{display:block}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) img.lt{display:none}:root:not([data-theme=light]) img.dk{display:block}}
+.cap{font-size:14px;color:var(--mute);margin:10px 4px 0;max-width:none}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg2);max-width:1240px;margin:28px auto 0;border-radius:16px;text-align:left}
+.fact{padding:18px 22px}.fact+.fact{border-left:1px solid var(--line)}
+.fact .v{font-family:var(--head);font-size:28px;font-weight:800;line-height:1.2;white-space:nowrap}
+.fact p{margin:2px 0 0;color:var(--mute);font-size:14.5px}
+section{padding:clamp(56px,8vw,96px) max(5vw,16px) 0;max-width:1340px;margin:0 auto}
+.no{font-family:var(--mono);font-size:13px;color:var(--acc)}
+section h2{font-size:clamp(28px,3.4vw,36px);font-weight:800;line-height:1.12;margin:6px 0 14px}
+section p{color:var(--mute)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(28px,5vw,60px);align-items:center}
+.split.rev{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.split.rev>.txt{order:2}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.rule{padding:18px 20px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:34px 1fr}
+.rule:nth-child(odd){border-right:1px solid var(--line)}.rule:nth-last-child(-n+2){border-bottom:0}
+.rule .n{font-family:var(--mono);color:var(--acc);font-size:13px;grid-row:span 2;padding-top:3px}
+.rule h3{font-size:17px;font-weight:700}.rule p{margin:2px 0 0;font-size:15px}
+.panel{background:var(--bg2);border-radius:16px;padding:clamp(12px,2vw,24px)}
+.arch{display:block;width:100%;height:auto;font-family:Inter,system-ui,sans-serif}
+.check{list-style:none;padding:0;margin:16px 0 0}.check li{padding:5px 0 5px 28px;position:relative}
+.check li::before{content:"";position:absolute;left:0;top:11px;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 4px var(--acc-soft),inset 0 0 0 7px var(--acc)}
+.views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:24px}
+.views .shot{background:var(--bg2);border-radius:14px;padding:8px;margin:0}
+.views h3{font-size:16px;font-weight:700;margin:12px 6px 2px}.views p{font-size:14.5px;margin:0 6px 6px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.tabs button{font:inherit;font-size:14.5px;min-height:38px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--mute);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--acc);background:var(--acc-soft);font-weight:500}
+.codebox{position:relative;background:var(--bg2);border:1px solid var(--line);border-radius:12px}
+pre{margin:0;padding:18px 20px;overflow-x:auto;font:13.5px/1.7 var(--mono)}
+.copy{position:absolute;top:8px;right:8px;font:inherit;font-size:13px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table.cmp{border-collapse:collapse;width:100%;font-size:15px;min-width:640px}
+.cmp th,.cmp td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp th{font-weight:500;color:var(--mute);font-size:13.5px;background:var(--bg2)}
+.cmp tr:last-child td{border-bottom:0}
+.cmp tr.me td{font-weight:600;background:var(--acc-soft)}
+.yes{color:var(--yes);font-weight:600}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+.dark{background:#0b0f1e;color:#e7e9f6;margin-top:clamp(64px,9vw,110px);padding:clamp(44px,6vw,72px) max(5vw,16px);position:relative}
+.dark::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--grad)}
+.dark .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(28px,5vw,56px);align-items:center;max-width:1340px;margin:0 auto}
+.dark .no{color:#8f93ff}.dark h2{font-size:clamp(28px,3.4vw,34px);font-weight:800;margin:6px 0 12px}.dark p{color:#9096b4}.dark a{color:#8f93ff}
+.dark .codebox{background:#141a35;border-color:#232a4a;color:#dfe3ff}.dark .copy{background:#0b0f1e;border-color:#232a4a;color:#e7e9f6}
+.dark pre i{color:#8f93ff;font-style:normal}.dark pre s{color:#7d84a8;text-decoration:none}
+footer{background:#0b0f1e;color:#9096b4;border-top:1px solid #232a4a;padding:20px max(5vw,16px);font-size:14px}
+footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;max-width:1340px;margin:0 auto}footer a{color:#9096b4}
+@media(max-width:900px){.split,.split.rev,.dark .in{grid-template-columns:minmax(0,1fr)}.split.rev>.txt{order:0}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.fact:nth-child(3){border-left:0}.fact:nth-child(n+3){border-top:1px solid var(--line)}.views{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top nav{display:none}.brand{white-space:nowrap;font-size:15px}.theme{margin-left:auto}.rules{grid-template-columns:minmax(0,1fr)}.rule:nth-child(odd){border-right:0}.rule:nth-last-child(2){border-bottom:1px solid var(--line)}.facts{grid-template-columns:minmax(0,1fr)}.fact+.fact{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4b4fd8"/><stop offset="1" stop-color="#9a5cf0"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#logo-g)"/><g fill="#fff"><rect x="12" y="16" width="22" height="7" rx="3.5"/><rect x="20" y="28.5" width="24" height="7" rx="3.5" opacity=".75"/><rect x="12" y="41" width="14" height="7" rx="3.5" opacity=".55"/><rect x="29" y="41" width="15" height="7" rx="3.5"/></g><rect x="49" y="11" width="3.5" height="42" rx="1.75" fill="#7fe8c8"/></svg>actions-runner-scheduler</a>
+  <nav><a href="#how">How it works</a><a href="#central">Coordinator</a><a href="#page">Overview</a><a href="#compare">Compared</a><a href="#start">Get started</a><a href="https://github.com/coolcow/actions-runner-scheduler">GitHub</a></nav>
+  <div class="theme" role="group" aria-label="Theme"><button type="button" data-t="light">Day</button><button type="button" data-t="dark">Night</button></div>
+</header>
+
+<main>
+<div class="hero">
+  <span class="pill">Open source · for self-hosted GitHub Actions runners</span>
+  <h1>Your self-hosted runners, <em>in the right order</em></h1>
+  <p class="lede">Run the CI of all your private repositories on your own machines. A small scheduler on each machine starts the most urgent jobs first and never more than the machine can handle. No Kubernetes, no open ports.</p>
+  <div class="cta"><a class="btn" href="#start">Get started</a><a class="btn alt" href="https://github.com/coolcow/actions-runner-scheduler">Source on GitHub</a></div>
+  <figure class="frame" style="margin-bottom:0">
+    <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    <picture><source media="(max-width:600px)" srcset="hero-phone-light.jpg" width="824" height="1520"><img class="lt" src="hero-light.jpg" width="2560" height="1200" alt="The overview's dashboard in day mode: running and waiting jobs, the load of every node, and what needs attention"></picture>
+    <picture><source media="(max-width:600px)" srcset="hero-phone-dark.jpg" width="824" height="1520"><img class="dk" src="hero-dark.jpg" width="2560" height="1200" alt="The same dashboard in night mode"></picture>
+  </figure>
+  <div class="facts">
+    <div class="fact"><div class="v">0 open ports</div><p>It only connects out to GitHub, so it works behind NAT.</p></div>
+    <div class="fact"><div class="v">~1 s</div><p>From a queued job to a starting runner.</p></div>
+    <div class="fact"><div class="v">1 token</div><p>Per machine. Everything else comes from the coordinator.</p></div>
+    <div class="fact"><div class="v">0 jobs lost</div><p>Restarts and updates leave running jobs alone.</p></div>
+  </div>
+</div>
+
+<section id="how"><div class="split">
+  <div class="txt"><div class="no">01 · How it works</div><h2>Many repositories, one machine, a clear order</h2>
+    <p>GitHub hands each job to whichever runner is idle. It doesn't know how busy the machine already is or which job matters more. Heavy jobs end up timing out next to light ones while other queues keep growing.</p>
+    <p>With the scheduler, a job waits in GitHub's queue until a machine has room for it. Time spent there doesn't count against the job's timeout.</p></div>
+  <div class="rules" id="rules"></div>
+</div></section>
+
+<section id="central"><div class="split rev">
+  <div class="txt"><div class="no">02 · Coordinator</div><h2>One coordinator keeps every machine busy</h2>
+    <p>Each machine (a node) runs a scheduler that starts runners and keeps the node within its budget. The optional coordinator runs next to the overview. It registers one scale set per class with GitHub, sees how much room each node has, and hands every job to a node that can start it right away, the most urgent first.</p>
+    <ul class="check"><li>No job waits on a busy node while another one is idle</li><li>Adding a node takes the overview's address and a token</li><li>Classes and the GitHub App key live in one place, with every earlier version kept</li></ul>
+    <p class="note">The coordinator is the one part that has to stay up. If it goes down, running jobs finish and new ones wait at GitHub until it is back. Without a coordinator, each node talks to GitHub directly.</p></div>
+  <div class="panel"><svg class="arch" viewBox="0 0 760 440" role="img" aria-label="The coordinator holds one scale set per class at GitHub and gives each job to a node with room; nodes report their room and fetch their jobs outbound">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--mute)"/></marker>
+<linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#2a8fd6"/><stop offset=".5" stop-color="#4b4fd8"/><stop offset="1" stop-color="#8a55d8"/></linearGradient></defs>
+<style>.t{fill:var(--ink);font-size:14px}.s{fill:var(--mute);font-size:11.5px}.b{font-weight:600}.a{stroke:var(--mute);stroke-width:1.4;fill:none}</style>
+<rect x="20" y="14" width="720" height="40" rx="10" fill="var(--bg2)" stroke="var(--line)"/><text x="380" y="39" text-anchor="middle" class="t b">GitHub</text>
+<rect x="20" y="96" width="570" height="122" rx="14" fill="none" stroke="url(#g)" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="34" y="210" class="s">two containers, usually on one host</text>
+<rect x="40" y="112" width="240" height="70" rx="12" fill="var(--card)" stroke="var(--acc)" stroke-width="2"/><text x="160" y="141" text-anchor="middle" class="t b">overview</text><text x="160" y="164" text-anchor="middle" class="s">page · REST API · reports</text>
+<rect x="330" y="112" width="240" height="70" rx="12" fill="var(--card)" stroke="var(--mem)" stroke-width="2"/><text x="450" y="141" text-anchor="middle" class="t b">coordinator</text><text x="450" y="164" text-anchor="middle" class="s">jobs · settings · App key</text>
+<path class="a" d="M280 147 H326" marker-end="url(#ah)"/>
+<path class="a" d="M450 112 V58" marker-end="url(#ah)"/><text x="460" y="80" class="s">one scale set per class, long poll</text>
+<rect x="612" y="130" width="128" height="34" rx="17" fill="var(--bg2)" stroke="var(--line)"/><text x="676" y="151" text-anchor="middle" class="s">your browser</text>
+<path class="a" d="M612 147 H596" marker-end="url(#ah)"/>
+<rect x="20" y="300" width="170" height="118" rx="12" fill="none" stroke="var(--mute)" stroke-dasharray="4 4" opacity=".7"/>
+<text x="32" y="320" class="s">build-1</text><rect x="34" y="330" width="142" height="34" rx="8" fill="var(--acc-soft)" stroke="var(--acc)"/><text x="105" y="352" text-anchor="middle" class="t b">scheduler</text>
+<rect x="34" y="376" width="66" height="26" rx="13" fill="var(--bg2)" stroke="var(--line)"/><text x="67" y="393" text-anchor="middle" class="s">runner</text>
+<rect x="110" y="376" width="66" height="26" rx="13" fill="var(--bg2)" stroke="var(--line)"/><text x="143" y="393" text-anchor="middle" class="s">runner</text>
+<rect x="210" y="300" width="170" height="118" rx="12" fill="none" stroke="var(--mute)" stroke-dasharray="4 4" opacity=".7"/>
+<text x="222" y="320" class="s">build-2</text><rect x="224" y="330" width="142" height="34" rx="8" fill="var(--acc-soft)" stroke="var(--acc)"/><text x="295" y="352" text-anchor="middle" class="t b">scheduler</text>
+<rect x="224" y="376" width="66" height="26" rx="13" fill="var(--bg2)" stroke="var(--line)"/><text x="257" y="393" text-anchor="middle" class="s">runner</text>
+<rect x="300" y="376" width="66" height="26" rx="13" fill="var(--bg2)" stroke="var(--line)"/><text x="333" y="393" text-anchor="middle" class="s">runner</text>
+<rect x="400" y="300" width="170" height="118" rx="12" fill="none" stroke="var(--mute)" stroke-dasharray="4 4" opacity=".7"/>
+<text x="412" y="320" class="s">laptop</text><rect x="414" y="330" width="142" height="34" rx="8" fill="var(--acc-soft)" stroke="var(--acc)"/><text x="485" y="352" text-anchor="middle" class="t b">scheduler</text>
+<rect x="414" y="376" width="66" height="26" rx="13" fill="var(--bg2)" stroke="var(--line)"/><text x="447" y="393" text-anchor="middle" class="s">runner</text>
+<rect x="490" y="376" width="66" height="26" rx="13" fill="var(--bg2)" stroke="var(--line)"/><text x="523" y="393" text-anchor="middle" class="s">runner</text>
+<path class="a" d="M105 330 L380 222" marker-end="url(#ah)"/><path class="a" d="M295 330 L430 222" marker-end="url(#ah)"/><path class="a" d="M485 330 L480 222" marker-end="url(#ah)"/>
+<text x="608" y="262" class="s">outbound only:</text><text x="608" y="278" class="s">room and reports up,</text><text x="608" y="294" class="s">jobs down</text>
+</svg></div>
+</div></section>
+
+<section id="page"><div class="no">03 · Overview</div><h2>See what runs, what waits, and why</h2>
+  <p>A dashboard for all nodes, the path of every job from GitHub to a node, and a page per node, in light or dark mode and on your phone. Settings, overrides and updates are in the same place. A REST API, Prometheus metrics and an MCP server give scripts and AI assistants the same view.</p>
+  <div class="views">
+    <figure class="shot"><picture><source media="(max-width:600px)" srcset="flow-phone-light.jpg" width="824" height="1640"><img class="lt" src="flow-light.jpg" width="2560" height="1720" alt="Job flow in day mode: load of all nodes, and one line per job with its time in GitHub's queue, waiting for room and running, and where it went and why" loading="lazy"></picture><picture><source media="(max-width:600px)" srcset="flow-phone-dark.jpg" width="824" height="1640"><img class="dk" src="flow-dark.jpg" width="2560" height="1720" alt="The job flow in night mode" loading="lazy"></picture><h3>Job flow</h3><p>Every job from GitHub to a node: how long it waited, where it ran and why.</p></figure>
+    <figure class="shot"><picture><source media="(max-width:600px)" srcset="node-phone-light.jpg" width="824" height="1640"><img class="lt" src="node-light.jpg" width="2560" height="1720" alt="One node in day mode: its budget, its load over time and every class with what holds its jobs back" loading="lazy"></picture><picture><source media="(max-width:600px)" srcset="node-phone-dark.jpg" width="824" height="1640"><img class="dk" src="node-dark.jpg" width="2560" height="1720" alt="One node in night mode" loading="lazy"></picture><h3>One node</h3><p>Its budget, its load, its classes and why each job is waiting.</p></figure>
+  </div>
+</section>
+
+<section id="overrides"><div class="split">
+  <div class="txt"><div class="no">04 · Overrides</div><h2>Change priorities for an afternoon</h2>
+    <p>“The release goes first until 3 pm.” An override raises, lowers or pauses classes, repositories or nodes. It always has an end time and a reason, and you can set it on the page, from the command line or through the REST API.</p></div>
+  <div><div class="tabs" role="tablist" id="tabs"></div><div class="codebox"><button class="copy" id="copy">Copy</button><pre id="code"></pre></div></div>
+</div></section>
+
+<section id="compare"><div class="no">05 · Compared</div><h2>How it compares</h2>
+  <div class="scroll"><table class="cmp">
+    <thead><tr><th>Tool</th><th>Runs on</th><th>Machine budget</th><th>Priority across repositories</th><th>Inbound access</th></tr></thead>
+    <tbody id="cmp"></tbody>
+  </table></div>
+  <p class="note">Based on each project's documentation, November 2026.</p>
+</section>
+</main>
+
+<div class="dark" id="start"><div class="in">
+  <div><div class="no">06 · Get started</div><h2>Try it in a minute</h2>
+    <p>The demo runs the overview with made-up nodes on your own computer. All you need is Go. For real use you need Linux, Docker and a GitHub App; the <a href="https://github.com/coolcow/actions-runner-scheduler#quick-start">quick start</a> walks you through it.</p>
+    <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/actions-runner-scheduler/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p></div>
+  <div class="codebox"><button class="copy" data-copy="demo">Copy</button><pre id="demo">git clone https://github.com/coolcow/actions-runner-scheduler
+cd actions-runner-scheduler
+go run . -view examples/view.json -demo   # http://localhost:8080</pre></div>
+</div></div>
+
+<footer><div class="in">
+  <span>Open source under the Apache License 2.0. Provided as is, without warranty. Built with Claude Code. Not affiliated with GitHub.</span>
+  <a href="https://github.com/coolcow/actions-runner-scheduler">github.com/coolcow/actions-runner-scheduler</a>
+</div></footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const icon=()=>'';
+const R=[
+ ['Priority',icon('<path d="M5 22h18M8 22V10M14 22V6M20 22v-8"/>'),'Lower numbers start first.'],
+ ['Reservation',icon('<rect x="4" y="8" width="20" height="12"/><path d="M14 8v12" stroke-dasharray="2 2"/>'),'A large job isn\'t overtaken forever by a stream of small ones.'],
+ ['Aging',icon('<circle cx="14" cy="14" r="9"/><path d="M14 9v5l4 2"/>'),'The longer a job waits, the higher its priority, so no repository starves.'],
+ ['Exclusive',icon('<path d="M14 4v20M4 14h20"/><circle cx="14" cy="14" r="4"/>'),'A release can have a machine all to itself.']
+];
+$('rules').innerHTML=R.map(([h,s,p],i)=>`<div class="rule"><span class="n">0${i+1}</span><h3>${h}</h3><p>${p}</p></div>`).join('');
+
+const T={
+ 'Command line':`actions-runner-scheduler prio set -id release \\
+  -classes release -exclusive -for 3h -why "v2.4.0"`,
+ 'REST API':`curl -X PUT https://runners.example.org/api/v1/overrides/release \\
+  -H "Authorization: Bearer $TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  -d '{"classes": ["release"], "exclusive": true,
+       "duration": "3h", "why": "v2.4.0"}'`
+};
+const names=Object.keys(T);
+function tab(n){$('code').textContent=T[n];for(const b of $('tabs').children)b.setAttribute('aria-selected',b.textContent===n)}
+$('tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+for(const b of $('tabs').children)b.onclick=()=>tab(b.textContent);
+tab(names[0]);
+function copy(btn,text){navigator.clipboard.writeText(text).then(()=>{btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1500)},()=>{btn.textContent='Select and copy'})}
+$('copy')&&($('copy').onclick=e=>copy(e.target,$('code').textContent));
+for(const b of document.querySelectorAll('[data-copy]'))b.onclick=()=>copy(b,$(b.dataset.copy).textContent);
+
+const root=document.documentElement,dm=matchMedia('(prefers-color-scheme: dark)');
+function eff(){return root.dataset.theme||(dm.matches?'dark':'light')}
+function mark(){for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',b.dataset.t===eff())}
+try{const t=localStorage.getItem('ars-theme');if(t==='light'||t==='dark')root.dataset.theme=t}catch(e){}
+for(const b of document.querySelectorAll('[data-t]'))b.onclick=()=>{root.dataset.theme=b.dataset.t;try{localStorage.setItem('ars-theme',b.dataset.t)}catch(e){}mark()};
+dm.addEventListener('change',mark);new MutationObserver(mark).observe(root,{attributes:true,attributeFilter:['data-theme']});mark();
+
+const M=[
+ ['Actions Runner Controller','Kubernetes','via Kubernetes','no','none'],
+  ['GARM','clouds, LXD/Incus, Kubernetes','not described','no','webhooks'],
+ ['runscaler','Docker, macOS VMs','no','no','none'],
+ ['Zoomies','Docker/Podman agents','yes','not described','webhooks'],
+];
+$('cmp').innerHTML=M.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')+
+ '<tr class="me"><td>actions-runner-scheduler</td><td>Docker on each machine</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">none</td></tr>';
+}
+</script>
+</body>
+</html>
