@@ -102,6 +102,11 @@ table.cmp{border-collapse:collapse;width:100%;font-size:15px;min-width:640px}
 .dark .no{color:#8f93ff}.dark h2{font-size:clamp(28px,3.4vw,34px);font-weight:800;margin:6px 0 12px}.dark p{color:#9096b4}.dark a{color:#8f93ff}
 .dark .codebox{background:#141a35;border-color:#232a4a;color:#dfe3ff}.dark .copy{background:#0b0f1e;border-color:#232a4a;color:#e7e9f6}
 .dark pre i{color:#8f93ff;font-style:normal}.dark pre s{color:#7d84a8;text-decoration:none}
+.support{padding-bottom:clamp(56px,8vw,96px)}.support p{max-width:62ch}
+.coffee{display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-top:6px;padding:0 20px;border:1.5px solid var(--acc);border-radius:99px;color:var(--acc);font-weight:600;text-decoration:none;transition:background .15s}
+.coffee:hover{background:var(--acc-soft)}.cup{width:18px;height:18px;fill:currentColor;flex:none}
+.top nav .kofi{display:inline-flex;align-items:center;gap:6px}.top nav .kofi .cup{width:16px;height:16px}
+#support{scroll-margin-top:72px}@media(max-width:1180px){.top nav .kofi{display:none}}
 footer{background:#0b0f1e;color:#9096b4;border-top:1px solid #232a4a;padding:20px max(5vw,16px);font-size:14px}
 footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;max-width:1340px;margin:0 auto}footer a{color:#9096b4}footer .privacy{flex-basis:100%;margin:0;font-size:13px;color:#7d84a8}
 @media(max-width:900px){.split,.split.rev,.dark .in{grid-template-columns:minmax(0,1fr)}.split.rev>.txt{order:0}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.fact:nth-child(3){border-left:0}.fact:nth-child(n+3){border-top:1px solid var(--line)}.views{grid-template-columns:minmax(0,1fr)}}
@@ -111,7 +116,7 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
 <body>
 <header class="top">
   <a class="brand" href="#"><svg class="logo" viewBox="5 5 54 54" aria-hidden="true"><defs><linearGradient id="lg-g" gradientUnits="userSpaceOnUse" x1="8" y1="8" x2="56" y2="56"><stop offset="0" class="lg-a"/><stop offset="1" class="lg-b"/></linearGradient><linearGradient id="lg-f" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="56" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.1354" stop-color="#fff"/><stop offset="0.8646" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="lg-fade"><rect width="64" height="64" fill="url(#lg-f)"/></mask><mask id="lg-cut"><rect width="64" height="64" fill="#fff"/><rect x="29.8" width="4.4" height="64" fill="#000"/></mask><mask id="lg-m"><rect width="64" height="64" fill="url(#lg-f)"/><circle cx="15.0" cy="32" r="1.5" fill="#000"/></mask></defs><g class="lg-bg" fill="url(#lg-g)" mask="url(#lg-fade)"><rect x="13" y="10.6" width="26" height="7.0" rx="3.5"/><rect x="43" y="10.6" width="19" height="7.0" rx="3.5"/><g mask="url(#lg-cut)"><rect x="16" y="46.4" width="28" height="7.0" rx="3.5"/><rect x="24.4" y="20.6" width="21.6" height="11" rx="5.5"/></g><rect x="30.7" y="32.4" width="27.3" height="11" rx="5.5"/></g><g mask="url(#lg-m)" fill="url(#lg-g)"><rect x="-10" y="20.6" width="32" height="11" rx="5.5"/><rect x="-10" y="32.4" width="32" height="11" rx="5.5" opacity=".78"/></g><rect class="lg-n" x="30.75" y="7.6" width="2.5" height="48.8" rx="1.25"/></svg><span class="name" aria-label="Actions Runner Scheduler"><b>A</b>ctions <b>R</b>unner <b>Sch</b>eduler</span></a>
-  <nav><a href="#how">How it works</a><a href="#central">Coordinator</a><a href="#page">Overview</a><a href="#compare">Compared</a><a href="#start">Get started</a><a href="https://github.com/coolcow/arsch">GitHub</a></nav>
+  <nav><a href="#how">How it works</a><a href="#central">Coordinator</a><a href="#page">Overview</a><a href="#compare">Compared</a><a href="#start">Get started</a><a href="https://github.com/coolcow/arsch">GitHub</a><a class="kofi" href="#support"><svg class="cup" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.89 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM2 21h18v-2H2v2z"/></svg>Support</a></nav>
   <div class="theme" role="group" aria-label="Theme"><button type="button" data-t="light">Day</button><button type="button" data-t="dark">Night</button></div>
 </header>
 
@@ -203,11 +208,18 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
   <div><div class="no">06 · Get started</div><h2>Try it in a minute</h2>
     <p>The demo runs the overview with made-up nodes on your own computer. All you need is Go. For real use you need Linux, Docker and a GitHub App; the <a href="https://github.com/coolcow/arsch#quick-start">quick start</a> walks you through it.</p>
     <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/arsch/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p>
-    <p><strong>A one-person project</strong> by <a href="https://coolcow.org/">coolcow</a>, built in spare time. If it saves you time or money, you can <a href="https://ko-fi.com/coolcowdotorg">buy me a coffee on Ko-fi</a>.</p></div>
+    </div>
   <div class="codebox"><button class="copy" data-copy="demo">Copy</button><pre id="demo">git clone https://github.com/coolcow/arsch
 cd arsch &amp;&amp; git checkout -q v0.9.0
 go run . -view examples/view.json -demo   # http://localhost:8080</pre></div>
 </div></div>
+
+<section class="support" id="support"><div class="no">07 · Support</div><h2>A one-person project</h2>
+  <p>arsch is the own work of a single developer, <a href="https://coolcow.org/">coolcow</a>, built in spare time and free to use under the Apache License 2.0.</p>
+  <p>It is built with the help of Claude Code, an AI tool by Anthropic; without it, the tool would not exist in this form and at this pace. That help comes with running costs, which I pay myself.</p>
+  <p>If you like, you can buy me a coffee towards those costs. It is entirely voluntary: not a donation and not a request, and there is nothing in return. arsch stays the same and stays free either way.</p>
+  <a class="coffee" href="https://ko-fi.com/coolcowdotorg" target="_blank" rel="noopener noreferrer"><svg class="cup" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.11 0 2-.89 2-2V5c0-1.11-.89-2-2-2zm0 5h-2V5h2v3zM2 21h18v-2H2v2z"/></svg>Buy me a coffee</a>
+</section>
 
 <footer><div class="in">
   <span>Made by <a href="https://coolcow.org/">coolcow</a>. Open source under the Apache License 2.0. Provided as is, without warranty. Built with Claude Code. Not affiliated with GitHub.</span>
