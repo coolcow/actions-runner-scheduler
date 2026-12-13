@@ -42,7 +42,7 @@ the repository's Security tab and are fixed through ordinary pull requests.
 | Part | Holds | If it falls into the wrong hands |
 |---|---|---|
 | Scheduler, one per node | The Docker socket. The private key of the GitHub App (**Administration** read and write, **Contents** read on the repositories it is installed on), or instead a GitHub token with **Actions** and **Administration** (read and write) on the repositories of its classes. Its own report token. | The node. The key or token registers runners, and Administration also reaches the settings of those repositories: install the app on those repositories only (or give the token only those). The key is the same on every node that uses the app; replace it at GitHub if one node is lost. |
-| Runner container, one per job | What GitHub hands the job (its secrets, a `GITHUB_TOKEN`), and what the class mounts. | Whatever the job could do anyway. A class with the Docker socket in `volumes`, `--privileged` or host devices in `extraArgs` gives its jobs root on the node. |
+| Runner container, one per job | What GitHub hands the job (its secrets, a `GITHUB_TOKEN`), and what the class mounts. | Whatever the job could do anyway. A class with the Docker socket in `volumes`, `--privileged` or host devices in `extraArgs`, or a privileged Docker daemon of its own, gives its jobs root on the node. A rootless daemon of its own (`runner.docker`) does not. |
 | Configuration kept by the coordinator (`coordinator` in `view.json`) | No secret, but the classes of every node that reads it. | What the class catalog gives, on every such node, except classes with volumes, devices or `extraArgs`: those run only where the node's own `host.json` says `"hostAccess": true`. |
 | Class definitions (`host.json`, class catalog) | No secret, but they name the image, volumes, devices and `docker run` flags of every runner. | Root on every node that reads them: a class can mount the Docker socket. |
 | Override file | No secret. Priorities, exclusive and pause, each with an end at most 7 days ahead. | The queue can be reordered or paused for up to a week. No code runs, no job is stopped. |
@@ -128,7 +128,7 @@ protects a node. Its code then runs on your node:
 - **inside your network:** it can reach other machines, routers, admin pages, cloud metadata
   and anything else the node reaches;
 - **with root on the node** if its class mounts the Docker socket, a host directory or a
-  device, or runs `--privileged`;
+  device, or runs `--privileged` (also as a privileged Docker daemon of its own);
 - **with lasting effect** through caches and volumes the class shares between jobs, even though
   every runner container is removed after its job.
 
@@ -202,7 +202,8 @@ The full list, with the reasons, is in [docs/deployment.md](docs/deployment.md#c
       readable by its owner only.
 - [ ] The class catalog and the override file are in different places, and the catalog is
       reviewed.
-- [ ] Classes that mount the Docker socket exist only for repositories you trust like the
+- [ ] No class mounts the Docker socket where a rootless Docker daemon of its own
+      (`"docker": {}`) would do; those that must exist only for repositories you trust like the
       node itself.
 - [ ] `"updates": true` and `"auto": true` are on only if the source branch is protected.
 - [ ] `"pageOverrides": true` is on only while the page is behind a login: it lets whoever

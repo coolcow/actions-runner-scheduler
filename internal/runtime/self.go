@@ -135,7 +135,7 @@ func UpdateArgs(s Self, tokenEnv, target, request string, helper []string) []str
 // succeeds, Compose replaces this container before the helper ends; the helper finishes on its
 // own. The record of the update before this one is removed first.
 func (d Docker) RunUpdate(ctx context.Context, s Self, tokenEnv, token, target, request string, helper []string) error {
-	if err := d.Remove(ctx, updateName(s.Project)); err != nil {
+	if err := d.remove(ctx, "rm", "-f", updateName(s.Project)); err != nil {
 		return fmt.Errorf("update: remove the helper of the last update: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, d.bin(), UpdateArgs(s, tokenEnv, target, request, helper)...)

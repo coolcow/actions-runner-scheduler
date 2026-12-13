@@ -36,10 +36,11 @@ func (c *Central) defaults() {
 var LocalKeys = []string{"name", "report", "githubApp", "coordinator", "central", "tokenEnv", "statusAddr"}
 
 // HostAccess says whether the class reaches into the machine beyond an ordinary container:
-// volumes (such as the Docker socket), devices, or extra arguments of docker run (such as
-// --privileged).
+// volumes (such as the Docker socket), devices, extra arguments of docker run (such as
+// --privileged), or a Docker daemon of its own that is privileged or not Docker's official one.
 func (c Class) HostAccess() bool {
-	return len(c.Runner.Volumes) > 0 || len(c.Runner.Devices) > 0 || len(c.Runner.ExtraArgs) > 0
+	return len(c.Runner.Volumes) > 0 || len(c.Runner.Devices) > 0 || len(c.Runner.ExtraArgs) > 0 ||
+		c.Runner.dockerHostAccess()
 }
 
 // FromOverview is this machine's configuration from the overview: doc (a host.json without

@@ -138,7 +138,7 @@ func (d *Demo) Overview() Overview {
 			{Name: "web-e2e", Repo: web, Weight: 3, Hardening: "standard", Priority: 4, Coordinated: true, Assigned: 1, Runners: 1, Busy: 1, RunnerList: []manager.RunnerStatus{
 				runner(now, "web-e2e-build-1-k3x9", 11*time.Minute+run, job(web, "e2e / chromium", 42601337)),
 			}},
-			{Name: "web-build", Repo: web, Weight: 2, Priority: 4, Assigned: 0, Hardening: "standard (sudo allowed)"},
+			{Name: "web-build", Repo: web, Weight: 2, Priority: 4, Assigned: 0, Hardening: "standard (sudo allowed)", Docker: "rootless"},
 			{Name: "web-check", Repo: web, Weight: 1, Hardening: "standard", Priority: 6, Coordinated: true, Assigned: 4, Runners: 1, Busy: 1, Waiting: 3,
 				WaitingSince: ago(now, 4*time.Minute+run/2),
 				Hold: &plan.Hold{Name: "web-check", Waiting: 3, Effective: 6, Reason: plan.ReasonBudget,

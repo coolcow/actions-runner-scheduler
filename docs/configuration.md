@@ -155,6 +155,7 @@ error, so a typo does not pass silently.
 | `classes[].allowPublicRepository` | `true` lets the class run jobs of a **public** repository. Without it the scheduler asks GitHub (without a token) whether the repository is public, at most once an hour, and refuses a public one: anyone could run code on the node through a pull request. Do not set it unless you have read [SECURITY.md](../SECURITY.md#self-hosted-runners-and-public-repositories) |
 | `classes[].requires` | node features the class needs, e.g. `gpu`, `gpu:nvidia`, `gpu:wsl` |
 | `classes[].runner` | `image`, `command` (starts the runner with `ACTIONS_RUNNER_INPUT_JITCONFIG`), `user`, `env`, `volumes`, `devices`, `gpus` (`docker run --gpus`), `memory`, `cpus`, `burst` (CPU shares by weight instead of a hard quota: the runner may use idle cores, the planner still counts only its weight), `extraArgs` (more `docker run` flags; the last one wins, so `["--pids-limit", "-1"]` lifts the default limit of 8192 processes), `hardening` (below) |
+| `classes[].runner.docker` | a Docker daemon of its own for every runner, gone with the job ([Docker in a job](#docker-in-a-job)): `mode` (`rootless`, the default, or `privileged`), `image` (default Docker's official `docker:dind-rootless` or `docker:dind`), `memoryMB` and `cpus` (the daemon's share of the class's `memoryMB` and CPU, default half of each) |
 | `classes[].runner.hardening` | how much a job may do in its container. `preset`: `standard` (the default: setuid programs such as `sudo` raise no rights, and the capabilities ordinary jobs never use, raw sockets, device files and the audit log, are dropped), `strict` (no capability at all, for code you do not trust) or `off` (Docker's defaults). Switches override the preset: `sudo` (`true` allows it), `keepCapabilities` (give back some that the preset drops, such as `NET_RAW` for `ping`; only Docker's default ones), `dropCapabilities` (drop more). The job flow with one node chosen shows each class's hardening and marks every departure from `standard` |
 
 Notes:
@@ -192,6 +193,51 @@ Notes:
   (the `/dev/dxg` device of WSL). Browsers reach it through Mesa's d3d12 driver:
   `"devices": ["/dev/dxg"]`, the volume `/usr/lib/wsl:/usr/lib/wsl:ro` and the environment
   `LD_LIBRARY_PATH=/usr/lib/wsl/lib`, `GALLIUM_DRIVER=d3d12` (see `examples/laptop-host.json`).
+
+## Docker in a job
+
+Jobs that build or run images (`docker build`, `docker compose`, Testcontainers) need a Docker
+daemon. Mounting the node's socket (`/var/run/docker.sock` in `volumes`) gives them root on the
+node and every other job's containers. Give the class a daemon of its own instead:
+
+```json
+{"name": "images", "repo": "https://github.com/example-org/web", "labels": ["images"],
+ "weight": 2, "memoryMB": 4096,
+ "runner": {"image": "ghcr.io/actions/actions-runner:latest", "command": ["/home/runner/run.sh"],
+            "docker": {}}}
+```
+
+Every runner of the class then gets a second container, `<runner>-docker`, that starts before it
+and goes with it:
+
+- **Its own daemon.** The job finds it through `DOCKER_HOST` (`tcp://127.0.0.1:2375`); the
+  runner image needs the Docker CLI, which the official runner image has. The job sees neither
+  the node's containers nor those of other jobs, and other jobs and containers cannot reach its
+  daemon or the ports it publishes, which bind to `127.0.0.1`: `docker run -p 8080:80` is
+  `localhost:8080` for the job.
+- **Rootless by default.** The daemon runs as an unprivileged user in Docker's official
+  `docker:dind-rootless` image, without `--privileged`. A job that breaks out of its containers
+  is that user, not root on the node. Such a class needs no host access. Jobs that need privileged
+  containers themselves (kind, k3d) take `"mode": "privileged"`: root on the node, so host access
+  ([T3](threat-model.md#t3-escape-through-a-class-with-access-to-the-node)).
+- **Nothing stays on the disk.** Images, layers and build cache live in the daemon's anonymous
+  volumes and are deleted with it when the job ends. The scheduler also removes, every minute,
+  every daemon whose runner is gone (a crash, a restart of the scheduler), with its volumes. A job
+  can still fill the disk while it runs, as it can in its runner container; keep Docker's data
+  on a partition of its own ([T19](threat-model.md#t19-a-full-disk)).
+- **Inside the class's budget.** `weight` (or `runner.cpus`) and `memoryMB` cover runner and
+  daemon together: the daemon gets `docker.cpus` and `docker.memoryMB` (default half of each)
+  as its limits, the runner the rest. With `burst`, both share idle cores in that proportion.
+  So `runner.memory` is left out, and `extraArgs` cannot change the runner's network (`-p`,
+  `--add-host`, `--dns` and the like): it shares the daemon's. The external load does not count
+  the daemons.
+- **Faster pulls:** each job starts with an empty daemon. A registry mirror in the node's Docker
+  (`registry-mirrors` in `daemon.json`) does not reach it; set one through `env` or a pull
+  through cache in the job if pulls are slow.
+
+Rootless needs on the node: Linux 5.11 or newer, `/dev/net/tun` (present on common
+distributions) and unprivileged user namespaces. On Ubuntu 23.10 and newer, AppArmor restricts
+those; if the daemon does not start, see [Troubleshooting](troubleshooting.md#when-something-is-off).
 
 ## Shared classes
 
