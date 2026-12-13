@@ -99,7 +99,7 @@ table.cmp{border-collapse:collapse;width:100%;font-size:15px;min-width:640px}
 .dark .codebox{background:#141a35;border-color:#232a4a;color:#dfe3ff}.dark .copy{background:#0b0f1e;border-color:#232a4a;color:#e7e9f6}
 .dark pre i{color:#8f93ff;font-style:normal}.dark pre s{color:#7d84a8;text-decoration:none}
 footer{background:#0b0f1e;color:#9096b4;border-top:1px solid #232a4a;padding:20px max(5vw,16px);font-size:14px}
-footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;max-width:1340px;margin:0 auto}footer a{color:#9096b4}
+footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;max-width:1340px;margin:0 auto}footer a{color:#9096b4}footer .privacy{flex-basis:100%;margin:0;font-size:13px;color:#7d84a8}
 @media(max-width:900px){.split,.split.rev,.dark .in{grid-template-columns:minmax(0,1fr)}.split.rev>.txt{order:0}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.fact:nth-child(3){border-left:0}.fact:nth-child(n+3){border-top:1px solid var(--line)}.views{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.top nav{display:none}.brand{white-space:nowrap;font-size:15px}.theme{margin-left:auto}.rules{grid-template-columns:minmax(0,1fr)}.rule:nth-child(odd){border-right:0}.rule:nth-last-child(2){border-bottom:1px solid var(--line)}.facts{grid-template-columns:minmax(0,1fr)}.fact+.fact{border-left:0;border-top:1px solid var(--line)}}
 </style>
@@ -198,15 +198,17 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
 <div class="dark" id="start"><div class="in">
   <div><div class="no">06 · Get started</div><h2>Try it in a minute</h2>
     <p>The demo runs the overview with made-up nodes on your own computer. All you need is Go. For real use you need Linux, Docker and a GitHub App; the <a href="https://github.com/coolcow/actions-runner-scheduler#quick-start">quick start</a> walks you through it.</p>
-    <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/actions-runner-scheduler/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p></div>
+    <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/actions-runner-scheduler/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p>
+    <p><strong>A one-person project,</strong> built in spare time. If it saves you time or money, you can <a href="https://ko-fi.com/coolcowdotorg">buy me a coffee on Ko-fi</a>.</p></div>
   <div class="codebox"><button class="copy" data-copy="demo">Copy</button><pre id="demo">git clone https://github.com/coolcow/actions-runner-scheduler
-cd actions-runner-scheduler
+cd actions-runner-scheduler &amp;&amp; git checkout -q v0.9.0
 go run . -view examples/view.json -demo   # http://localhost:8080</pre></div>
 </div></div>
 
 <footer><div class="in">
   <span>Open source under the Apache License 2.0. Provided as is, without warranty. Built with Claude Code. Not affiliated with GitHub.</span>
-  <a href="https://github.com/coolcow/actions-runner-scheduler">github.com/coolcow/actions-runner-scheduler</a>
+  <span class="links"><a href="https://github.com/coolcow/actions-runner-scheduler/releases/tag/v0.9.0">v0.9.0</a> · <a href="https://ko-fi.com/coolcowdotorg">Ko-fi</a> · <a href="https://coolcow.org/legal-notice/">Legal notice</a> · <a href="https://github.com/coolcow/actions-runner-scheduler">GitHub</a></span>
+  <p class="privacy">Privacy: this page sets no cookies and loads nothing from other sites; your day or night choice stays in your browser. GitHub hosts it and processes the technically necessary data, such as your IP address (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>).</p>
 </div></footer>
 <script>
 {
