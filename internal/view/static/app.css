@@ -52,6 +52,11 @@ button { font: inherit; }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 9px; border-radius: 99px;
   background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .pill.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+.logo .lg-a { stop-color: var(--lg-a); } .logo .lg-b { stop-color: var(--lg-b); } .logo .lg-n { fill: var(--lg-n); }
+.logo .lg-bg { opacity: var(--lg-o); }
+.logo { --lg-a: #4b4fd8; --lg-b: #9a5cf0; --lg-n: #2fbf95; --lg-o: .3; }
+:root[data-theme="dark"] .logo { --lg-a: #7f86ff; --lg-b: #b88cff; --lg-n: #7fe8c8; --lg-o: .45; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo { --lg-a: #7f86ff; --lg-b: #b88cff; --lg-n: #7fe8c8; --lg-o: .45; } }
 .logo { width: 26px; height: 26px; flex: none; display: block; }
 
 /* Side navigation */
