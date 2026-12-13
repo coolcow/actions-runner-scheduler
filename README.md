@@ -228,6 +228,15 @@ GitHub or Docker. Go standard library plus `github.com/actions/scaleset`, no oth
 the MCP example uses the standard library alone. [CONTRIBUTING.md](CONTRIBUTING.md) says what a
 change needs.
 
+## Support
+
+arsch is the own work of a single developer, built in spare time with the help of Claude Code,
+an AI tool by Anthropic. That help comes with running costs, which I pay myself.
+
+If you like, you can [buy me a coffee on Ko-fi](https://ko-fi.com/coolcowdotorg) towards those
+costs. It is entirely voluntary: not a donation and not a request, and there is nothing in return.
+arsch stays the same and stays free either way.
+
 ## License
 
 [Apache License 2.0](LICENSE). Copyright 2026 coolcow.
