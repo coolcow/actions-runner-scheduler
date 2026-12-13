@@ -234,7 +234,9 @@ const R=[
  ['Priority',icon('<path d="M5 22h18M8 22V10M14 22V6M20 22v-8"/>'),'Lower numbers start first.'],
  ['Reservation',icon('<rect x="4" y="8" width="20" height="12"/><path d="M14 8v12" stroke-dasharray="2 2"/>'),'A large job isn\'t overtaken forever by a stream of small ones.'],
  ['Aging',icon('<circle cx="14" cy="14" r="9"/><path d="M14 9v5l4 2"/>'),'The longer a job waits, the higher its priority, so no repository starves.'],
- ['Exclusive',icon('<path d="M14 4v20M4 14h20"/><circle cx="14" cy="14" r="4"/>'),'A release can have a machine all to itself.']
+ ['Exclusive',icon('<path d="M14 4v20M4 14h20"/><circle cx="14" cy="14" r="4"/>'),'A release can have a machine all to itself.'],
+ ['Warm runners',icon(''),'A class can keep a few runners ready, so its jobs start at once. They step aside the moment a waiting job needs the room.'],
+ ['Faster nodes first',icon(''),'With the coordinator, a job goes to the fastest node that can start it now.']
 ];
 $('rules').innerHTML=R.map(([h,s,p],i)=>`<div class="rule"><span class="n">0${i+1}</span><h3>${h}</h3><p>${p}</p></div>`).join('');
 
