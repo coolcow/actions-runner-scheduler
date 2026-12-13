@@ -119,3 +119,27 @@ func TestTheBrokerKeepsTokensAndReadsPublicReposWithout(t *testing.T) {
 		t.Fatalf("refused: %v", err)
 	}
 }
+
+func TestScopedTreatsARepositoryOutsideTheInstallationAsNotInstalled(t *testing.T) {
+	key, p := testKey(t, false)
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		verify(t, key, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), now)
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/repos/example-org/tool/installation":
+			_, _ = w.Write([]byte(`{"id": 42}`))
+		case r.Method == "POST" && r.URL.Path == "/app/installations/42/access_tokens":
+			// What GitHub answers when the installation is on selected repositories only.
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"message":"There is at least one repository that does not exist or is not accessible to the parent installation."}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer gh.Close()
+	a, _ := New("Iv1.abc", 0, p)
+	a.API, a.Now = gh.URL, func() time.Time { return now }
+	if _, _, err := a.Scoped(context.Background(), []string{"example-org/tool"}, Permissions[PurposeRead]); !errors.Is(err, ErrNotInstalled) {
+		t.Fatalf("err = %v, want ErrNotInstalled so a public repository is read without a token", err)
+	}
+}

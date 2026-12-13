@@ -4,7 +4,13 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
-## Unreleased
+## 0.9.3 – 2026-12-13
+
+### Fixed
+
+- **Updates of a public source repository work with a GitHub App on selected repositories:** the
+  updater and the nodes read the releases without a token when the coordinator's App is not
+  installed on the source repository, also where GitHub answers 422 instead of 404.
 
 ## 0.9.2 – 2026-12-13
 
