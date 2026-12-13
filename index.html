@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>actions-runner-scheduler</title>
+<title>Actions Runner Scheduler (arsch)</title>
+<link rel="canonical" href="https://arsch.dev/">
+<meta property="og:title" content="Actions Runner Scheduler">
+<meta property="og:url" content="https://arsch.dev/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="description" content="Priority scheduling for self-hosted GitHub Actions runners: the most urgent jobs start first, and no machine takes on more than it can handle.">
-<meta name="claude:search" content="Project page for actions-runner-scheduler, an open-source tool that schedules self-hosted GitHub Actions runners by priority within each machine's CPU and memory budget. Visitors see the overview page (dashboard, job flow, one node) in day and night mode, read how the scheduler decides what starts next and how the coordinator hands each job to a node with room, and get started. Calm, technical page in blue and indigo with a gradient hairline and a day and night switch matching the screenshots.">
+<meta name="claude:search" content="Project page for Actions Runner Scheduler (short: arsch), an open-source tool that schedules self-hosted GitHub Actions runners by priority within each machine's CPU and memory budget. Visitors see the overview page (dashboard, job flow, one node) in day and night mode, read how the scheduler decides what starts next and how the coordinator hands each job to a node with room, and get started. Calm, technical page in blue and indigo with a gradient hairline and a day and night switch matching the screenshots.">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -35,6 +38,7 @@ p{margin:0 0 14px;max-width:66ch}
 .top{display:flex;align-items:center;gap:20px;padding:12px max(5vw,16px);position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--grad)}
 .brand{display:flex;gap:10px;align-items:center;font-family:var(--head);font-weight:800;color:var(--ink);text-decoration:none}
+.brand .name b{font-weight:800;color:var(--acc)}.brand .name{font-weight:600}
 .logo{width:26px;height:26px;flex:none;display:block}
 .top nav{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap;font-size:14.5px}.top nav a{color:var(--ink);text-decoration:none}.top nav a:hover{color:var(--acc)}
 .theme{display:inline-flex;background:var(--bg2);border-radius:9px;padding:3px;flex:none}
@@ -106,8 +110,8 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4b4fd8"/><stop offset="1" stop-color="#9a5cf0"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#logo-g)"/><g fill="#fff"><rect x="12" y="16" width="22" height="7" rx="3.5"/><rect x="20" y="28.5" width="24" height="7" rx="3.5" opacity=".75"/><rect x="12" y="41" width="14" height="7" rx="3.5" opacity=".55"/><rect x="29" y="41" width="15" height="7" rx="3.5"/></g><rect x="49" y="11" width="3.5" height="42" rx="1.75" fill="#7fe8c8"/></svg>actions-runner-scheduler</a>
-  <nav><a href="#how">How it works</a><a href="#central">Coordinator</a><a href="#page">Overview</a><a href="#compare">Compared</a><a href="#start">Get started</a><a href="https://github.com/coolcow/actions-runner-scheduler">GitHub</a></nav>
+  <a class="brand" href="#"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4b4fd8"/><stop offset="1" stop-color="#9a5cf0"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#logo-g)"/><g fill="#fff"><rect x="12" y="16" width="22" height="7" rx="3.5"/><rect x="20" y="28.5" width="24" height="7" rx="3.5" opacity=".75"/><rect x="12" y="41" width="14" height="7" rx="3.5" opacity=".55"/><rect x="29" y="41" width="15" height="7" rx="3.5"/></g><rect x="49" y="11" width="3.5" height="42" rx="1.75" fill="#7fe8c8"/></svg><span class="name" aria-label="Actions Runner Scheduler"><b>A</b>ctions <b>R</b>unner <b>Sch</b>eduler</span></a>
+  <nav><a href="#how">How it works</a><a href="#central">Coordinator</a><a href="#page">Overview</a><a href="#compare">Compared</a><a href="#start">Get started</a><a href="https://github.com/coolcow/arsch">GitHub</a></nav>
   <div class="theme" role="group" aria-label="Theme"><button type="button" data-t="light">Day</button><button type="button" data-t="dark">Night</button></div>
 </header>
 
@@ -116,7 +120,7 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
   <span class="pill">Open source · for self-hosted GitHub Actions runners</span>
   <h1>Your self-hosted runners, <em>in the right order</em></h1>
   <p class="lede">Run the CI of all your private repositories on your own machines. The most urgent jobs start first, and no machine takes on more than it can handle. One machine on its own, or many with a coordinator. No Kubernetes, no open ports.</p>
-  <div class="cta"><a class="btn" href="#start">Get started</a><a class="btn alt" href="https://github.com/coolcow/actions-runner-scheduler">Source on GitHub</a></div>
+  <div class="cta"><a class="btn" href="#start">Get started</a><a class="btn alt" href="https://github.com/coolcow/arsch">Source on GitHub</a></div>
   <figure class="frame" style="margin-bottom:0">
     <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
     <picture><source media="(max-width:600px)" srcset="hero-phone-light.jpg" width="824" height="1520"><img class="lt" src="hero-light.jpg" width="2560" height="1200" alt="The overview's dashboard in day mode: running and waiting jobs, the load of every node, and what needs attention"></picture>
@@ -197,17 +201,17 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
 
 <div class="dark" id="start"><div class="in">
   <div><div class="no">06 · Get started</div><h2>Try it in a minute</h2>
-    <p>The demo runs the overview with made-up nodes on your own computer. All you need is Go. For real use you need Linux, Docker and a GitHub App; the <a href="https://github.com/coolcow/actions-runner-scheduler#quick-start">quick start</a> walks you through it.</p>
-    <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/actions-runner-scheduler/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p>
+    <p>The demo runs the overview with made-up nodes on your own computer. All you need is Go. For real use you need Linux, Docker and a GitHub App; the <a href="https://github.com/coolcow/arsch#quick-start">quick start</a> walks you through it.</p>
+    <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/arsch/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p>
     <p><strong>A one-person project,</strong> built in spare time. If it saves you time or money, you can <a href="https://ko-fi.com/coolcowdotorg">buy me a coffee on Ko-fi</a>.</p></div>
-  <div class="codebox"><button class="copy" data-copy="demo">Copy</button><pre id="demo">git clone https://github.com/coolcow/actions-runner-scheduler
-cd actions-runner-scheduler &amp;&amp; git checkout -q v0.9.0
+  <div class="codebox"><button class="copy" data-copy="demo">Copy</button><pre id="demo">git clone https://github.com/coolcow/arsch
+cd arsch &amp;&amp; git checkout -q v0.9.0
 go run . -view examples/view.json -demo   # http://localhost:8080</pre></div>
 </div></div>
 
 <footer><div class="in">
   <span>Open source under the Apache License 2.0. Provided as is, without warranty. Built with Claude Code. Not affiliated with GitHub.</span>
-  <span class="links"><a href="https://github.com/coolcow/actions-runner-scheduler/releases/tag/v0.9.0">v0.9.0</a> · <a href="https://ko-fi.com/coolcowdotorg">Ko-fi</a> · <a href="https://coolcow.org/legal-notice/">Legal notice</a> · <a href="https://github.com/coolcow/actions-runner-scheduler">GitHub</a></span>
+  <span class="links"><a href="https://github.com/coolcow/arsch/releases/tag/v0.9.0">v0.9.0</a> · <a href="https://ko-fi.com/coolcowdotorg">Ko-fi</a> · <a href="https://coolcow.org/legal-notice/">Legal notice</a> · <a href="https://github.com/coolcow/arsch">GitHub</a></span>
   <p class="privacy">Privacy: this page sets no cookies and loads nothing from other sites; your day or night choice stays in your browser. GitHub hosts it and processes the technically necessary data, such as your IP address (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>).</p>
 </div></footer>
 <script>
@@ -223,7 +227,7 @@ const R=[
 $('rules').innerHTML=R.map(([h,s,p],i)=>`<div class="rule"><span class="n">0${i+1}</span><h3>${h}</h3><p>${p}</p></div>`).join('');
 
 const T={
- 'Command line':`actions-runner-scheduler prio set -id release \\
+ 'Command line':`arsch prio set -id release \\
   -classes release -exclusive -for 3h -why "v2.4.0"`,
  'REST API':`curl -X PUT https://runners.example.org/api/v1/overrides/release \\
   -H "Authorization: Bearer $TOKEN" \\
@@ -254,7 +258,7 @@ const M=[
  ['Zoomies','Docker/Podman agents','yes','not described','webhooks'],
 ];
 $('cmp').innerHTML=M.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')+
- '<tr class="me"><td>actions-runner-scheduler</td><td>Docker on each machine</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">none</td></tr>';
+ '<tr class="me"><td>Actions Runner Scheduler</td><td>Docker on each machine</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">none</td></tr>';
 }
 </script>
 </body>
