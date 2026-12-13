@@ -20,21 +20,40 @@ func (m *Manager) JobCapacity(class string) int {
 	if !ok {
 		return 0
 	}
-	start, wait := m.room(s)
+	start, wait, _ := m.room(s)
 	return min(s.assigned+start+wait, m.maxRunners(s.cfg))
 }
 
 // room is how many more jobs of a class the host takes now: start, those it would start at once,
-// and wait, one more that would wait here for budget it keeps free (waitsFirst). The caller holds
-// m.mu.
-func (m *Manager) room(s *classState) (start, wait int) {
+// and wait, one more that would wait here for budget it keeps free (waitsFirst). idle is the part
+// of start that the class's idle runners take: they start a job the moment it comes. The caller
+// holds m.mu.
+func (m *Manager) room(s *classState) (start, wait, idle int) {
 	if m.now().Before(s.retryAt) || !m.host.Schedule.Open(m.now()) {
 		// Backing off after failed starts, or outside the host's schedule: take no more jobs,
 		// other hosts may run them. The jobs already here keep their runners.
-		return 0, 0
+		return 0, 0, 0
 	}
 	states := m.planStates()
 	i := slices.Index(m.order, s.cfg.Name)
+	idle = states[i].Idle()
+	// The idle runners of the other classes give their room up to a job that needs it, so it
+	// counts as free; warm runners yet to start do not take any.
+	for j := range states {
+		if j != i {
+			states[j].Runners -= states[j].Idle()
+		}
+		states[j].Warm = 0
+	}
+	blocked := false
+	for _, h := range plan.Explain(m.budget, states, m.now()).Holds {
+		if h.Name == s.cfg.Name && (h.Reason == plan.ReasonExclusive || h.Reason == plan.ReasonPaused) {
+			blocked = true
+		}
+	}
+	if states[i].Paused || blocked {
+		idle = 0
+	}
 	starts := func(states []plan.ClassState) int {
 		for _, st := range plan.Decide(m.budget, states, m.now()) {
 			if st.Name == s.cfg.Name {
@@ -47,13 +66,13 @@ func (m *Manager) room(s *classState) (start, wait int) {
 	probe := slices.Clone(states)
 	probe[i].Assigned += m.maxRunners(s.cfg)
 	more := starts(probe) - base
-	if more == 0 && s.waiting() == 0 && m.waitsFirst(states, i) {
+	if more == 0 && idle == 0 && s.waiting() == 0 && m.waitsFirst(states, i) {
 		// Take one job to wait here: the planner sees it and keeps freed budget for it, so a big
 		// job is not overtaken forever by smaller ones that always fit (docs/how-it-works.md,
 		// reservation).
-		return 0, 1
+		return 0, 1, 0
 	}
-	return more, 0
+	return idle + more, 0, idle
 }
 
 // Room is what a coordinated host tells the coordinator about one class.
@@ -64,6 +83,8 @@ type Room struct {
 	// Start is how many more jobs the host would start at once, Wait whether one more would wait
 	// here for budget it keeps free.
 	Start, Wait int
+	// Idle is the part of Start that idle runners of the class take at once (warm runners).
+	Idle int
 	// Stuck is how many of its jobs wait here without a runner coming: the planner holds them.
 	Stuck int
 	// Busy names the runners of the class that have a job.
@@ -81,12 +102,12 @@ func (m *Manager) Rooms(classes []string) []Room {
 		if !ok {
 			continue
 		}
-		start, wait := m.room(s)
+		start, wait, idle := m.room(s)
 		limit := max(0, m.maxRunners(s.cfg)-s.assigned)
 		start = min(start, limit)
 		wait = min(wait, limit-start)
 		pc, _ := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, active)
-		r := Room{Class: n, Priority: pc.Priority, Start: start, Wait: wait}
+		r := Room{Class: n, Priority: pc.Priority, Start: start, Wait: wait, Idle: min(idle, start)}
 		if s.hold != nil || m.now().Before(s.retryAt) {
 			r.Stuck = s.waiting()
 		}

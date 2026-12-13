@@ -179,7 +179,11 @@ type Class struct {
 	Max          int      `json:"max"`
 	Exclusive    bool     `json:"exclusive"`
 	AgingMinutes int      `json:"agingMinutes"`
-	Runner       Runner   `json:"runner"`
+	// Warm is how many idle runners the node keeps started for the class, so its next jobs start
+	// at once; 0 (the default) starts a runner only for a job. They take only room no waiting job
+	// needs and leave when one does (docs/how-it-works.md, warm runners).
+	Warm   int    `json:"warm,omitempty"`
+	Runner Runner `json:"runner"`
 	// Coordinated, when set, overrides Host.Coordinated for this class.
 	Coordinated *bool `json:"coordinated,omitempty"`
 	// AllowPublicRepository lets the class run jobs of a public repository. Without it the
@@ -416,8 +420,11 @@ func (h *Host) validate() error {
 		if c.Weight < 1 || c.MemoryMB < 0 {
 			errs = append(errs, fmt.Errorf("%s: weight must be at least 1, memoryMB not negative", at))
 		}
-		if c.Max < 0 || c.AgingMinutes < 0 {
-			errs = append(errs, fmt.Errorf("%s: max and agingMinutes must not be negative", at))
+		if c.Max < 0 || c.AgingMinutes < 0 || c.Warm < 0 {
+			errs = append(errs, fmt.Errorf("%s: max, agingMinutes and warm must not be negative", at))
+		}
+		if c.Warm > maxWarm {
+			errs = append(errs, fmt.Errorf("%s: warm %d: at most %d", at, c.Warm, maxWarm))
 		}
 		if c.Runner.Image == "" || len(c.Runner.Command) == 0 {
 			errs = append(errs, fmt.Errorf("%s: runner.image and runner.command are required", at))
@@ -429,6 +436,9 @@ func (h *Host) validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+// maxWarm bounds Class.Warm: idle runners are for a quick start, not a pool to fill a node with.
+const maxWarm = 20
 
 // ScaleSetName is the name of the class's scale set on GitHub, unique per host.
 func (h *Host) ScaleSetName(c Class) string { return c.Name + "-" + h.Name }
@@ -457,6 +467,7 @@ func (c Class) PlanClass() plan.Class {
 		Max:       c.Max,
 		Exclusive: c.Exclusive,
 		AgingStep: time.Duration(c.AgingMinutes) * time.Minute,
+		Warm:      c.Warm,
 	}
 }
 

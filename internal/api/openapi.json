@@ -1756,6 +1756,10 @@
             "type": "boolean",
             "description": "While the class has demand, no other class of the host starts a runner."
           },
+          "warm": {
+            "type": "integer",
+            "description": "How many idle runners the class keeps started for jobs to come, so they start at once. They take only room no waiting job needs. Absent when 0 and from nodes that predate warm runners."
+          },
           "paused": {
             "type": "boolean",
             "description": "An override pauses the class on this host: it starts no new runner. Running jobs finish."
@@ -2012,7 +2016,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`start`: runners were started for waiting jobs (`count`). `hold`: a class with waiting jobs starts nothing (`reason`, `blocker`). `backoff`: a runner did not start (`reason` `start`) or exited before it took a job (`reason` `exit`), and the class waits before the next try. `job-start`, `job-finish`: a runner took or finished a job (`runner`, `job`, `result`). `job-gone`: a job left before a runner had it, because it was cancelled or GitHub assigns it anew. `override`: an override began (`result` `on`) or ended (`off`) for the class; `reason` is its id. More kinds may be added.",
+            "description": "`start`: runners were started for waiting jobs (`count`), or with `reason` `warm` ahead of jobs to come. `retire`: idle runners left because a waiting job, an exclusive class or a smaller budget needs their room (`count`, `reason`). `hold`: a class with waiting jobs starts nothing (`reason`, `blocker`). `backoff`: a runner did not start (`reason` `start`) or exited before it took a job (`reason` `exit`), and the class waits before the next try. `job-start`, `job-finish`: a runner took or finished a job (`runner`, `job`, `result`). `job-gone`: a job left before a runner had it, because it was cancelled or GitHub assigns it anew. `override`: an override began (`result` `on`) or ended (`off`) for the class; `reason` is its id. More kinds may be added.",
             "examples": [
               "job-start"
             ]

@@ -17,9 +17,14 @@
 //   - Expected: a job GitHub took back a moment ago and will probably assign again starts no
 //     runner, but its class keeps its place for it: the room it needs stays free, and what does
 //     not fit is reserved as for a waiting job.
+//   - Warm: a class may keep a few idle runners started ahead of its jobs, so a job starts at
+//     once. They take only room no waiting job needs: they start when nothing waits for room and
+//     no exclusive class runs, and they give their room up again (Decision.Retire) to a waiting
+//     job of any class, to an exclusive class, and to load that shrank the budget.
 package plan
 
 import (
+	"slices"
 	"sort"
 	"time"
 )
@@ -36,6 +41,8 @@ type Class struct {
 	Paused bool
 	// AgingStep is the waiting time after which the class gains one priority level; 0 = no aging.
 	AgingStep time.Duration
+	// Warm is how many idle runners the class keeps started for jobs to come; 0 = none.
+	Warm int
 }
 
 // ClassState is what the host knows about one class right now.
@@ -52,6 +59,9 @@ type ClassState struct {
 	Expected int
 	// WaitingSince is when the oldest job without a runner started waiting; zero when none waits.
 	WaitingSince time.Time
+	// Leaving is the number of idle runners already on their way out (Decision.Retire): they
+	// still count against the budget, but no longer as idle.
+	Leaving int
 }
 
 // Waiting is the number of assigned jobs that have no runner yet.
@@ -60,6 +70,12 @@ func (s ClassState) Waiting() int {
 		return w
 	}
 	return 0
+}
+
+// Idle is the number of runners beyond the assigned jobs that are not on their way out: warm
+// runners, and runners whose job went away before they took it.
+func (s ClassState) Idle() int {
+	return max(0, s.Runners-s.Leaving-s.Assigned)
 }
 
 // Budget is what the runners of a host may use together.
@@ -106,6 +122,12 @@ type Hold struct {
 type Decision struct {
 	Starts []Start
 	Holds  []Hold
+	// Warm are idle runners to start ahead of jobs, with room no waiting job needs.
+	Warm []Start
+	// Retire are idle runners to remove now: their room is needed by a waiting job, by an
+	// exclusive class, or because the budget shrank below what the runners take. Only idle
+	// runners are named; one that took a job in the meantime stays.
+	Retire []Start
 }
 
 // Decide returns the runners to start now.
@@ -140,6 +162,76 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 	for _, s := range states {
 		if s.Exclusive && (demand(s) || s.Runners > 0) && exclusive == "" {
 			exclusive = s.Name
+		}
+	}
+
+	// idle is what each class has idle and keeps in this round; freed is the room of the idle
+	// runners retired in this round, free once they are gone.
+	idle := map[string]int{}
+	for _, s := range states {
+		if n := s.Idle(); n > 0 {
+			idle[s.Name] = n
+		}
+	}
+	freed, freedMem := 0, 0
+	retired := map[string]int{}
+	retire := func(s ClassState, n int) {
+		idle[s.Name] -= n
+		retired[s.Name] += n
+		freed += n * s.Weight
+		freedMem += n * s.MemoryMB
+	}
+	// donors give idle runners up, the least urgent class first.
+	donors := slices.Clone(states)
+	sort.SliceStable(donors, func(i, j int) bool {
+		if donors[i].Priority != donors[j].Priority {
+			return donors[i].Priority > donors[j].Priority
+		}
+		return donors[i].Name > donors[j].Name
+	})
+	// The budget shrank below what the runners take (load beside them grew): idle runners go.
+	for _, s := range donors {
+		for idle[s.Name] > 0 && (used-freed > budget.CPU || usedMem-freedMem > budget.MemoryMB) {
+			retire(s, 1)
+		}
+	}
+	// An exclusive class runs alone: idle runners of the others go.
+	if exclusive != "" {
+		for _, s := range donors {
+			if !s.Exclusive && idle[s.Name] > 0 {
+				retire(s, idle[s.Name])
+			}
+		}
+	}
+	// reclaim retires idle runners of other classes, the least urgent first, so that up to n more
+	// runners of s fit once they are gone. It retires nothing for a runner that would not fit
+	// even then.
+	reclaim := func(s ClassState, n int) {
+		claimed, claimedMem := 0, 0
+		for ; n > 0; n-- {
+			take := map[string]int{}
+			cpu, mem := 0, 0
+			fitsThen := func() bool {
+				return used-freed-cpu+claimed+kept+s.Weight <= budget.CPU &&
+					usedMem-freedMem-mem+claimedMem+keptMem+s.MemoryMB <= budget.MemoryMB
+			}
+			for _, d := range donors {
+				for d.Name != s.Name && idle[d.Name]-take[d.Name] > 0 && !fitsThen() {
+					take[d.Name]++
+					cpu += d.Weight
+					mem += d.MemoryMB
+				}
+			}
+			if !fitsThen() {
+				return
+			}
+			for _, d := range donors {
+				if take[d.Name] > 0 {
+					retire(d, take[d.Name])
+				}
+			}
+			claimed += s.Weight
+			claimedMem += s.MemoryMB
 		}
 	}
 
@@ -209,9 +301,15 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 				h.Reason, h.Blocker = ReasonReserved, keptBy
 				reservedBy = keptBy
 			default:
-				// Reservation: keep the freed budget for this class.
+				// Reservation: keep the freed budget for this class, and free what idle runners
+				// of other classes hold for it.
 				h.Reason = ReasonBudget
 				reservedBy = s.Name
+				units := left
+				if s.Max != 0 {
+					units = min(units, s.Max-s.Runners-n)
+				}
+				reclaim(s, units)
 			}
 			d.Holds = append(d.Holds, h)
 			continue
@@ -228,6 +326,39 @@ func Explain(budget Budget, states []ClassState, now time.Time) Decision {
 			if keptBy == "" {
 				keptBy = s.Name
 			}
+		}
+	}
+	// Warm runners take only room nothing waits for, the most urgent class first.
+	if exclusive == "" && reservedBy == "" {
+		warm := slices.Clone(states)
+		sort.SliceStable(warm, func(i, j int) bool {
+			if warm[i].Priority != warm[j].Priority {
+				return warm[i].Priority < warm[j].Priority
+			}
+			return warm[i].Name < warm[j].Name
+		})
+		started := map[string]int{}
+		for _, st := range d.Starts {
+			started[st.Name] += st.Count
+		}
+		for _, s := range warm {
+			if s.Paused || s.Warm <= 0 {
+				continue
+			}
+			n := 0
+			for idle[s.Name]+n < s.Warm && (s.Max == 0 || s.Runners+started[s.Name]+n < s.Max) && fits(s) {
+				used += s.Weight
+				usedMem += s.MemoryMB
+				n++
+			}
+			if n > 0 {
+				d.Warm = append(d.Warm, Start{Name: s.Name, Count: n})
+			}
+		}
+	}
+	for _, s := range donors {
+		if n := retired[s.Name]; n > 0 {
+			d.Retire = append(d.Retire, Start{Name: s.Name, Count: n})
 		}
 	}
 	return d
