@@ -230,7 +230,7 @@ change needs.
 
 ## Support
 
-Actions Runner Scheduler is developed by a single person in spare time. Development relies on
+Actions Runner Scheduler is developed by a single person in spare time. It relies on
 Claude Code, an AI tool by Anthropic. That costs money, but without it, a project like this would
 never have been possible for me in this form.
 
