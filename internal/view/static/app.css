@@ -60,6 +60,11 @@ button { font: inherit; }
 .brand { display: flex; gap: 10px; align-items: center; font-family: var(--head); font-weight: 800; font-size: 13px; white-space: nowrap;
   padding: 2px 6px 18px; color: var(--text); }
 .brand:hover { text-decoration: none; }
+.brand .bt { font-weight: 600; }
+.brand .bt b { font-weight: 800; color: var(--accent); }
+.brand .bt i { font-style: normal; }
+/* Phones: only the short name ARSCH, built from the highlighted letters. */
+@media (max-width: 560px) { .brand .bt i { display: none; } .brand .bt b { text-transform: uppercase; letter-spacing: .04em; } }
 .side a.nav { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; color: var(--text); font-weight: 500; }
 .side a.nav:hover { text-decoration: none; background: color-mix(in srgb, var(--card) 60%, transparent); }
 .side a.nav[aria-current="page"] { background: var(--card); box-shadow: var(--shadow); color: var(--accent); }
