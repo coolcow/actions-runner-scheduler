@@ -6,7 +6,7 @@
 <title>actions-runner-scheduler</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="description" content="Priority scheduling for self-hosted GitHub Actions runners: a small scheduler on each of your machines starts the most urgent jobs first and never more than the machine can handle.">
+<meta name="description" content="Priority scheduling for self-hosted GitHub Actions runners: the most urgent jobs start first, and no machine takes on more than it can handle.">
 <meta name="claude:search" content="Project page for actions-runner-scheduler, an open-source tool that schedules self-hosted GitHub Actions runners by priority within each machine's CPU and memory budget. Visitors see the overview page (dashboard, job flow, one node) in day and night mode, read how the scheduler decides what starts next and how the coordinator hands each job to a node with room, and get started. Calm, technical page in blue and indigo with a gradient hairline and a day and night switch matching the screenshots.">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
@@ -115,7 +115,7 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
 <div class="hero">
   <span class="pill">Open source · for self-hosted GitHub Actions runners</span>
   <h1>Your self-hosted runners, <em>in the right order</em></h1>
-  <p class="lede">Run the CI of all your private repositories on your own machines. A small scheduler on each machine starts the most urgent jobs first and never more than the machine can handle. No Kubernetes, no open ports.</p>
+  <p class="lede">Run the CI of all your private repositories on your own machines. The most urgent jobs start first, and no machine takes on more than it can handle. One machine on its own, or many with a coordinator. No Kubernetes, no open ports.</p>
   <div class="cta"><a class="btn" href="#start">Get started</a><a class="btn alt" href="https://github.com/coolcow/actions-runner-scheduler">Source on GitHub</a></div>
   <figure class="frame" style="margin-bottom:0">
     <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -139,7 +139,7 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
 
 <section id="central"><div class="split rev">
   <div class="txt"><div class="no">02 · Coordinator</div><h2>One coordinator keeps every machine busy</h2>
-    <p>Each machine (a node) runs a scheduler that starts runners and keeps the node within its budget. The optional coordinator runs next to the overview. It registers one scale set per class with GitHub, sees how much room each node has, and hands every job to a node that can start it right away, the most urgent first.</p>
+    <p>Each machine (a node) runs a small service that starts runners and keeps the node within its budget. On its own, a node also picks its jobs. With the optional coordinator, that choice moves to one place: the coordinator runs next to the overview, registers one scale set per class with GitHub, sees how much room each node has, and hands every job to a node that can start it right away, the most urgent first.</p>
     <ul class="check"><li>No job waits on a busy node while another one is idle</li><li>Adding a node takes the overview's address and a token</li><li>Classes and the GitHub App key live in one place, with every earlier version kept</li></ul>
     <p class="note">The coordinator is the one part that has to stay up. If it goes down, running jobs finish and new ones wait at GitHub until it is back. Without a coordinator, each node talks to GitHub directly.</p></div>
   <div class="panel"><svg class="arch" viewBox="0 0 760 440" role="img" aria-label="The coordinator holds one scale set per class at GitHub and gives each job to a node with room; nodes report their room and fetch their jobs outbound">
