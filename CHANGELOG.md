@@ -6,6 +6,13 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+## 0.9.2 – 2026-12-13
+
+### Changed
+
+- **New look of the name and logo:** the page shows "Actions Runner Scheduler" with A·R·SCH
+  highlighted ("ARSCH" on phones) and a new logo: job lanes around a time line.
+
 ## 0.9.1 – 2026-12-13
 
 ### Changed
