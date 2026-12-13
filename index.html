@@ -210,7 +210,7 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
     <p><strong>Private repositories only.</strong> Every job runs its repository's code on your machine, inside your network. On a public repository, anyone could do that by opening a pull request, so the scheduler refuses public repositories unless you explicitly allow them. <a href="https://github.com/coolcow/arsch/blob/main/SECURITY.md#self-hosted-runners-and-public-repositories">Read why</a></p>
     </div>
   <div class="codebox"><button class="copy" data-copy="demo">Copy</button><pre id="demo">git clone https://github.com/coolcow/arsch
-cd arsch &amp;&amp; git checkout -q v0.9.0
+cd arsch &amp;&amp; git checkout -q "$(git describe --tags --abbrev=0)"   # latest release
 go run . -view examples/view.json -demo   # http://localhost:8080</pre></div>
 </div></div>
 
@@ -223,7 +223,7 @@ go run . -view examples/view.json -demo   # http://localhost:8080</pre></div>
 
 <footer><div class="in">
   <span>Made by <a href="https://coolcow.org/">coolcow</a>. Open source under the Apache License 2.0. Provided as is, without warranty. Built with Claude Code. Not affiliated with GitHub.</span>
-  <span class="links"><a href="https://github.com/coolcow/arsch/releases/tag/v0.9.0">v0.9.0</a> · <a href="https://ko-fi.com/coolcowdotorg">Ko-fi</a> · <a href="https://coolcow.org/legal-notice/">Legal notice</a> · <a href="https://github.com/coolcow/arsch">GitHub</a></span>
+  <span class="links"><a href="https://github.com/coolcow/arsch/releases/latest">Latest release</a> · <a href="https://ko-fi.com/coolcowdotorg">Ko-fi</a> · <a href="https://coolcow.org/legal-notice/">Legal notice</a> · <a href="https://github.com/coolcow/arsch">GitHub</a></span>
   <p class="privacy">Privacy: this page sets no cookies and loads nothing from other sites; your day or night choice stays in your browser. GitHub hosts it and processes the technically necessary data, such as your IP address (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>).</p>
 </div></footer>
 <script>
