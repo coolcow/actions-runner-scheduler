@@ -1,4 +1,4 @@
-// Command runner-scheduler-mcp is an MCP server for the actions-runner-scheduler: it gives an
+// Command actions-runner-scheduler-mcp is an MCP server for the actions-runner-scheduler: it gives an
 // AI assistant the state of the runner hosts and the time-limited priority overrides as tools.
 //
 // It is an example of a client of the overview's REST API (docs/api.md of the project).
@@ -33,7 +33,7 @@ import (
 // version is set by the build (-ldflags "-X main.version=…").
 var version = "dev"
 
-const usage = `runner-scheduler-mcp -api URL [-listen ADDR]
+const usage = `actions-runner-scheduler-mcp -api URL [-listen ADDR]
 
 Tools for an AI assistant: the state of the runner hosts and the priority overrides of a
 actions-runner-scheduler, read and changed through the REST API of its overview.
@@ -59,7 +59,7 @@ func main() {
 // run is the program. It writes MCP messages to stdout, and everything else to stderr. ready,
 // when set, gets the address of the HTTP server once it listens.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string, ready func(net.Addr)) int {
-	fs := flag.NewFlagSet("runner-scheduler-mcp", flag.ContinueOnError)
+	fs := flag.NewFlagSet("actions-runner-scheduler-mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage) }
 	apiURL := fs.String("api", env("RUNNER_SCHEDULER_API_URL"), "")
@@ -70,7 +70,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 2
 	}
 	fail := func(format string, a ...any) int {
-		fmt.Fprintf(stderr, "runner-scheduler-mcp: "+format+"\n", a...)
+		fmt.Fprintf(stderr, "actions-runner-scheduler-mcp: "+format+"\n", a...)
 		return 2
 	}
 	switch {

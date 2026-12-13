@@ -226,7 +226,7 @@ func demoServices(now time.Time, version string) *Services {
 		Updater: &UpdaterState{StackReport: update.StackReport{Version: version,
 			Services: []update.Service{
 				{Name: "coordinator", Image: "ghcr.io/example-org/actions-runner-scheduler-view:main", Version: version},
-				{Name: "mcp", Image: "ghcr.io/example-org/runner-scheduler-mcp:main", Version: version},
+				{Name: "mcp", Image: "ghcr.io/example-org/actions-runner-scheduler-mcp:main", Version: version},
 				{Name: "updater", Image: "ghcr.io/example-org/actions-runner-scheduler-updater:main", Version: version},
 				{Name: "view", Image: "ghcr.io/example-org/actions-runner-scheduler-view:main", Version: version},
 			},

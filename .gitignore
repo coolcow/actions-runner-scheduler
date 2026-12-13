@@ -5,7 +5,7 @@
 .env
 
 # Built by hand from the example (examples/mcp/README.md)
-/examples/mcp/runner-scheduler-mcp
+/examples/mcp/actions-runner-scheduler-mcp
 
 # Built by hand with go build
 /actions-runner-scheduler

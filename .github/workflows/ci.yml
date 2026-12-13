@@ -151,7 +151,7 @@ jobs:
           up=no
           for _ in $(seq 1 30); do
             if docker exec view /actions-runner-scheduler -probe http://127.0.0.1:8080/healthz 2>/dev/null &&
-               docker exec mcp /runner-scheduler-mcp -probe http://127.0.0.1:8080/healthz 2>/dev/null; then up=yes; break; fi
+               docker exec mcp /actions-runner-scheduler-mcp -probe http://127.0.0.1:8080/healthz 2>/dev/null; then up=yes; break; fi
             sleep 1
           done
           answer=$(curl -sS http://127.0.0.1:8081/mcp -H "Authorization: Bearer $token" -H "Content-Type: application/json" \

@@ -82,7 +82,7 @@ services:
   # each request brings its sender's API token, which it passes on to the overview.
   mcp:
     <<: *hardened
-    image: ghcr.io/coolcow/runner-scheduler-mcp:${TAG:-main}
+    image: ghcr.io/coolcow/actions-runner-scheduler-mcp:${TAG:-main}
     profiles: [mcp]
     restart: unless-stopped
     depends_on: [view]
@@ -93,7 +93,7 @@ services:
       - "${MCP_PORT:-127.0.0.1:8082}:8080"
     networks: [scheduler]
     healthcheck:
-      test: ["CMD", "/runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/actions-runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s

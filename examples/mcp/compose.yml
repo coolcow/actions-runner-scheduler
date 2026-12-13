@@ -2,7 +2,7 @@
 # Start, from the root of the project: docker compose -f examples/mcp/compose.yml up -d --build
 # It has no secret and no configuration file: every request brings the API token of its sender,
 # and the only setting is where the overview is.
-name: runner-scheduler-mcp
+name: actions-runner-scheduler-mcp
 
 services:
   mcp:
@@ -10,7 +10,7 @@ services:
       context: .
       args:
         VERSION: ${VERSION:-}
-    image: runner-scheduler-mcp:local
+    image: actions-runner-scheduler-mcp:local
     restart: unless-stopped
     environment:
       # The overview as this container reaches it. The default is the overview of the project's
@@ -28,7 +28,7 @@ services:
     mem_limit: 64m
     pids_limit: 64
     healthcheck:
-      test: ["CMD", "/runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/actions-runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s

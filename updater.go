@@ -42,7 +42,7 @@ const (
 // stackImages are the published images an updater keeps up to date, by their last path
 // element: the overview with the coordinator, the MCP server and the updater itself. The
 // scheduler of a node in the same project updates itself.
-var stackImages = []string{"actions-runner-scheduler-view", "runner-scheduler-mcp", "actions-runner-scheduler-updater"}
+var stackImages = []string{"actions-runner-scheduler-view", "actions-runner-scheduler-mcp", "actions-runner-scheduler-updater"}
 
 // How often the updater reports to the overview.
 const updaterReportEvery = 30 * time.Second
