@@ -230,13 +230,13 @@ change needs.
 
 ## Support
 
-Actions Runner Scheduler is the own work of a single developer, built in spare time with the
-help of Claude Code, an AI tool by Anthropic. That comes with costs for me, but without it,
-developing this project in this form would never have been possible for me.
+Actions Runner Scheduler is developed by a single person in spare time. It relies on
+Claude Code, an AI tool by Anthropic. That costs money, but without it, a project like this would
+never have been possible for me in this form.
 
-If you like, you can [buy me a coffee on Ko-fi](https://ko-fi.com/coolcowdotorg) towards those
-costs. It is entirely voluntary: not a donation and not a request, and there is nothing in return.
-The tool stays the same and stays free either way.
+If you'd like to, you can [buy me a coffee on Ko-fi](https://ko-fi.com/coolcowdotorg) towards
+those costs. It is entirely voluntary and comes with nothing in return: it is neither a donation
+nor a request. The tool remains free either way.
 
 ## License
 
