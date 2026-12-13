@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "Actions runner scheduler",
+  "name": "Actions Runner Scheduler",
   "short_name": "Runners",
   "description": "Overview of all nodes: capacity, running and waiting jobs.",
   "start_url": "./",
