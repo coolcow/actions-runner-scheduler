@@ -18,7 +18,7 @@ name: ars-coordinator
 
 services:
   coordinator:
-    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-main}
+    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-v0.9.0}
     restart: unless-stopped
     command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
     environment:
