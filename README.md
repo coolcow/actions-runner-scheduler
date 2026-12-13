@@ -231,8 +231,8 @@ change needs.
 ## Support
 
 Actions Runner Scheduler is the own work of a single developer, built in spare time with the
-help of Claude Code, an AI tool by Anthropic. That help comes with running costs, which I pay
-myself.
+help of Claude Code, an AI tool by Anthropic. That comes with costs for me, but without it,
+developing this project in this form would never have been possible for me.
 
 If you like, you can [buy me a coffee on Ko-fi](https://ko-fi.com/coolcowdotorg) towards those
 costs. It is entirely voluntary: not a donation and not a request, and there is nothing in return.
