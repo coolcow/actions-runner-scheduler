@@ -98,7 +98,11 @@ func (r *Registry) readJournal(ctx context.Context, client *http.Client, base st
 		return
 	}
 	r.mu.Lock()
+	before := r.journal.seq
 	r.journal.take(a)
+	if r.journal.seq != before {
+		r.changes.notify()
+	}
 	r.mu.Unlock()
 }
 

@@ -261,6 +261,8 @@ type Registry struct {
 	stackRequest string
 	coordinator  ServiceVersion
 	journal      *journal
+	// changes tells the page's event streams of every change.
+	changes changes
 }
 
 // NewRegistry creates an empty registry that accepts reports carrying token.
@@ -350,6 +352,7 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if st.Update != nil && st.Update.Request == h.request {
 		h.request = "" // taken
 	}
+	r.changes.notify()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(update.Order{Version: r.Meta.Version, SchedulerVersion: r.Meta.SchedulerVersion, Request: h.request,
 		Auto: r.cfg.SelfUpdate != nil && r.cfg.SelfUpdate.Nodes})
@@ -374,6 +377,7 @@ func (r *Registry) RequestUpdate(host string) error {
 		return ErrNoUpdate
 	}
 	h.request = strconv.FormatInt(r.now().UnixNano(), 36)
+	r.changes.notify()
 	return nil
 }
 
@@ -550,6 +554,9 @@ func Handler(src Source, report http.Handler, updates Requester, meta Meta) http
 	}
 	if js, ok := src.(JournalSource); ok {
 		mux.HandleFunc("GET /api/journal", serveJournal(js))
+	}
+	if ls, ok := src.(Live); ok {
+		mux.HandleFunc("GET /api/events", serveEvents(ls))
 	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))

@@ -3,6 +3,7 @@ package view
 import (
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -233,14 +234,24 @@ func (r *Registry) History(window time.Duration) History {
 	return h
 }
 
-// serveHistory answers GET /api/history?hours=N (1 to 24, default 1).
+// serveHistory answers GET /api/history?hours=N (1 to 24, default 1). With since=T (Unix
+// seconds, the start of a point the page has) it answers only the points from T on: the page
+// replaces its newest point and appends the rest.
 func serveHistory(src HistorySource) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		hours, err := strconv.Atoi(req.URL.Query().Get("hours"))
+		q := req.URL.Query()
+		hours, err := strconv.Atoi(q.Get("hours"))
 		if err != nil || hours < 1 {
 			hours = 1
 		}
 		hours = min(hours, int(HistoryKeep/time.Hour))
-		writeJSON(w, src.History(time.Duration(hours)*time.Hour))
+		h := src.History(time.Duration(hours) * time.Hour)
+		if since, err := strconv.ParseInt(q.Get("since"), 10, 64); err == nil {
+			for n, pts := range h.Hosts {
+				i := sort.Search(len(pts), func(i int) bool { return pts[i].Time >= since })
+				h.Hosts[n] = pts[i:]
+			}
+		}
+		writeJSON(w, h)
 	}
 }

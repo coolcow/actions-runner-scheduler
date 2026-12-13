@@ -209,7 +209,7 @@ except a few paths that programs call with their own token:
 
 | Path | Who calls it | At the proxy |
 |---|---|---|
-| `/`, `/app.js`, `/app.css`, `/fonts/*.woff2`, `/manifest.webmanifest` and its icons (`/icon.svg`, `/icon-*.png`, `/apple-touch-icon.png`), `/api/hosts`, `/api/history`, `POST /api/hosts/{name}/update`, `/api/overrides`, `/api/overrides/{id}`, `/api/config/…` | the page in a browser | Behind the login. These carry no token check of their own, and they are not an API: they change with the page. |
+| `/`, `/app.js`, `/app.css`, `/fonts/*.woff2`, `/manifest.webmanifest` and its icons (`/icon.svg`, `/icon-*.png`, `/apple-touch-icon.png`), `/api/hosts`, `/api/history`, `/api/journal`, `/api/events`, `POST /api/hosts/{name}/update`, `/api/overrides`, `/api/overrides/{id}`, `/api/config/…` | the page in a browser | Behind the login. These carry no token check of their own, and they are not an API: they change with the page. |
 | `POST /api/report` | the schedulers, with their report tokens | Past the login, from the networks your nodes are in. |
 | `GET`, `POST /api/host/config` | the schedulers, with their report tokens, when the coordinator keeps their configuration (`coordinator` in `view.json`, [coordinator.md](coordinator.md#configure-in-one-place)) | Like `/api/report`. The overview forwards it to the coordinator; the proxy may send it there directly. |
 | `POST /api/host/token` | the schedulers, with their report tokens, when they sign in to GitHub through the coordinator (`githubApp` in `view.json`, [configuration.md](configuration.md#sign-in-through-the-overview)) | Like `/api/report`, and like `/api/host/config` forwarded. |
@@ -220,6 +220,15 @@ except a few paths that programs call with their own token:
 Make every exception for the exact path, not for `/api`: the page's own endpoints must stay
 behind the login. Send `/api/config/…` to the overview, never straight to the coordinator: the
 overview adds the key without which the coordinator refuses the page's settings.
+
+**Live.** The page keeps one stream open, `GET /api/events` (Server-Sent Events): the overview
+says there when a node reported, a job started or ended or the coordinator's journal grew, and
+the page loads what changed at once; the graphs fetch only their newest points. The top bar
+then says "live". The proxy must pass the stream on without buffering it: Traefik and Caddy do
+that by themselves, nginx because the answer carries `X-Accel-Buffering: no`. A quiet stream
+gets a ping every 20 seconds and ends after 15 minutes; the browser opens it again, through the
+login. An overview takes at most 64 streams at once. Without the stream (a proxy that cuts it)
+the page asks every 10 seconds as before and says so in the top bar.
 
 **As an app.** The page brings a web app manifest and icons, so Chrome and Edge offer to install
 it (the install icon in the address bar, or "Cast, save and share" → "Install page as app") and
