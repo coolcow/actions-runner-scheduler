@@ -6,6 +6,14 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+### Changed
+
+- **The page is live:** the overview pushes every change over Server-Sent Events
+  (`GET /api/events`) instead of the page asking every 10 seconds, and nodes report at once when
+  a job starts or ends. A reverse proxy must not buffer `/api/events` (Traefik and Caddy don't;
+  nginx follows the `X-Accel-Buffering: no` header). Without the stream the page asks every
+  10 seconds as before.
+
 ## 0.9.0 – 2026-12-13
 
 The first public version. What it does:

@@ -33,7 +33,9 @@ func (r *Reporter) Run(ctx context.Context, m *Manager) {
 	tick := time.NewTicker(r.Interval)
 	defer tick.Stop()
 	failing := false
+	changed := m.Changed()
 	for {
+		sent := time.Now()
 		order, err := r.Send(ctx, r.state(m))
 		if err == nil && order != nil && r.Updater != nil {
 			r.Updater.Handle(ctx, *order)
@@ -53,19 +55,39 @@ func (r *Reporter) Run(ctx context.Context, m *Manager) {
 		}
 		select {
 		case <-ctx.Done():
-			// Sign off, so the overview shows "signed off" at once instead of "lost" later.
-			st := r.state(m)
-			st.Leaving = true
-			bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-			if _, err := r.Send(bye, st); err != nil {
-				r.Log.Warn("sign-off at the overview failed", "error", err)
-			}
-			cancel()
+			r.signOff(ctx, m)
 			return
 		case <-tick.C:
+		case <-changed:
+			// A job started or ended: tell the overview now, but not more often than
+			// reportGap, and the next tick comes a full interval later.
+			if wait := reportGap - time.Since(sent); wait > 0 {
+				select {
+				case <-ctx.Done():
+					r.signOff(ctx, m)
+					return
+				case <-time.After(wait):
+				}
+			}
+			tick.Reset(r.Interval)
 		}
 	}
 }
+
+// signOff tells the overview that this host leaves, so it shows "signed off" at once instead
+// of "lost" later.
+func (r *Reporter) signOff(ctx context.Context, m *Manager) {
+	st := r.state(m)
+	st.Leaving = true
+	bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	if _, err := r.Send(bye, st); err != nil {
+		r.Log.Warn("sign-off at the overview failed", "error", err)
+	}
+}
+
+// reportGap is the least time between two reports when the decision log changes faster.
+const reportGap = 2 * time.Second
 
 func (r *Reporter) state(m *Manager) State {
 	st := m.State()

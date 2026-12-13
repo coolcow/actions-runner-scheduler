@@ -144,7 +144,7 @@ error, so a typo does not pass silently.
 | `githubApp` | sign in as a GitHub App ([GitHub App](#github-app)): `clientId`, `privateKeyFile` (path in the container), `installationId` (optional) |
 | `tokenEnv` | without `githubApp`: environment variable with the token (default `GITHUB_RUNNER_ACCESS_TOKEN`) |
 | `statusAddr` | address of `GET /status`, `/api/state` and `/healthz`, e.g. `127.0.0.1:8095` |
-| `report` | report to an overview page: `url`, `tokenEnv` (default `RUNNER_SCHEDULER_REPORT_TOKEN`), `intervalSeconds` (default 10) |
+| `report` | report to an overview page: `url`, `tokenEnv` (default `RUNNER_SCHEDULER_REPORT_TOKEN`), `intervalSeconds` (default 10; a job that starts or ends is reported at once, at most every 2 seconds) |
 | `catalog` | read the classes shared by all nodes (see [Shared classes](#shared-classes)): `repo`, `branch` (default `priority`), `path` (default `classes.json`), `classes` (the names this node offers; empty = all it can run), `tokenEnv`, `intervalSeconds` (default 60) |
 | `overrides` | read priority overrides: `repo` (`owner/repo`), `branch` (default `priority`), `path` (default `priority.json`), `tokenEnv` (default: the node's token, or the GitHub App), `intervalSeconds` (default 60) |
 | `update` | update from the overview page (see [Updates](updates.md)): `auto` (follow the page's version without a button), `repo` (source repository, default the project's), `tokenEnv` (a token that may read `repo`, default the node's token), `image` (published image without tag, default `ghcr.io/<owner>/actions-runner-scheduler`), `registryTokenEnv` (a token that may pull a private image, default `RUNNER_SCHEDULER_REGISTRY_TOKEN`; empty = public image) |

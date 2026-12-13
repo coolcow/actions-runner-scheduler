@@ -73,4 +73,12 @@ func (m *Manager) record(e Event) {
 	if over := len(m.events) - maxEvents; over > 0 {
 		m.events = append(m.events[:0:0], m.events[over:]...)
 	}
+	select {
+	case m.changed <- struct{}{}:
+	default:
+	}
 }
+
+// Changed receives a value after every new event in the decision log (several in a row may come
+// as one), so the reporter can tell the overview at once.
+func (m *Manager) Changed() <-chan struct{} { return m.changed }

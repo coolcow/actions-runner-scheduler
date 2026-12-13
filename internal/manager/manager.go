@@ -113,6 +113,7 @@ type Manager struct {
 	classes  map[string]*classState
 	order    []string
 	kick     chan struct{}
+	changed  chan struct{}
 	events   []Event
 	// overrides is the last override file read; its entries apply until they end.
 	overrides override.File
@@ -157,7 +158,7 @@ const maxStarts = 4
 func New(host *config.Host, c capacity.Capacity, rt Runtime, jit JIT, log *slog.Logger) *Manager {
 	offered, skipped := host.Offer(c)
 	m := &Manager{host: host, cap: c, full: host.Budget(c), budget: host.Budget(c), skipped: skipped, rt: rt, jit: jit, log: log,
-		now: time.Now, classes: map[string]*classState{}, kick: make(chan struct{}, 1), slots: make(chan struct{}, maxStarts),
+		now: time.Now, classes: map[string]*classState{}, kick: make(chan struct{}, 1), changed: make(chan struct{}, 1), slots: make(chan struct{}, maxStarts),
 		StartGrace: 2 * time.Minute, FailFast: time.Minute, RetryBase: 30 * time.Second, RetryMax: 10 * time.Minute,
 		ReassignGrace: 30 * time.Second, StartTimeout: 15 * time.Minute, StopGrace: 8 * time.Second}
 	for name, why := range skipped {

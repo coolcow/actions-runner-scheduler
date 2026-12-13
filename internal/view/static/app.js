@@ -127,7 +127,7 @@ function updateLine(h, o) {
       try {
         const r = await fetch("api/hosts/" + encodeURIComponent(h.name) + "/update", { method: "POST", headers: { "X-Requested-By": "overview" } });
         if (!r.ok) throw new Error((await r.text()).trim() || "HTTP " + r.status);
-        refresh(true);
+        refresh();
       } catch (err) { b.disabled = false; b.title = "failed: " + err.message; b.textContent = "Update failed, retry"; }
     };
     parts.push(b);
@@ -767,7 +767,7 @@ function followUpdateAll(o) {
   if (up && up.update && up.update.state === "failed") { keepUpdateAll(""); return; }
   if (o.version !== updateAllTarget) return;
   keepUpdateAll("");
-  updateNodes(o).then(() => refresh(true));
+  updateNodes(o).then(() => refresh());
 }
 function installTable(o, now) {
   const sv = o.services || {}, up = sv.updater, co = sv.coordinator;
@@ -820,7 +820,7 @@ function installTable(o, now) {
         const fails = await updateNodes(o);
         msg.textContent = fails.length ? "failed for " + fails.join(", ") : "The nodes update; running jobs keep running.";
       }
-      refresh(true);
+      refresh();
     } catch (err) { all.disabled = false; msg.className = "sm bad"; msg.textContent = "failed: " + err.message; }
   };
   if (updateAllTarget) msg.textContent = "The nodes follow once the overview runs " + updateAllTarget + ".";
@@ -882,7 +882,7 @@ function postButton(label, url, title) {
   const b = el("button", { type: "button", class: "ub", title }, label);
   b.onclick = async () => {
     b.disabled = true;
-    try { await post(url); refresh(true); } catch (err) { b.disabled = false; b.title = "failed: " + err.message; b.textContent = "Failed, retry"; }
+    try { await post(url); refresh(); } catch (err) { b.disabled = false; b.title = "failed: " + err.message; b.textContent = "Failed, retry"; }
   };
   return b;
 }
@@ -920,7 +920,9 @@ function render(o) {
   $("foot").replaceChildren(...sep([el("span", { class: "ver" }, "actions-runner-scheduler " + (o.version || "?")),
     versions.length ? "nodes on " + versions.join(", ") : "", ...projectLink(o.projectUrl),
     el("a", { href: "https://www.apache.org/licenses/LICENSE-2.0", target: "_blank", rel: "noopener" }, "Apache License 2.0")]));
-  $("stamp").textContent = fmtTime.format(new Date(o.time)) + " · every " + o.refreshSeconds + " s";
+  $("stamp").textContent = fmtTime.format(new Date(o.time)) + (live ? " · live" : " · every " + o.refreshSeconds + " s");
+  $("stamp").classList.toggle("live", live);
+  $("stamp").title = live ? "the server sends every change at once" : "no live connection: the page asks the server every " + o.refreshSeconds + " s";
   // Drop a lens on nodes that are gone.
   if ([...lens].some((n) => !o.hosts.some((h) => h.name === n))) { const keep = [...lens].filter((n) => o.hosts.some((h) => h.name === n)); lens.clear(); keep.forEach((n) => lens.add(n)); }
   const events = [];
@@ -1415,16 +1417,24 @@ try { savedTheme = localStorage.getItem("overview.theme") || ""; } catch (_) { /
 theme(savedTheme === "light" || savedTheme === "dark" ? savedTheme : "");
 $("theme").addEventListener("click", (e) => { const t = e.target.dataset && e.target.dataset.t; if (t != null) theme(t); });
 let last = null, hist = null, histAt = 0;
-// The graphs refresh once a minute (their step), or at once when the range changes.
+// The graphs load in full when the range changes and every ten minutes. In between the page asks
+// only for the points since its newest one, which replace that point (it was still filling) and
+// extend the lines.
 async function loadHistory(force) {
-  if (!force && hist && hist.hours === prefs.hours && Date.now() - histAt < 55e3) return;
+  const full = force || !hist || hist.hours !== prefs.hours || Date.now() - histAt > 600e3;
+  if (full && !force && !hist && Date.now() - histAt < 55e3) return; // failed a moment ago
+  let since = 0;
+  if (!full) for (const pts of Object.values(hist.hosts || {})) if (pts.length) since = Math.max(since, pts[pts.length - 1].t);
   try {
-    const r = await fetch("api/history?hours=" + prefs.hours, { cache: "no-store" });
+    const r = await fetch("api/history?hours=" + prefs.hours + (since ? "&since=" + since : ""), { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const h = await r.json();
-    hist = { ...h, hours: prefs.hours };
-    histAt = Date.now();
-  } catch (_) { hist = null; histAt = Date.now(); }
+    if (!since || h.step !== hist.step) { hist = { ...h, hours: prefs.hours }; histAt = Date.now(); return; }
+    const cut = Date.now() / 1000 - prefs.hours * 3600, hosts = { ...hist.hosts };
+    for (const [n, pts] of Object.entries(h.hosts || {})) hosts[n] = (hosts[n] || []).filter((p) => p.t < since).concat(pts);
+    for (const n in hosts) hosts[n] = hosts[n].filter((p) => p.t >= cut);
+    hist = { ...hist, hosts };
+  } catch (_) { if (full) { hist = null; histAt = Date.now(); } }
 }
 $("range").addEventListener("click", async (e) => {
   const v = e.target.dataset && Number(e.target.dataset.v);
@@ -1432,8 +1442,43 @@ $("range").addEventListener("click", async (e) => {
 });
 choose(prefs.hours);
 showView();
-// refresh loads the page data and, unless once, schedules the next refresh.
-async function refresh(once) {
+// ---- Live: the server tells of every change (GET /api/events), the page then loads ----
+// The stream says only that something changed; the page loads what it shows as before. Without
+// the stream (a proxy that cuts it, an older overview) the page asks every refreshSeconds, and
+// with it still every half minute, so ages and silent nodes stay current.
+let live = false, stream = null, heard = 0, pollTimer = 0;
+function listen() {
+  if (!window.EventSource) return;
+  stream = new EventSource("api/events");
+  stream.onopen = () => { live = true; heard = Date.now(); refresh(); };
+  stream.addEventListener("change", () => { heard = Date.now(); refresh(); });
+  stream.addEventListener("ping", () => { heard = Date.now(); });
+  stream.onerror = () => {
+    // The browser opens the stream again by itself, unless the server refused it.
+    if (live) { live = false; refresh(); }
+    if (stream && stream.readyState === EventSource.CLOSED) { stream = null; setTimeout(listen, 60e3); }
+  };
+}
+// A stream that stays silent past two pings is dead, even if the browser has not noticed.
+setInterval(() => {
+  if (stream && live && Date.now() - heard > 60e3) { stream.close(); stream = null; live = false; refresh(); setTimeout(listen, 3e3); }
+}, 15e3);
+function poll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(refresh, live ? 30e3 : ((last && last.refreshSeconds) || 10) * 1000);
+}
+// refresh loads the page data; while it does, further calls make it load once more after.
+let loading = null, again = false;
+function refresh() {
+  if (loading) { again = true; return loading; }
+  loading = (async () => {
+    do { again = false; await load(); } while (again);
+    loading = null;
+    poll();
+  })();
+  return loading;
+}
+async function load() {
   try {
     const r = await fetch("api/hosts", { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -1443,10 +1488,10 @@ async function refresh(once) {
     if (o.config) cfgInit();
     last = o;
     render(o);
-    if (!once) setTimeout(refresh, (o.refreshSeconds || 10) * 1000);
   } catch (err) {
     $("stamp").textContent = "Request failed: " + err.message;
-    if (!once) setTimeout(refresh, 10000);
+    $("stamp").classList.remove("live");
   }
 }
 refresh();
+listen();

@@ -296,7 +296,7 @@ programs that cannot log in at the proxy need a way past it, **for `/api/v1` onl
 
 | Path | Who calls it | At the proxy |
 | --- | --- | --- |
-| `/`, `/api/hosts`, `/api/history`, `/api/journal`, `POST /api/hosts/{name}/update`, `POST /api/services/update` | The page in a browser | Behind the login. These endpoints carry no token check of their own and are not part of the API: they may change with the page. |
+| `/`, `/api/hosts`, `/api/history`, `/api/journal`, `/api/events`, `POST /api/hosts/{name}/update`, `POST /api/services/update` | The page in a browser | Behind the login. These endpoints carry no token check of their own and are not part of the API: they may change with the page. |
 | `/api/report` | The schedulers, with their report tokens | Past the login. |
 | `/api/services/report` | The overview's updater, with its token | Not at all: the updater reaches the overview on the compose network. |
 | `/api/v1`, `/api/v1/…` | API clients, with API tokens | Past the login, when clients outside the proxy's login need it. |

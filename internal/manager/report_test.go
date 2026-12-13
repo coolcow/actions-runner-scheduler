@@ -84,3 +84,35 @@ func TestReporterPassesTheOverviewsAnswerToTheUpdater(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+// A new event in the decision log (a job started or ended) is reported at once, not with the
+// next tick.
+func TestReporterReportsChangesAtOnce(t *testing.T) {
+	m, _, _ := newTest(t)
+	reports := make(chan State, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var st State
+		_ = json.NewDecoder(r.Body).Decode(&st)
+		reports <- st
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &Reporter{URL: srv.URL, Token: "t", Interval: time.Hour, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	done := make(chan struct{})
+	go func() { r.Run(ctx, m); close(done) }()
+	<-reports // the first report
+	m.mu.Lock()
+	m.record(Event{Kind: EventJobStart, Class: "x"})
+	m.mu.Unlock()
+	select {
+	case st := <-reports:
+		if len(st.Events) == 0 || st.Events[len(st.Events)-1].Kind != EventJobStart {
+			t.Fatalf("report without the new event: %+v", st.Events)
+		}
+	case <-time.After(reportGap + 5*time.Second):
+		t.Fatal("the change was not reported before the next tick")
+	}
+	cancel()
+	<-done
+}

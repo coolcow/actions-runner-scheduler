@@ -153,6 +153,7 @@ func (r *Registry) ServeServicesReport(w http.ResponseWriter, req *http.Request)
 	if rep.Update.Request != "" && rep.Update.Request == r.stackRequest {
 		r.stackRequest = "" // taken
 	}
+	r.changes.notify()
 	order := update.StackOrder{Auto: su.Auto, Follow: su.Follow, Repo: su.Repo, IntervalMinutes: su.IntervalMinutes, Request: r.stackRequest}
 	r.mu.Unlock()
 	writeJSON(w, order)
@@ -167,6 +168,7 @@ func (r *Registry) RequestServicesUpdate() error {
 		return ErrNoUpdater
 	}
 	r.stackRequest = strconv.FormatInt(r.now().UnixNano(), 36)
+	r.changes.notify()
 	return nil
 }
 
@@ -200,9 +202,13 @@ func (r *Registry) WatchCoordinator(ctx context.Context, base string, every time
 		now := r.now()
 		ok := err == nil
 		r.mu.Lock()
+		was := r.coordinator
 		r.coordinator.Reachable, r.coordinator.Checked = &ok, &now
 		if ok {
 			r.coordinator.Version = v
+		}
+		if was.Reachable == nil || *was.Reachable != ok || was.Version != r.coordinator.Version {
+			r.changes.notify()
 		}
 		r.mu.Unlock()
 		select {
