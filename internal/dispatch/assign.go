@@ -3,7 +3,9 @@ package dispatch
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +27,9 @@ type Place struct {
 	Room     int
 	Start    int
 	Stuck    int
+	// Weight is how much the coordinator prefers the machine for the class: its measured speed
+	// against the other machines' times its preference factor (1 is average, 0 a reserve).
+	Weight float64
 	// Fresh: the machine had applied all news when it told its room. Room of a machine that has
 	// not seen its latest jobs yet is not used.
 	Fresh bool
@@ -44,7 +49,9 @@ type Move struct {
 //   - The jobs are taken in the order of their class's priority (the most urgent one any machine
 //     reports), then of their time in GitHub's queue.
 //   - A job no machine has goes to a machine with room for its class, the one that would start it
-//     at once first, then the one with the most room.
+//     at once first. Among those, the highest weight times free starts wins, so a fast machine
+//     gets the job while it has room, and a busy fast one loses to an idle slow one. Among
+//     machines that would only let it wait, the one with the most room wins.
 //   - A job a machine holds back (its planner keeps it waiting: Stuck) moves to another machine
 //     that would start it at once. It does not move to a machine that would only let it wait too.
 //   - A machine that got a job has no room for other classes until its next poll: the job takes
@@ -103,7 +110,7 @@ func Assign(jobs []Waiting, places []Place) []Move {
 			if moving && s.Start <= 0 || s.Room <= 0 {
 				continue
 			}
-			if best == nil || s.Start > best.Start || s.Start == best.Start && s.Room > best.Room {
+			if best == nil || better(s.Place, best.Place) {
 				best = s
 			}
 		}
@@ -125,6 +132,42 @@ func Assign(jobs []Waiting, places []Place) []Move {
 	return moves
 }
 
+// score is what a machine that starts a job at once offers: its weight times its free starts.
+func score(p Place) float64 { return p.Weight * float64(p.Start) }
+
+// better reports whether p is a better place for a job than q.
+func better(p, q Place) bool {
+	if (p.Start > 0) != (q.Start > 0) {
+		return p.Start > 0
+	}
+	if p.Start > 0 && score(p) != score(q) {
+		return score(p) > score(q)
+	}
+	if p.Start != q.Start {
+		return p.Start > q.Start
+	}
+	return p.Room > q.Room
+}
+
+// weighted reports whether the weights of a class's places differ, so they had a say.
+func weighted[S any](class string, slots []S, of func(S) (Place, bool)) bool {
+	first, seen := 0.0, false
+	for _, s := range slots {
+		p, _ := of(s)
+		if p.Class != class {
+			continue
+		}
+		if seen && p.Weight != first {
+			return true
+		}
+		first, seen = p.Weight, true
+	}
+	return false
+}
+
+// num writes a weight or score short: 1.4, 2, 0.75.
+func num(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
+
 // why says why a job goes to the place chosen for it, against the other places of its class.
 func why[S any](j Waiting, to Place, prio int, slots []S, of func(S) (Place, bool)) string {
 	var b strings.Builder
@@ -136,7 +179,12 @@ func why[S any](j Waiting, to Place, prio int, slots []S, of func(S) (Place, boo
 	default:
 		fmt.Fprintf(&b, "%s has room to queue it", to.Machine)
 	}
-	fmt.Fprintf(&b, " (priority %d)", prio)
+	w := to.Start > 0 && weighted(j.Class, slots, of)
+	if w {
+		fmt.Fprintf(&b, " (priority %d; weight %s × %d free = %s)", prio, num(to.Weight), to.Start, num(score(to)))
+	} else {
+		fmt.Fprintf(&b, " (priority %d)", prio)
+	}
 	var others []string
 	for _, s := range slots {
 		p, left := of(s)
@@ -148,6 +196,8 @@ func why[S any](j Waiting, to Place, prio int, slots []S, of func(S) (Place, boo
 			others = append(others, p.Machine+" just got another job")
 		case p.Room <= 0:
 			others = append(others, p.Machine+" is full")
+		case w && p.Start > 0 && score(p) < score(to):
+			others = append(others, fmt.Sprintf("%s scores lower (%s × %d = %s)", p.Machine, num(p.Weight), p.Start, num(score(p))))
 		case p.Start < to.Start || p.Start == 0:
 			others = append(others, p.Machine+" would let it wait")
 		default:

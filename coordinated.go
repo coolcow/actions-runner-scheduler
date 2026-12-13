@@ -108,11 +108,15 @@ func (c *coordinated) post(ctx context.Context, path string, in, out any) error 
 // poll is one round: the room now, and the news since the last one.
 func (c *coordinated) poll(ctx context.Context, leaving bool) (dispatch.Answer, error) {
 	p := dispatch.Poll{Ack: c.ack, Epoch: c.epoch, Start: c.start, Leaving: leaving}
+	if sp := c.mgr.Speed(); sp != nil {
+		p.Speed = sp.Score
+	}
 	for _, r := range c.mgr.Rooms(c.names()) {
 		cl := c.classes[r.Class]
 		p.Classes = append(p.Classes, dispatch.Offer{
 			Class:    dispatch.Class{Name: cl.Name, Repo: cl.Repo, Labels: cl.Labels, RunnerGroup: c.host.RunnerGroup},
 			Priority: r.Priority, Room: r.Start + r.Wait, Start: r.Start, Stuck: r.Stuck, Busy: r.Busy,
+			Preference: c.host.PreferenceOf(cl.Name),
 		})
 	}
 	var a dispatch.Answer

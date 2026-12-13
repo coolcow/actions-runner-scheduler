@@ -21,6 +21,10 @@ type Capacity struct {
 	// GPUs lists the vendor of each render node (intel, amd, nvidia or the PCI id), plus "wsl" for
 	// the GPU a WSL2 machine shares through /dev/dxg (Mesa d3d12, no render node).
 	GPUs []string `json:"gpus"`
+	// CPUModel and CPUMHz name the CPU and its highest clock, for information only: the
+	// coordinator goes by the measured Speed.
+	CPUModel string `json:"cpuModel,omitempty"`
+	CPUMHz   int    `json:"cpuMHz,omitempty"`
 }
 
 // Has reports whether the host offers a feature named in Class.Requires.
@@ -41,7 +45,8 @@ func (c Capacity) Has(feature string) bool {
 // Detect reads the host. root is "/" in production; tests pass a fake tree. Inside a container
 // /proc/meminfo and /sys/class/drm still show the host, and runtime.NumCPU honours a cpuset.
 func Detect(root string) Capacity {
-	return Capacity{CPUs: runtime.NumCPU(), MemoryMB: memoryMB(root), GPUs: gpus(root)}
+	model, mhz := cpuModel(root)
+	return Capacity{CPUs: runtime.NumCPU(), MemoryMB: memoryMB(root), GPUs: gpus(root), CPUModel: model, CPUMHz: mhz}
 }
 
 func memoryMB(root string) int {

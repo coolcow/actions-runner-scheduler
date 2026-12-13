@@ -37,6 +37,9 @@ type Poll struct {
 	Classes []Offer `json:"classes"`
 	// Leaving: the machine stops; its jobs that wait go to other machines.
 	Leaving bool `json:"leaving,omitempty"`
+	// Speed is the machine's measured speed of one core (capacity.Speed), 0 while not measured.
+	// The coordinator prefers faster machines among those that would start a job at once.
+	Speed float64 `json:"speed,omitempty"`
 }
 
 // Offer is one class of a machine and the room it has for it now.
@@ -54,6 +57,9 @@ type Offer struct {
 	Stuck int `json:"stuck,omitempty"`
 	// Busy names the runners of the class that have a job.
 	Busy []string `json:"busy,omitempty"`
+	// Preference is the machine's preference factor for the class (config.Preference), nil for
+	// the default of 1. It multiplies the measured speed; 0 makes the machine a reserve.
+	Preference *float64 `json:"preference,omitempty"`
 }
 
 // Class is what makes a class the same on every machine: its scale set.

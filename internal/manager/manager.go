@@ -115,6 +115,8 @@ type Manager struct {
 	kick     chan struct{}
 	changed  chan struct{}
 	events   []Event
+	// speed is the node's measured speed of one core, nil until measured (watchSpeed in main).
+	speed *capacity.Speed
 	// overrides is the last override file read; its entries apply until they end.
 	overrides override.File
 	// overridden holds the override IDs active per class at the last planning, for the log.
@@ -755,7 +757,9 @@ type Status struct {
 	Accepting bool              `json:"accepting"`
 	Until     *time.Time        `json:"until,omitempty"`
 	Capacity  capacity.Capacity `json:"capacity"`
-	Budget    plan.Budget       `json:"budget"`
+	// Speed is the measured speed of one core, nil until the node was quiet enough to measure it.
+	Speed  *capacity.Speed `json:"speed,omitempty"`
+	Budget plan.Budget     `json:"budget"`
 	// External is the load outside the runners the budget leaves room for (nil when not counted).
 	External *plan.Budget      `json:"external,omitempty"`
 	Used     plan.Budget       `json:"used"`
@@ -826,6 +830,39 @@ type State struct {
 	Update *update.Status `json:"update,omitempty"`
 }
 
+// SetSpeed sets the node's measured speed of one core.
+func (m *Manager) SetSpeed(s capacity.Speed) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.speed = &s
+}
+
+// Speed is the node's measured speed of one core, nil while not measured.
+func (m *Manager) Speed() *capacity.Speed {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.speed == nil {
+		return nil
+	}
+	s := *m.speed
+	return &s
+}
+
+// Busy counts the runners that run a job now.
+func (m *Manager) Busy() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, s := range m.classes {
+		for _, r := range s.runners {
+			if r.busy {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // Status returns the current state of the host.
 func (m *Manager) Status() Status {
 	m.mu.Lock()
@@ -842,6 +879,10 @@ func (m *Manager) State() State {
 
 func (m *Manager) status() Status {
 	st := Status{Host: m.host.Name, Lifetime: m.host.Lifetime, Version: version.Get(), SchedulerVersion: version.Scheduler, Capacity: m.cap, Budget: m.budget, Skipped: m.skipped}
+	if m.speed != nil {
+		sp := *m.speed
+		st.Speed = &sp
+	}
 	if m.external != nil {
 		e := m.external.peak
 		st.External = &e

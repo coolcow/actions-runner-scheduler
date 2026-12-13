@@ -14,7 +14,13 @@
         "capacity": {
           "cpus": 8,
           "memoryMB": 15900,
-          "gpus": []
+          "gpus": [],
+          "cpuModel": "Example 8-core CPU",
+          "cpuMHz": 4700
+        },
+        "speed": {
+          "score": 182.4,
+          "measuredAt": "2026-11-09T09:00:00Z"
         },
         "budget": {
           "cpu": 6,

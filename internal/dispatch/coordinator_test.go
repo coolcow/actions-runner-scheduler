@@ -413,3 +413,29 @@ func TestJobAssignedWithoutAnOfferIsHandedOut(t *testing.T) {
 		t.Fatalf("capacity %d, want 1 (the running job)", got)
 	}
 }
+
+func TestWeightFromSpeedAndPreference(t *testing.T) {
+	key := check.Key()
+	half, zero := 0.5, 0.0
+	c := &Coordinator{machines: map[string]*machine{
+		"fast":    {name: "fast", speed: 300, offers: map[string]Offer{key: {Class: check}}},
+		"slow":    {name: "slow", speed: 100, offers: map[string]Offer{key: {Class: check}}},
+		"unknown": {name: "unknown", offers: map[string]Offer{key: {Class: check}}},
+		"other":   {name: "other", speed: 1000, offers: map[string]Offer{}}, // offers no check: not in the mean
+	}}
+	for _, tc := range []struct {
+		machine string
+		pref    *float64
+		want    float64
+	}{
+		{"fast", nil, 1.5},
+		{"slow", nil, 0.5},
+		{"unknown", nil, 1},
+		{"fast", &half, 0.75},
+		{"unknown", &zero, 0},
+	} {
+		if got := c.weight(c.machines[tc.machine], key, Offer{Class: check, Preference: tc.pref}); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.machine, got, tc.want)
+		}
+	}
+}

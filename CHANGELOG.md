@@ -4,6 +4,18 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Faster nodes first:** every node measures the speed of one core when it is quiet and keeps
+  it in `/var/lib/arsch/speed.json`. Among the nodes that would start a job at once, the
+  coordinator now prefers the one with the highest speed × free starts instead of only the most
+  room, and says so in its journal. `preference` in a node's configuration (a factor for the
+  node or per class, 0 for a reserve) adjusts it. Nothing to do: without measurements and
+  preferences the choice stays as before. The page shows the speed beside each node, the API
+  `speed`, `capacity.cpuModel` and `capacity.cpuMHz`, `/metrics` `runner_scheduler_host_speed`.
+
 ## 0.9.3 – 2026-12-13
 
 ### Fixed

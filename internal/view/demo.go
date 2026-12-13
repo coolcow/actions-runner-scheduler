@@ -129,7 +129,8 @@ func (d *Demo) Overview() Overview {
 	build1 := &manager.State{Time: now, Status: manager.Status{
 		Host: "build-1", Lifetime: config.LifetimePermanent, Version: version, SchedulerVersion: d.Meta.SchedulerVersion,
 		Accepting: true,
-		Capacity:  capacity.Capacity{CPUs: 8, MemoryMB: 15900, GPUs: []string{"nvidia"}},
+		Capacity:  capacity.Capacity{CPUs: 8, MemoryMB: 15900, GPUs: []string{"nvidia"}, CPUModel: "Example 8-core desktop CPU", CPUMHz: 4700},
+		Speed:     &capacity.Speed{Score: 182.4, MeasuredAt: now.Add(-3 * time.Hour)},
 		Budget:    plan.Budget{CPU: 6, MemoryMB: 9800},
 		External:  &plan.Budget{CPU: 1, MemoryMB: 1900},
 		Used:      plan.Budget{CPU: 6, MemoryMB: 7680},
@@ -173,7 +174,8 @@ func (d *Demo) Overview() Overview {
 	build2 := &manager.State{Time: now, Status: manager.Status{
 		Host: "build-2", Lifetime: config.LifetimePermanent, Version: "4c1a2e7", SchedulerVersion: "4c1a2e7",
 		Accepting: true,
-		Capacity:  capacity.Capacity{CPUs: 4, MemoryMB: 3900},
+		Capacity:  capacity.Capacity{CPUs: 4, MemoryMB: 3900, CPUModel: "Example 4-core server CPU", CPUMHz: 2400},
+		Speed:     &capacity.Speed{Score: 96.1, MeasuredAt: now.Add(-50 * time.Minute)},
 		Budget:    plan.Budget{CPU: 3, MemoryMB: 2560},
 		Used:      plan.Budget{CPU: 2, MemoryMB: 1536},
 		Classes: []manager.ClassStatus{

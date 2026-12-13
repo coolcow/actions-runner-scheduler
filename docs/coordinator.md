@@ -95,7 +95,8 @@ key, and serves the nodes whose configuration has `"coordinated": true`:
   each class it would start now (`/api/host/dispatch`, a long poll with the report token);
 - the coordinator takes every job GitHub offers and gives it to a node with room, the most
   urgent class first and the oldest job first within a class; a node that would start it at
-  once wins over one that would only let it wait;
+  once wins over one that would only let it wait, and among those the faster one with more free
+  room (below, [Faster nodes first](#faster-nodes-first));
 - a job a node holds back (its planner keeps it waiting) moves at once to another node that
   would start it, instead of after five minutes;
 - the node registers its runners through the coordinator (`/api/host/runner`), so it needs no
@@ -117,3 +118,39 @@ scale set or to a node's own one, whichever reports room. All nodes that offer a
 the coordinator must give it the same labels and runner group; one that differs is refused for that
 class, and the page shows why. A node's old scale set stays registered at GitHub without a
 listener and gets no jobs; `-prune` removes it once you stay with the coordinator.
+
+### Faster nodes first
+
+Nodes are rarely alike. Each node measures the **speed** of one core by itself: it compresses a
+fixed text for about a second, three times, whenever it is quiet (no runner runs a job and the
+load is below a quarter of its cores), at the start and then every hour. It keeps the best value
+of the last week in `/var/lib/arsch/speed.json`, so a restart in a busy moment still knows it.
+The page shows it beside the node's cores as a factor of the mean of all nodes
+(`speed 1.3×`), and the CPU's name and clock in its tooltip; those two are for information only,
+as virtual machines often show a generic model and the clock says little across generations.
+
+Among the nodes that would start a job **at once**, the coordinator picks the highest
+*weight × free starts*, where a node's weight is its speed divided by the mean speed of the nodes
+that offer the class, times its **preference** (default 1). So a fast idle node gets the job
+before a slow idle one, but a fast node with one free place left loses to a slow one with four:
+a full fast node is not faster than an idle slow one. A node that has not measured its speed yet
+counts as average. The journal says when the weights decided, for example
+`build-1 starts it at once (priority 3; weight 1.4 × 2 free = 2.8); build-2 scores lower (1 × 2 = 2)`.
+
+The preference adjusts what the measurement cannot see, in the node's configuration:
+
+```json
+"preference": { "factor": 0.5, "classes": { "e2e": 2 } }
+```
+
+- above 1 for a class whose jobs run better on this node than its CPU says (fast disks, much
+  memory, a warm cache);
+- below 1 to use the node a little less when there is a choice; to keep room for other work on
+  the node, `reserveCpus` and `offerCpus` are the right tools, as a preference only decides among
+  nodes that all have room;
+- `0` for a reserve: the node gets a job only when no other node would start it at once.
+
+What does not change: the order of the jobs (priority, aging), the reservation on each node, and
+that a node that would start a job at once wins over one that would only let it wait. No job
+waits longer because of the preference. Without the coordinator GitHub picks the node, and speed
+and preference have no effect.

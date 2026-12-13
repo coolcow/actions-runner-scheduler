@@ -240,7 +240,19 @@ function hostMeta(h, o) {
   if (!st) return [];
   const cap = st.capacity || {};
   return [(st.lifetime === "temporary" ? "temporary" : "permanent") + " · " + (cap.cpus || 0) + " cores · " + gb(cap.memoryMB || 0),
-    st.version ? versionTag(st, o) : ""];
+    speedTag(st, o), st.version ? versionTag(st, o) : ""];
+}
+// speedTag: the node's measured speed of one core against the mean of the nodes that measured
+// theirs, which is what the coordinator goes by; the CPU's name and clock only in the tooltip.
+function speedTag(st, o) {
+  const cap = st.capacity || {};
+  const info = [cap.cpuModel, cap.cpuMHz ? (cap.cpuMHz / 1000).toFixed(1) + " GHz" : ""].filter(Boolean).join(", ");
+  const sp = st.speed;
+  if (!sp || !sp.score) return info ? el("span", { title: info + "; speed not measured yet: the node measures it when it is quiet" }, " · speed –") : "";
+  const all = ((o && o.hosts) || []).map((x) => x.state && x.state.speed && x.state.speed.score).filter((v) => v > 0);
+  const mean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : sp.score;
+  return el("span", { title: (info ? info + "; " : "") + "one core compresses " + one(sp.score) + " MB/s (measured " + fmtWD.format(new Date(sp.measuredAt)) + "); the coordinator prefers faster nodes" },
+    " · speed " + (sp.score / mean).toFixed(2).replace(/\.?0+$/, "") + "×");
 }
 // What the viewer opened (nodes on the overview, longer lists), kept in this browser.
 const expanded = new Set();
@@ -1099,12 +1111,12 @@ function field(obj, key, label, opts) {
     input.value = o.kind === "env" ? Object.entries(cur || {}).map(([k, v]) => k + "=" + v).join("\n") : (cur || []).join("\n");
   } else {
     input = el("input", { type: o.kind === "number" ? "number" : "text", min: "0", step: o.step || "1", placeholder: o.placeholder || "", spellcheck: "false" });
-    input.value = o.kind === "words" ? (cur || []).join(", ") : cur == null || cur === 0 ? "" : String(cur);
+    input.value = o.kind === "words" ? (cur || []).join(", ") : cur == null || (cur === 0 && !o.zero) ? "" : String(cur);
   }
   const write = () => {
     let v;
     if (o.kind === "bool") v = input.checked || undefined;
-    else if (o.kind === "number") v = input.value === "" ? undefined : Number(input.value) || undefined;
+    else if (o.kind === "number") v = input.value === "" ? undefined : o.zero ? (Number.isFinite(Number(input.value)) ? Number(input.value) : undefined) : Number(input.value) || undefined;
     else if (o.kind === "words") { v = words(input.value); if (!v.length) v = undefined; }
     else if (o.kind === "lines") { v = lines(input.value); if (!v.length) v = undefined; }
     else if (o.kind === "env") {
@@ -1266,9 +1278,12 @@ function cfgEditor(box, path, isHost, title) {
           field(doc, "reserveMemoryMB", "Keep free, MB", { kind: "number", step: "256", onchange: changed }),
           field(doc, "offerCpus", "Offer at most, CPU", { kind: "number", onchange: changed, hint: "empty: all the rest" }),
           field(doc, "offerMemoryMB", "Offer at most, MB", { kind: "number", step: "256", onchange: changed }),
+          field(doc, "preference.factor", "Preference", { kind: "number", step: "0.1", zero: true, onchange: changed, placeholder: "1",
+            hint: "times its measured speed; 0: only when no other node starts the job" }),
           field(doc, "lifetime", "Lifetime", { choices: [["", "permanent: a server"], ["temporary", "temporary: comes and goes"]], onchange: changed }),
           field(doc, "update.auto", "updates itself to the overview's version", { kind: "bool", onchange: changed }),
           field(doc, "coordinated", "takes its jobs from the coordinator", { kind: "bool", onchange: () => { changed(); draw(); } })),
+        el("p", { class: "small" }, "A preference for single classes goes into the JSON below: \"preference\": {\"classes\": {\"e2e\": 2}}."),
         el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, and whether classes may reach into the node (volumes, devices).")));
       if (cfgShared.length) {
         const used = new Set((doc.catalog && doc.catalog.classes) || []);

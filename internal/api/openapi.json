@@ -1584,6 +1584,10 @@
           "capacity": {
             "$ref": "#/components/schemas/Capacity"
           },
+          "speed": {
+            "$ref": "#/components/schemas/Speed",
+            "description": "The measured speed of one core. Absent until the node was quiet enough to measure it."
+          },
           "budget": {
             "$ref": "#/components/schemas/Budget",
             "description": "What the runners of the host may use together."
@@ -1662,6 +1666,33 @@
               "type": "string"
             },
             "description": "One entry per GPU: the vendor (`intel`, `amd`, `nvidia`), a PCI id, or `wsl` for the GPU a WSL2 machine shares. Empty without a GPU."
+          },
+          "cpuModel": {
+            "type": "string",
+            "description": "The CPU's model name, for information only; absent when unknown."
+          },
+          "cpuMHz": {
+            "type": "integer",
+            "description": "The CPU's highest clock in MHz, for information only; absent when unknown."
+          }
+        }
+      },
+      "Speed": {
+        "type": "object",
+        "description": "The measured speed of one core: how fast it compresses a fixed text. The coordinator compares it between nodes and prefers faster ones among those that would start a job at once.",
+        "required": [
+          "score",
+          "measuredAt"
+        ],
+        "properties": {
+          "score": {
+            "type": "number",
+            "description": "MB per second; the best of the node's measurements of the last week."
+          },
+          "measuredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the kept value was measured."
           }
         }
       },

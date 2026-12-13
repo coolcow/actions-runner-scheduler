@@ -127,3 +127,25 @@ func TestUpdateGetsDefaultsAndNeedsAReport(t *testing.T) {
 		t.Errorf("registry with port: %v", err)
 	}
 }
+
+func TestPreferencePerNodeAndClass(t *testing.T) {
+	h, err := Parse([]byte(strings.Replace(valid, `"reserveCpus":2`, `"reserveCpus":2,"preference":{"factor":0.5,"classes":{"e2e":2}}`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := h.PreferenceOf("check"); f == nil || *f != 0.5 {
+		t.Errorf("check: got %v, want the node's 0.5", f)
+	}
+	if f := h.PreferenceOf("e2e"); f == nil || *f != 2 {
+		t.Errorf("e2e: got %v, want the class's 2", f)
+	}
+	plain, _ := Parse([]byte(valid))
+	if f := plain.PreferenceOf("check"); f != nil {
+		t.Errorf("without preference: got %v, want nil (the default 1)", *f)
+	}
+	for _, bad := range []string{`{"factor":-1}`, `{"classes":{"e2e":-0.5}}`, `{"factor":1000}`} {
+		if _, err := Parse([]byte(strings.Replace(valid, `"reserveCpus":2`, `"reserveCpus":2,"preference":`+bad, 1))); err == nil {
+			t.Errorf("preference %s accepted", bad)
+		}
+	}
+}
