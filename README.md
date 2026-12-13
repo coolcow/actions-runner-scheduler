@@ -5,7 +5,7 @@ of several repositories start in priority order and only as far as each node's C
 budget allows. A small service on every node starts the runners; one optional coordinator decides
 for all nodes which job goes where. It needs no Kubernetes and no inbound connections.
 
-Website: [coolcow.org/actions-runner-scheduler](https://coolcow.org/actions-runner-scheduler/)
+Website: [arsch.dev](https://arsch.dev/)
 
 > **For private repositories only.** Every job runs code of its repository on your node,
 > inside your network. With a public repository, anyone can open a pull request whose code then

@@ -905,7 +905,7 @@ function navHosts(o, now) {
   markNav(route());
 }
 // The footer links to the project's website, or for a fork or mirror to its own source.
-const ownSource = "https://github.com/coolcow/actions-runner-scheduler", website = "https://coolcow.org/actions-runner-scheduler/";
+const ownSource = "https://github.com/coolcow/actions-runner-scheduler", website = "https://arsch.dev/";
 function projectLink(url) {
   if (url === ownSource) return [el("a", { href: website, target: "_blank", rel: "noopener" }, "Project website")];
   return /^https?:\/\//.test(url || "") ? [el("a", { href: url, target: "_blank", rel: "noopener" }, "Source")] : [];
