@@ -1,10 +1,17 @@
-# arsch
+# Glossary: Actions Runner Scheduler (arsch)
 
 Decides which waiting GitHub Actions job gets room on a self-hosted node, and when to start its
 runner, so that several repositories share a few nodes in priority order without overloading
 them.
 
 ## Language
+
+### The project's name
+
+**Actions Runner Scheduler**:
+The project's name in running text; "the tool" when repeated. Lowercase `arsch` only where it is a
+technical name: the repository, commands, images, the domain.
+_Avoid_: arsch or ARSch in prose, "Actions Runner SCHeduler"
 
 ### Nodes and their runners
 
