@@ -48,7 +48,7 @@ services:
   # The MCP server for AI assistants (examples/mcp), only with --profile mcp. It holds no secret:
   # each request brings its sender's API token, which it passes on to the overview.
   mcp:
-    image: ghcr.io/coolcow/runner-scheduler-mcp:${TAG:-main}
+    image: ghcr.io/coolcow/actions-runner-scheduler-mcp:${TAG:-main}
     profiles: [mcp]
     restart: unless-stopped
     depends_on: [view]
@@ -63,7 +63,7 @@ services:
     mem_limit: 64m
     pids_limit: 64
     healthcheck:
-      test: ["CMD", "/runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/actions-runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s

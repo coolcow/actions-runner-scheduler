@@ -379,7 +379,7 @@ func capabilities() map[string]any {
 }
 
 func serverInfo() map[string]any {
-	return map[string]any{"name": "runner-scheduler-mcp", "title": "Actions runner scheduler", "version": version}
+	return map[string]any{"name": "actions-runner-scheduler-mcp", "title": "Actions runner scheduler", "version": version}
 }
 
 // tools lists the tools c can use: all of them need a token, the ones for overrides an overview

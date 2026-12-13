@@ -291,7 +291,7 @@ func TestModernEraNeedsNoHandshake(t *testing.T) {
 		t.Fatalf("server/discover: %s", d.raw)
 	}
 	who, _ := d.Result["_meta"].(map[string]any)[metaServerInfo].(map[string]any)
-	if who["name"] != "runner-scheduler-mcp" || who["version"] != version {
+	if who["name"] != "actions-runner-scheduler-mcp" || who["version"] != version {
 		t.Fatalf("the server does not say who it is: %s", d.raw)
 	}
 
@@ -325,7 +325,7 @@ func TestLegacyEraStartsWithInitialize(t *testing.T) {
 			"clientInfo": map[string]any{"name": "test", "version": "1"}}))
 		if i.Error != nil || i.Result["protocolVersion"] != want || i.Result["instructions"] == "" || i.Result["resultType"] != nil ||
 			!reflect.DeepEqual(i.Result["capabilities"], map[string]any{"tools": map[string]any{}}) ||
-			i.Result["serverInfo"].(map[string]any)["name"] != "runner-scheduler-mcp" {
+			i.Result["serverInfo"].(map[string]any)["name"] != "actions-runner-scheduler-mcp" {
 			t.Fatalf("initialize asking for %q: %s", asked, i.raw)
 		}
 	}

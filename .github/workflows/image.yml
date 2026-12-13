@@ -4,7 +4,7 @@ name: Image
 #
 #   ghcr.io/<owner>/actions-runner-scheduler        the scheduler; hosts update to it (docs/updates.md)
 #   ghcr.io/<owner>/actions-runner-scheduler-view   the overview page with its REST API
-#   ghcr.io/<owner>/runner-scheduler-mcp                the MCP server of examples/mcp
+#   ghcr.io/<owner>/actions-runner-scheduler-mcp                the MCP server of examples/mcp
 #   ghcr.io/<owner>/actions-runner-scheduler-updater the overview's updater (docs/updates.md "The overview's own update")
 #
 # Each gets the tag of its commit (seven characters). A commit on main also moves :main; a
@@ -48,7 +48,7 @@ jobs:
           - name: actions-runner-scheduler-view
             file: Dockerfile.view
             context: .
-          - name: runner-scheduler-mcp
+          - name: actions-runner-scheduler-mcp
             file: examples/mcp/Dockerfile
             context: examples/mcp
           - name: actions-runner-scheduler-updater
