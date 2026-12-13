@@ -1,0 +1,255 @@
+// Package plan decides which runners a host starts next. It is a pure function of the host's
+// state, so the scheduling rules can be tested and simulated without GitHub or Docker.
+//
+// Rules (README.md):
+//
+//   - Budget: the CPU weights and the memory of all runners on the host (starting, idle or busy)
+//     never exceed the host budget. A job that does not fit waits in the GitHub queue, where the time does not
+//     count against its timeout-minutes, instead of starving next to other jobs.
+//   - Priority: a smaller number starts first.
+//   - Aging: every AgingStep a class waits, its effective priority improves by one, so a low
+//     priority class (e.g. another project) cannot starve for good.
+//   - Reservation: when the most urgent waiting class does not fit, nothing behind it starts
+//     either, so a big job (E2E) is not overtaken forever by a stream of small ones.
+//   - Pause: a paused class starts nothing and reserves nothing; its waiting jobs stay queued.
+//   - Exclusive: while a class marked exclusive (a release) has demand or runners, no other
+//     class starts. Runners already busy finish their job; nothing is ever stopped.
+//   - Expected: a job GitHub took back a moment ago and will probably assign again starts no
+//     runner, but its class keeps its place for it: the room it needs stays free, and what does
+//     not fit is reserved as for a waiting job.
+package plan
+
+import (
+	"sort"
+	"time"
+)
+
+// Class is one kind of job (one runner scale set) on a host.
+type Class struct {
+	Name      string
+	Weight    int // CPU units one runner of this class may use
+	MemoryMB  int // memory one runner of this class may use
+	Priority  int // smaller starts first
+	Max       int // at most this many runners at once; 0 = only the budget limits
+	Exclusive bool
+	// Paused classes start no new runner (an override); their runners finish their jobs.
+	Paused bool
+	// AgingStep is the waiting time after which the class gains one priority level; 0 = no aging.
+	AgingStep time.Duration
+}
+
+// ClassState is what the host knows about one class right now.
+type ClassState struct {
+	Class
+	// Assigned is the number of jobs GitHub assigned to the scale set (waiting plus running).
+	Assigned int
+	// Runners is the number of runners of this class on the host (starting, idle or busy).
+	Runners int
+	// Expected is the number of jobs GitHub took back from this host a moment ago and will
+	// probably assign again (it does that to a job that waited about five minutes for room, and
+	// offers it anew half a second later). They are not in Assigned and start no runner, but the
+	// class keeps its place for them, so nothing less urgent takes their room in between.
+	Expected int
+	// WaitingSince is when the oldest job without a runner started waiting; zero when none waits.
+	WaitingSince time.Time
+}
+
+// Waiting is the number of assigned jobs that have no runner yet.
+func (s ClassState) Waiting() int {
+	if w := s.Assigned - s.Runners; w > 0 {
+		return w
+	}
+	return 0
+}
+
+// Budget is what the runners of a host may use together.
+type Budget struct {
+	CPU      int `json:"cpu"`
+	MemoryMB int `json:"memoryMB"`
+}
+
+// Start says: start Count runners of class Name.
+type Start struct {
+	Name  string
+	Count int
+}
+
+// Hold reasons: why a class with waiting jobs starts no (further) runner.
+const (
+	// ReasonExclusive: an exclusive class (a release) has demand or runners; Blocker names it.
+	ReasonExclusive = "exclusive"
+	// ReasonMax: the class already runs its maximum number of runners.
+	ReasonMax = "max"
+	// ReasonBudget: the next runner does not fit into the free CPU or memory of the host.
+	ReasonBudget = "budget"
+	// ReasonReserved: a more urgent class does not fit and keeps the freed budget; Blocker names it.
+	ReasonReserved = "reserved"
+	// ReasonPaused: an override pauses the class (or its host).
+	ReasonPaused = "paused"
+)
+
+// Hold says why class Name leaves Waiting jobs without a runner for now.
+type Hold struct {
+	Name    string `json:"name"`
+	Waiting int    `json:"waiting"`
+	// Effective is the priority after aging that ordered the queue.
+	Effective int    `json:"effective"`
+	Reason    string `json:"reason"`
+	// Blocker is the class that holds this one back (exclusive, reserved).
+	Blocker string `json:"blocker,omitempty"`
+	// Free is the budget left when the class was considered; Need is what one runner takes.
+	Free Budget `json:"free"`
+	Need Budget `json:"need"`
+}
+
+// Decision is the outcome of one planning round: what starts and why the rest waits.
+type Decision struct {
+	Starts []Start
+	Holds  []Hold
+}
+
+// Decide returns the runners to start now.
+func Decide(budget Budget, states []ClassState, now time.Time) []Start {
+	return Explain(budget, states, now).Starts
+}
+
+// Explain plans like Decide and also gives, for every class that keeps waiting jobs, the reason.
+func Explain(budget Budget, states []ClassState, now time.Time) Decision {
+	used, usedMem := 0, 0
+	for _, s := range states {
+		used += s.Runners * s.Weight
+		usedMem += s.Runners * s.MemoryMB
+	}
+	// kept is the room held free for expected jobs, on top of what the runners use; keptBy is the
+	// first class that keeps some.
+	kept, keptMem, keptBy := 0, 0, ""
+	fits := func(s ClassState) bool {
+		return used+kept+s.Weight <= budget.CPU && usedMem+keptMem+s.MemoryMB <= budget.MemoryMB
+	}
+	fitsWithoutKept := func(s ClassState) bool {
+		return used+s.Weight <= budget.CPU && usedMem+s.MemoryMB <= budget.MemoryMB
+	}
+	free := func() Budget {
+		return Budget{CPU: budget.CPU - used - kept, MemoryMB: budget.MemoryMB - usedMem - keptMem}
+	}
+	need := func(s ClassState) Budget { return Budget{CPU: s.Weight, MemoryMB: s.MemoryMB} }
+	// demand: the class has jobs without a runner, here or on their way back.
+	demand := func(s ClassState) bool { return !s.Paused && (s.Waiting() > 0 || s.Expected > 0) }
+
+	exclusive := ""
+	for _, s := range states {
+		if s.Exclusive && (demand(s) || s.Runners > 0) && exclusive == "" {
+			exclusive = s.Name
+		}
+	}
+
+	type candidate struct {
+		state     ClassState
+		effective int
+	}
+	var d Decision
+	var queue []candidate
+	for _, s := range states {
+		if s.Paused {
+			if s.Waiting() > 0 {
+				d.Holds = append(d.Holds, Hold{Name: s.Name, Waiting: s.Waiting(), Effective: effectivePriority(s, now),
+					Reason: ReasonPaused, Need: need(s)})
+			}
+			continue
+		}
+		if !demand(s) {
+			continue
+		}
+		if exclusive != "" && !s.Exclusive {
+			if s.Waiting() > 0 {
+				d.Holds = append(d.Holds, Hold{Name: s.Name, Waiting: s.Waiting(), Effective: effectivePriority(s, now),
+					Reason: ReasonExclusive, Blocker: exclusive, Need: need(s)})
+			}
+			continue
+		}
+		queue = append(queue, candidate{s, effectivePriority(s, now)})
+	}
+	sort.SliceStable(queue, func(i, j int) bool {
+		a, b := queue[i], queue[j]
+		if a.effective != b.effective {
+			return a.effective < b.effective
+		}
+		if !a.state.WaitingSince.Equal(b.state.WaitingSince) {
+			return waitedLonger(a.state.WaitingSince, b.state.WaitingSince)
+		}
+		return a.state.Name < b.state.Name
+	})
+
+	reservedBy := ""
+	for _, c := range queue {
+		s := c.state
+		if reservedBy != "" {
+			if s.Waiting() > 0 {
+				d.Holds = append(d.Holds, Hold{Name: s.Name, Waiting: s.Waiting(), Effective: c.effective,
+					Reason: ReasonReserved, Blocker: reservedBy, Free: free(), Need: need(s)})
+			}
+			continue
+		}
+		n := 0
+		for n < s.Waiting() && (s.Max == 0 || s.Runners+n < s.Max) && fits(s) {
+			used += s.Weight
+			usedMem += s.MemoryMB
+			n++
+		}
+		if n > 0 {
+			d.Starts = append(d.Starts, Start{Name: s.Name, Count: n})
+		}
+		if left := s.Waiting() - n; left > 0 {
+			h := Hold{Name: s.Name, Waiting: left, Effective: c.effective, Free: free(), Need: need(s)}
+			switch {
+			case s.Max != 0 && s.Runners+n >= s.Max:
+				h.Reason = ReasonMax
+			case keptBy != "" && fitsWithoutKept(s):
+				// Only the room kept for the jobs keptBy expects back is in the way.
+				h.Reason, h.Blocker = ReasonReserved, keptBy
+				reservedBy = keptBy
+			default:
+				// Reservation: keep the freed budget for this class.
+				h.Reason = ReasonBudget
+				reservedBy = s.Name
+			}
+			d.Holds = append(d.Holds, h)
+			continue
+		}
+		// The place of the jobs GitHub took back: the room they fit into stays free, and what does
+		// not fit is reserved, so they find their place again when they return.
+		for e := 0; e < s.Expected && (s.Max == 0 || s.Runners+n+e < s.Max); e++ {
+			if !fits(s) {
+				reservedBy = s.Name
+				break
+			}
+			kept += s.Weight
+			keptMem += s.MemoryMB
+			if keptBy == "" {
+				keptBy = s.Name
+			}
+		}
+	}
+	return d
+}
+
+func effectivePriority(s ClassState, now time.Time) int {
+	p := s.Priority
+	if s.AgingStep > 0 && !s.WaitingSince.IsZero() && now.After(s.WaitingSince) {
+		p -= int(now.Sub(s.WaitingSince) / s.AgingStep)
+	}
+	return p
+}
+
+// waitedLonger reports whether a started waiting before b; an unknown start (zero) counts as
+// the most recent.
+func waitedLonger(a, b time.Time) bool {
+	switch {
+	case a.IsZero():
+		return false
+	case b.IsZero():
+		return true
+	default:
+		return a.Before(b)
+	}
+}

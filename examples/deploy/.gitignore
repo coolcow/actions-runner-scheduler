@@ -1,0 +1,9 @@
+# Filled in on the node, never committed.
+.env
+host.json
+view.json
+secrets/
+proxies/nginx-proxy/htpasswd/*
+!proxies/nginx-proxy/htpasswd/.gitkeep
+proxies/nginx-proxy/vhost.d/*
+!proxies/nginx-proxy/vhost.d/.gitkeep

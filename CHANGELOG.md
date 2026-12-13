@@ -1,0 +1,43 @@
+# Changelog
+
+What changed for people who run the scheduler. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/) from the first tagged release on.
+
+## Unreleased
+
+The first public version. What it does:
+
+### Added
+
+- **A scheduler per node** that starts ephemeral runners through runner scale sets, in priority
+  order and only within the node's CPU and memory budget (reserve, offer, external load), with
+  reservation, aging, exclusive classes, burst, time windows and GPU classes. Running jobs are
+  never stopped.
+- **Runner hardening by default** (`standard`, `strict`, `off`, per class), a process limit per
+  container, and host-access classes (volumes, devices, extra flags) only where the node allows
+  them.
+- **No runners for public repositories** unless a class says `"allowPublicRepository": true`:
+  anyone could run code on the node through a pull request.
+- **Priority overrides** for a limited time, on every node at once, from a file in a
+  repository, the page or the API.
+- **The overview:** a page of all nodes with a dashboard, a job flow, a page per node and the
+  settings, plus a REST API (`/api/v1`, OpenAPI) with tokens of level read, write and admin, and
+  Prometheus metrics.
+- **The coordinator** beside it: it keeps every node's configuration (with its last versions)
+  and the GitHub App's key, gives nodes short-lived GitHub tokens, and optionally hands jobs of
+  coordinated nodes to the node with room, the most urgent first.
+- **Sign in as a GitHub App** (recommended), or with a personal access token.
+- **Updates from the page:** nodes and the overview stack (overview, coordinator, MCP server,
+  updater) move to a new version by button or on their own, with rollback.
+- **An MCP server** (`examples/mcp`) as a client of the REST API, and deployment examples for
+  one node, several nodes, reverse proxies with a login, and monitoring.
+- Images for `linux/amd64` and `linux/arm64`, with a signed build provenance.
+
+### Security
+
+- Built with Go 1.27.5.
+- The overview's page forbids inline script and other origins; all answers carry `nosniff`,
+  `no-referrer` and frame denial; containers drop all capabilities.
+- [SECURITY.md](SECURITY.md) and [docs/threat-model.md](docs/threat-model.md) describe who holds
+  which secret, what a leaked token can do and how far the update chain can be trusted.

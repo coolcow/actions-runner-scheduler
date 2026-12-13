@@ -1,0 +1,218 @@
+# Configuration
+
+How a node signs in to GitHub, what `host.json` holds, and how several nodes share their classes. [deployment.md](deployment.md) shows the ready setups; this page explains the keys.
+
+## A node on its own
+
+The simplest setup: one node with its own `host.json` and the GitHub App's key, no overview. For a node with the overview and the coordinator, follow [deployment.md](deployment.md) instead.
+
+Requirements: Linux with Docker (Engine 25 or newer, with Compose), and a GitHub App that may
+manage the runners of your repositories ([GitHub App](#github-app), five minutes, once for all
+nodes). A personal access token works too ([without an app](#without-an-app-a-token)).
+
+```bash
+git clone https://github.com/coolcow/actions-runner-scheduler
+cd actions-runner-scheduler
+cp examples/minimal-host.json host.json    # edit: name, githubApp.clientId, reserve, and the classes with your repository
+mkdir -p secrets && cp ~/Downloads/<your-app>.*.private-key.pem secrets/github-app.pem && chmod 600 secrets/github-app.pem
+# Measures this node and lists the classes it would offer; changes nothing:
+docker compose run --rm --no-deps scheduler -config /etc/actions-runner-scheduler/host.json -check
+docker compose up -d --build               # starts the scheduler (restart: always)
+curl -s 127.0.0.1:8095/status              # budget, queue, reasons
+docker compose logs -f scheduler           # what it decides, and why
+```
+
+In the workflow, ask for the labels of a class:
+
+```yaml
+jobs:
+  test:
+    runs-on: [self-hosted, linux, check]
+```
+
+`docker compose down` stops the scheduler; running runners finish their job. `host.json` and
+`.env` stay out of Git. The scheduler builds no images: the runner images of your classes must
+exist on the node or in a registry.
+
+A scale set stays registered at GitHub when its class is renamed or removed (it is never deleted
+on shutdown, so queued jobs wait). After such a change, `docker compose run --rm --no-deps
+scheduler -config /etc/actions-runner-scheduler/host.json -prune` deletes the scale sets of
+this node (`<class>-<node>`) whose class is no longer in `host.json`; those of other
+nodes stay. It refuses with a `catalog`, where `host.json` alone does not list all classes.
+
+## GitHub App
+
+The scheduler signs in to GitHub as a GitHub App: once for all your nodes, with only the
+rights it needs, tokens that last an hour and renew themselves, and no person's account behind
+it. Create it once:
+
+1. GitHub → your organization's (or your own) **Settings → Developer settings → GitHub Apps →
+   New GitHub App**. Any name and homepage URL; untick **Webhook → Active** (the scheduler needs
+   no webhooks).
+2. **Repository permissions:** **Administration: Read and write** (to register runners) and
+   **Contents: Read-only** (for the override file, the class catalog and the update check);
+   Metadata stays read-only.
+3. **Create GitHub App**, note its **Client ID**, and under **Private keys** generate a key: the
+   browser downloads a `.pem` file.
+4. **Install App** on the account or organization, for the repositories of your classes and of
+   the override file (or all of them).
+
+On every node, the key goes to `secrets/github-app.pem` next to `compose.yml` (readable by its
+owner only, never in Git), and `host.json` names the app:
+
+```json
+"githubApp": { "clientId": "Iv23li…", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" }
+```
+
+With more than one node, the overview can keep the key for all of them instead
+([Sign in through the overview](#sign-in-through-the-overview)). The scheduler finds the
+installation through the repository of its first class
+(`installationId` sets it instead). The override file, the class catalog and the update check
+read with the app as well, unless their `tokenEnv` names a variable that is set. Whoever has the
+key can manage the runners of every repository the app is installed on: keep it on the nodes,
+and replace it under **Private keys** if one leaks.
+
+### Sign in through the overview
+
+With several nodes and an [overview](coordinator.md#the-overview), the key need not be on every node:
+the coordinator beside the overview keeps it ([Configure in one place](coordinator.md#configure-in-one-place)
+says how to start it), and each node gets tokens from it with its report token.
+A token lasts an hour, holds only the repositories the node asks for, and only the rights it
+needs: **Administration** for the repositories of its classes, **Contents: read** for the files
+it reads. In the overview's `view.json`:
+
+```json
+"githubApp": { "clientId": "Iv23li…", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" }
+```
+
+with `coordinator` as below and the key in `secrets/github-app.pem` next to `compose.view.yml`
+(owned by the user the coordinator runs as: `sudo chown 65534:65534 secrets/github-app.pem
+&& sudo chmod 400 secrets/github-app.pem`),
+which only the coordinator mounts, and in each node's
+`host.json`, next to its `report`:
+
+```json
+"githubApp": { "viaOverview": true }
+```
+
+The node then needs no key and no GitHub token, only its report token. It asks at
+`/api/host/token` of the overview's address, next to `/api/report`, and the overview forwards
+it to the coordinator, so a login in front of the overview lets that path through as well
+([docs/overview.md](overview.md#login)). While the coordinator is down, the
+nodes keep their runners and tokens; after about an hour without it they register no new
+runners until it is back. A node gets tokens only for the repositories its configuration in the
+coordinator names: **Administration** for those of its classes, **Contents: read** for its
+override file, class catalog and update source. A node whose configuration the coordinator does
+not keep (its `host.json` holds its classes) gets none, unless `view.json` says
+`"coordinator": {"ownConfigNodes": true}`; then it may ask for any repository the app is
+installed on, so install the app only where your classes and files are.
+
+### Without an app: a token
+
+A [fine-grained personal access token](https://github.com/settings/personal-access-tokens) with
+access to the repositories of your classes and the permissions **Actions** and **Administration**
+(read and write), plus **Contents: read** on the override repository if you use overrides, works
+the same way. Leave `githubApp` out of `host.json` and put the token into `.env`:
+
+```bash
+echo 'GITHUB_RUNNER_ACCESS_TOKEN=github_pat_…' > .env && chmod 600 .env
+```
+
+It is quicker to try, but it acts as you, can reach every repository you gave it, and expires.
+
+## `host.json`
+
+One JSON file per node, `host.json`. Examples:
+[`examples/minimal-host.json`](../examples/minimal-host.json) (the least a node needs),
+[`examples/host.json`](../examples/host.json) (two repositories and a release class, with overview
+page, overrides and updates: each of those needs its own setup, described below),
+[`examples/gpu-host.json`](../examples/gpu-host.json) and
+[`examples/laptop-host.json`](../examples/laptop-host.json) (a temporary node that offers at
+most 4 cores and 8 GB, on weekday nights and weekends). A field the scheduler does not know is an
+error, so a typo does not pass silently.
+
+| Field | Meaning |
+|---|---|
+| `name` | node name in the scale set names (`<class>-<name>`): lower case, digits, `-` |
+| `reserveCpus`, `reserveMemoryMB` | what the node keeps for other work |
+| `offerCpus`, `offerMemoryMB` | the most the node gives to runners, whatever is free (0 = no cap) |
+| `externalLoad` | count what Docker containers outside the runners use (databases, app instances) against the budget, on top of the reserve: `ignore` (container name patterns such as `ci-*` for containers that jobs start themselves, which their class weight already covers), `windowMinutes` (how long a peak keeps its room, default 5) |
+| `lifetime` | `permanent` (a server: silence is a fault, default) or `temporary` (a desktop or laptop that comes and goes) |
+| `schedule` | when the node takes new jobs: `timeZone` (IANA, default local) and `windows` with `days` (`mon` … `sun`, empty = every day), `from`, `to` (`HH:MM`; past midnight when `from` is later, the whole day when equal). Outside them it tells GitHub that it has no room, so other nodes get the jobs; jobs it already took still run |
+| `runnerGroup` | runner group (default `default`) |
+| `coordinated` | take the jobs from the coordinator instead of listening to GitHub ([One coordinator for all nodes](coordinator.md#one-coordinator-for-all-nodes)); `classes[].coordinated` overrides it per class |
+| `githubApp` | sign in as a GitHub App ([GitHub App](#github-app)): `clientId`, `privateKeyFile` (path in the container), `installationId` (optional) |
+| `tokenEnv` | without `githubApp`: environment variable with the token (default `GITHUB_RUNNER_ACCESS_TOKEN`) |
+| `statusAddr` | address of `GET /status`, `/api/state` and `/healthz`, e.g. `127.0.0.1:8095` |
+| `report` | report to an overview page: `url`, `tokenEnv` (default `RUNNER_SCHEDULER_REPORT_TOKEN`), `intervalSeconds` (default 10) |
+| `catalog` | read the classes shared by all nodes (see [Shared classes](#shared-classes)): `repo`, `branch` (default `priority`), `path` (default `classes.json`), `classes` (the names this node offers; empty = all it can run), `tokenEnv`, `intervalSeconds` (default 60) |
+| `overrides` | read priority overrides: `repo` (`owner/repo`), `branch` (default `priority`), `path` (default `priority.json`), `tokenEnv` (default: the node's token, or the GitHub App), `intervalSeconds` (default 60) |
+| `update` | update from the overview page (see [Updates](updates.md)): `auto` (follow the page's version without a button), `repo` (source repository, default the project's), `tokenEnv` (a token that may read `repo`, default the node's token), `image` (published image without tag, default `ghcr.io/<owner>/actions-runner-scheduler`), `registryTokenEnv` (a token that may pull a private image, default `RUNNER_SCHEDULER_REGISTRY_TOKEN`; empty = public image) |
+| `classes[].name`, `repo`, `labels` | job kind, repository URL, labels for `runs-on` |
+| `classes[].weight`, `memoryMB` | CPU units and memory of one runner (memory default 1024 MB) |
+| `classes[].priority`, `max`, `agingMinutes`, `exclusive` | priority (smaller first), maximum runners, aging step, exclusive mode |
+| `classes[].allowPublicRepository` | `true` lets the class run jobs of a **public** repository. Without it the scheduler asks GitHub (without a token) whether the repository is public, at most once an hour, and refuses a public one: anyone could run code on the node through a pull request. Do not set it unless you have read [SECURITY.md](../SECURITY.md#self-hosted-runners-and-public-repositories) |
+| `classes[].requires` | node features the class needs, e.g. `gpu`, `gpu:nvidia`, `gpu:wsl` |
+| `classes[].runner` | `image`, `command` (starts the runner with `ACTIONS_RUNNER_INPUT_JITCONFIG`), `user`, `env`, `volumes`, `devices`, `gpus` (`docker run --gpus`), `memory`, `cpus`, `burst` (CPU shares by weight instead of a hard quota: the runner may use idle cores, the planner still counts only its weight), `extraArgs` (more `docker run` flags; the last one wins, so `["--pids-limit", "-1"]` lifts the default limit of 8192 processes), `hardening` (below) |
+| `classes[].runner.hardening` | how much a job may do in its container. `preset`: `standard` (the default: setuid programs such as `sudo` raise no rights, and the capabilities ordinary jobs never use, raw sockets, device files and the audit log, are dropped), `strict` (no capability at all, for code you do not trust) or `off` (Docker's defaults). Switches override the preset: `sudo` (`true` allows it), `keepCapabilities` (give back some that the preset drops, such as `NET_RAW` for `ping`; only Docker's default ones), `dropCapabilities` (drop more). The node's page shows each class's hardening and marks every departure from `standard` |
+
+Notes:
+
+- With `externalLoad`, the node measures its other containers every 30 seconds
+  (`docker stats`) and leaves room for the peak of the last `windowMinutes`, in whole cores
+  (rounded, so a few idle containers cost nothing). A rising load only holds back new runners;
+  running jobs are never stopped. The overview shows the load beside the meters.
+- The JIT configuration reaches the runner only through its environment, never through the
+  argument list, where `ps` would show it.
+- `command` is `["/home/runner/run.sh"]` in the official `ghcr.io/actions/actions-runner` image
+  and `["/actions-runner/run.sh"]` in `myoung34/github-runner`. An image that runs as root needs
+  `"env": {"RUNNER_ALLOW_RUNASROOT": "1"}`.
+- Named Docker volumes in `volumes` give ephemeral runners a cache (e.g. the Go build cache).
+- A runner that cannot be registered or started, or that exits within its first minute without
+  taking a job, is a failed start: the class waits 30 s before the next one, doubling after each
+  further failure up to 10 minutes. The status shows it as `backoff`.
+- Several nodes can offer the same class: without the coordinator, each registers its own scale set with the same
+  labels. Each tells GitHub, as its scale set's capacity, how many jobs of the class it can start
+  right now within its budget (updated every few seconds), so GitHub offers a job only to a
+  node that can start it, and a busy node does not hold a job that an idle one could run.
+  One exception keeps the reservation working: when the most urgent class does not fit only
+  because runners of less urgent classes use the budget, the node takes one job of it to wait.
+  Its budget then goes to that job as runners finish, instead of to the next small job. Jobs that
+  GitHub holds back for a class (`available` in the status) count as waiting for aging, so a low
+  priority class that takes no job still gains priority and gets its turn.
+- GitHub takes a job back that waited a few minutes on a node and assigns it anew a moment
+  later. The class keeps its place in the meantime (`expected` in the status), so no less urgent
+  job slips in.
+- NVIDIA GPUs in containers need the NVIDIA Container Toolkit (`"gpus": "all"` or the CDI device
+  `nvidia.com/gpu=all` in `devices`); browsers also want `NVIDIA_DRIVER_CAPABILITIES=all` and a
+  large `/dev/shm` (`"extraArgs": ["--ipc=host"]`). Intel and AMD GPUs come in through
+  `"devices": ["/dev/dri"]`.
+- A Windows node running the scheduler in WSL2 has no `/dev/dri`; its GPU shows up as `wsl`
+  (the `/dev/dxg` device of WSL). Browsers reach it through Mesa's d3d12 driver:
+  `"devices": ["/dev/dxg"]`, the volume `/usr/lib/wsl:/usr/lib/wsl:ro` and the environment
+  `LD_LIBRARY_PATH=/usr/lib/wsl/lib`, `GALLIUM_DRIVER=d3d12` (see `examples/laptop-host.json`).
+
+## Shared classes
+
+With several nodes, the same class (repository, labels, image, weight) would otherwise be
+written into every `host.json`. Instead, put the classes into one file in a repository,
+`classes.json` by default ([`examples/classes.json`](../examples/classes.json), the same format as
+`classes` in `host.json`), and give each node a `catalog`:
+
+```json
+{"name": "workstation", "lifetime": "temporary", "offerCpus": 4, "offerMemoryMB": 8192,
+ "catalog": {"repo": "example-org/runner-classes", "branch": "main", "classes": ["web-check", "docs"]}}
+```
+
+The node still decides everything about itself: its budget, reserve, schedule and which
+classes it takes (`classes`, or all it can run). Classes only one node has (a GPU class with
+its devices) stay in its own `host.json`; a name in both is an error. The node reads the file
+at start, retrying until GitHub answers, and then once a minute. When its classes change, it
+sets up its scale sets anew; busy runners keep running and are adopted again. An invalid file
+changes nothing: the node keeps the classes in force and logs why.
+
+**The catalog decides what runs on your nodes:** which image, with which volumes, devices and
+`docker run` flags. Whoever may change that file can get root on every node that reads it.
+Keep it where changes are reviewed, and not next to the priority overrides, which are meant to
+be written by many hands. The scheduler warns at start when both lie on the same branch, which
+is where the defaults put them (`branch` is `priority` for both).

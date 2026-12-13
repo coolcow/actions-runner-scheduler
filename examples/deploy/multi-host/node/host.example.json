@@ -1,0 +1,6 @@
+{
+  "name": "build-1",
+  "report": { "url": "https://runners.example.org/api/report" },
+  "githubApp": { "viaOverview": true },
+  "coordinator": { "hostAccess": false }
+}

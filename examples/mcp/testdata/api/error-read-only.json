@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "read_only",
+    "message": "the token of laptop has level read; this needs level write"
+  }
+}

@@ -1,0 +1,49 @@
+# The page behind Traefik (proxies/traefik): HTTPS and a password (basic auth). LOGIN_USERS in
+# .env holds user:bcrypt-hash (env.example says how to make it).
+#   docker compose -f compose.yml -f with-traefik.yml up -d
+#
+# Past the login, with their own tokens: only the REST API (/api/v1) and /healthz. The scheduler
+# reports over the compose network, so /api/report and /api/host/... stay closed to the outside.
+# For single sign-on, replace the middleware ars-login with your forward-auth middleware
+# (Authelia, Authentik, oauth2-proxy).
+services:
+  view:
+    ports: !reset []
+    networks: [scheduler, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      traefik.http.services.ars-view.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.ars-login.basicauth.users: ${LOGIN_USERS:?set LOGIN_USERS in .env}
+      # Everything else: behind the login.
+      traefik.http.routers.ars-page.rule: Host(`${SITE:?set SITE in .env}`)
+      traefik.http.routers.ars-page.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.ars-page.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.ars-page.middlewares: ars-login
+      traefik.http.routers.ars-page.service: ars-view
+      # Exact paths only, never PathPrefix(`/api`): the page's own /api/... must stay behind it.
+      traefik.http.routers.ars-token.rule: Host(`${SITE}`) && (Path(`/api/v1`) || PathPrefix(`/api/v1/`) || Path(`/healthz`))
+      traefik.http.routers.ars-token.priority: "100"
+      traefik.http.routers.ars-token.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.ars-token.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.ars-token.service: ars-view
+
+  # The MCP server, when it runs (--profile mcp): /mcp past the login, as an MCP client cannot
+  # log in; the server asks for an API token itself.
+  mcp:
+    ports: !reset []
+    networks: [scheduler, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      traefik.http.services.ars-mcp.loadbalancer.server.port: "8080"
+      traefik.http.routers.ars-mcp.rule: Host(`${SITE}`) && Path(`/mcp`)
+      traefik.http.routers.ars-mcp.priority: "100"
+      traefik.http.routers.ars-mcp.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.ars-mcp.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.ars-mcp.service: ars-mcp
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

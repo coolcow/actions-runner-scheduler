@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# commit-msg hook: no secrets or private words in the message, the author or the committer
+# (scripts/private-check.sh). Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/scripts/private-check.sh" message "$1"

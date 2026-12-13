@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# pre-push hook: every commit about to be pushed is checked (author, committer, message) by
+# scripts/private-check.sh. Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+check="$(git rev-parse --show-toplevel)/scripts/private-check.sh"
+zero=0000000000000000000000000000000000000000
+while read -r _ local_sha _ remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # a deletion pushes no commit
+  if [ "$remote_sha" = "$zero" ]; then
+    range="$local_sha --not --remotes" # a new branch: what no remote branch has yet
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  # shellcheck disable=SC2086 # range is two or three words on purpose
+  "$check" commits "$range"
+done

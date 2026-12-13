@@ -1,0 +1,34 @@
+{
+  "name": "build-1",
+  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" },
+  "reserveCpus": 1,
+  "reserveMemoryMB": 2048,
+  "statusAddr": ":8095",
+  "classes": [
+    {
+      "name": "check",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": ["self-hosted", "linux", "check"],
+      "weight": 1,
+      "memoryMB": 2048,
+      "priority": 5,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": ["/home/runner/run.sh"]
+      }
+    },
+    {
+      "name": "build",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": ["self-hosted", "linux", "build"],
+      "weight": 2,
+      "memoryMB": 4096,
+      "priority": 3,
+      "max": 1,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": ["/home/runner/run.sh"]
+      }
+    }
+  ]
+}

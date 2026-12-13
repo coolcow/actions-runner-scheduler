@@ -1,0 +1,21 @@
+{
+  "name": "actions-runner-scheduler",
+  "version": "v1.2.0",
+  "schedulerVersion": "abc1234",
+  "time": "2026-11-09T12:00:00Z",
+  "client": {
+    "name": "laptop",
+    "level": "read"
+  },
+  "overrides": {
+    "enabled": true,
+    "writable": true,
+    "repo": "o/r",
+    "branch": "priority",
+    "path": "priority.json",
+    "maxDurationSeconds": 604800
+  },
+  "updates": {
+    "enabled": true
+  }
+}

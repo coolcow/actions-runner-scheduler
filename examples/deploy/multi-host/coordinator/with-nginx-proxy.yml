@@ -1,0 +1,20 @@
+# The coordinator behind nginx-proxy (proxies/nginx-proxy): HTTPS, and only the overview's
+# address admitted. Put this into nginx-proxy's vhost.d as <COORDINATOR_SITE>_location:
+#   allow 192.0.2.10;   # OVERVIEW_ADDRESS
+#   deny all;
+#   docker compose -f compose.yml -f with-nginx-proxy.yml up -d
+# Without that file the service is open to everyone who reaches the proxy: do not skip it.
+services:
+  coordinator:
+    ports: !reset []
+    environment:
+      VIRTUAL_HOST: ${COORDINATOR_SITE:?set COORDINATOR_SITE in .env}
+      VIRTUAL_PORT: "8081"
+      LETSENCRYPT_HOST: ${COORDINATOR_SITE}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

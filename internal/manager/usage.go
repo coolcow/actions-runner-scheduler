@@ -1,0 +1,56 @@
+package manager
+
+// Usage is what one runner uses right now, against its limits.
+type Usage struct {
+	// CPUPercent is in percent of one core (150 = one and a half cores); CPUs is the quota.
+	CPUPercent float64 `json:"cpuPercent"`
+	CPUs       float64 `json:"cpus"`
+	MemoryMB   int     `json:"memoryMB"`
+	// MemoryLimitMB is the container's memory limit (0 = none).
+	MemoryLimitMB int `json:"memoryLimitMB"`
+	// MemoryMaxEvents counts how often the runner hit its memory limit and was slowed down by
+	// reclaim since it started; -1 when unknown.
+	MemoryMaxEvents int64 `json:"memoryMaxEvents"`
+	// Throttled says the counter rose since the previous measurement: the runner works at its
+	// memory limit right now and runs slower than it could.
+	Throttled bool `json:"throttled,omitempty"`
+}
+
+// ObserveUsage records the latest measurement of the runner containers by name. Throttled, and
+// CPUs when the container's quota could not be read, are filled in here; runners without a
+// measurement keep none.
+func (m *Manager) ObserveUsage(byName map[string]Usage) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.classes {
+		cpus := s.cfg.Runner.CPUs
+		if cpus == 0 {
+			cpus = float64(s.cfg.Weight)
+		}
+		for name, r := range s.runners {
+			u, ok := byName[name]
+			if !ok {
+				continue
+			}
+			if u.CPUs == 0 {
+				// No measured quota: the one this class starts its runners with.
+				u.CPUs = cpus
+			}
+			u.Throttled = r.usage != nil && r.usage.MemoryMaxEvents >= 0 && u.MemoryMaxEvents > r.usage.MemoryMaxEvents
+			r.usage = &u
+		}
+	}
+}
+
+// RunnerNames lists the names of all runners the manager knows.
+func (m *Manager) RunnerNames() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var names []string
+	for _, n := range m.order {
+		for name := range m.classes[n].runners {
+			names = append(names, name)
+		}
+	}
+	return names
+}

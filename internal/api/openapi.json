@@ -1,0 +1,2773 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "actions-runner-scheduler overview API",
+    "summary": "State of the runner hosts, priority overrides and update requests.",
+    "description": "The REST API of the overview of [actions-runner-scheduler](https://github.com/coolcow/actions-runner-scheduler): the state of every host that reports to the overview, the time-limited priority overrides and, where the overview allows them, requests to update a host. The overview serves it when its `view.json` has an `api` section.\n\n## Tokens\n\nEvery request except `GET /api/v1/openapi.json` carries a token: `Authorization: Bearer <token>`. The operator of the overview issues one token per client with `actions-runner-scheduler -view view.json -api-token <client> [-api-level read|write|admin]`. A token has the form `<client>.<hex>`; the server derives it from its secret, so it keeps no list of tokens, and it logs every change with the client's name.\n\n* Level `read` allows every GET.\n* Level `write` also allows the operations marked `x-token-level: write`: setting and ending overrides and asking a host to update.\n* Level `admin` also allows the operations marked `x-token-level: admin`: reading and changing the machines' configuration and issuing their report tokens. Whoever holds it decides what runs on the machines.\n\nA token is revoked by adding the client's name to `api.revoked` in `view.json`.\n\n## Errors\n\nEvery answer that is not a success has the body `{\"error\": {\"code\": \"...\", \"message\": \"...\"}}`. `code` is for programs and stays as it is; `message` is for people. Any operation can also answer 404 `not_found` for a path that does not exist and 405 `method_not_allowed` (with an `Allow` header) for a method it does not take.\n\n## Limits\n\nOne client may send `api.requestsPerMinute` requests a minute (default 120); beyond that the server answers 429 with `Retry-After`. A request body may have 64 KiB. Answers are never cached (`Cache-Control: no-store`).\n\nThe API is for programs. It sends no CORS headers and refuses requests that carry the `Origin` of another web page, so a page in a browser cannot use a token against it.\n\n## Stability\n\n`/api/v1` only grows: new operations, new optional fields in answers, new values in open lists such as event kinds and hold reasons. Clients must ignore fields and values they do not know. A change that would break a client gets a new prefix (`/api/v2`) beside this one.\n\nTimes are RFC 3339 in UTC unless a host reported them otherwise; durations are named with their unit.\n",
+    "version": "1.0.0",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "The overview that served this document."
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Service",
+      "description": "The server itself."
+    },
+    {
+      "name": "Hosts",
+      "description": "The machines that run a scheduler and report to the overview."
+    },
+    {
+      "name": "Services",
+      "description": "The overview's own services (the overview, the coordinator, the MCP server) and their updates by the updater beside them (`selfUpdate` in `view.json`)."
+    },
+    {
+      "name": "Overrides",
+      "description": "Time-limited changes of priority, exclusivity and pause, kept in one JSON file in a GitHub repository that every scheduler reads."
+    },
+    {
+      "name": "Configuration",
+      "description": "The configuration of the machines, when the overview keeps it (`coordinator` in `view.json`): one per machine and the classes they share. Every operation needs level `admin`."
+    }
+  ],
+  "paths": {
+    "/api/v1": {
+      "get": {
+        "operationId": "getInfo",
+        "tags": [
+          "Service"
+        ],
+        "summary": "Who am I talking to, and what may I do?",
+        "description": "Names the server's build, the calling client with the level of its token, and what the server offers. A good first call: it tells a client whether its token works and which operations make sense.",
+        "x-token-level": "read",
+        "responses": {
+          "200": {
+            "description": "The server, the caller and the features.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenAPI",
+        "tags": [
+          "Service"
+        ],
+        "summary": "This document",
+        "description": "The OpenAPI description of the API as the server implements it. Needs no token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI 3.1 document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hosts": {
+      "get": {
+        "operationId": "listHosts",
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "All hosts with their state",
+        "description": "Every host that reports to the overview with its last report: budget and use, classes, waiting jobs with the reason they wait, runners with their jobs and measured use, and the overrides in force.",
+        "x-token-level": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Events"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The hosts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/hosts/{name}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/HostName"
+        }
+      ],
+      "get": {
+        "operationId": "getHost",
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "One host",
+        "description": "The same as one entry of `GET /api/v1/hosts`.",
+        "x-token-level": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Events"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Host"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/hosts/{name}/update": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/HostName"
+        }
+      ],
+      "post": {
+        "operationId": "requestHostUpdate",
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "Ask a host to update",
+        "description": "Asks the host to update its scheduler to the build of the overview. The host gets the request with the answer to its next report, a few seconds later, and reports the progress in `state.update`. Jobs that run are not stopped by an update. Takes no body. Asking again before the host took the request replaces the request.",
+        "x-token-level": "write",
+        "responses": {
+          "202": {
+            "description": "The request waits for the host's next report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The host does not update from the overview: it has no `update` in its `host.json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "no_update",
+                    "message": "host does not update from the overview (no update in its host.json)"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/v1/services": {
+      "get": {
+        "operationId": "getServices",
+        "tags": [
+          "Services"
+        ],
+        "summary": "The overview's own services and their updates",
+        "description": "The build of the overview, of the coordinator (when `view.json` has one) and, when an updater reports (`selfUpdate`), what each service runs, the newest version at GitHub, whether it is ahead and how the last update went.",
+        "x-token-level": "read",
+        "responses": {
+          "200": {
+            "description": "The services.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Services"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/services/update": {
+      "post": {
+        "operationId": "requestServicesUpdate",
+        "tags": [
+          "Services"
+        ],
+        "summary": "Update the overview's own services",
+        "description": "Asks the updater to update the overview, the coordinator, the MCP server and itself together to the newest version it found (`selfUpdate.follow`). It takes the request with its next report, within half a minute, looks at GitHub again, and reports the progress in `updater.update` of `GET /api/v1/services`. When one service does not stay up, all go back to the version before. The nodes follow the overview's new version as they always do. Takes no body.",
+        "x-token-level": "write",
+        "responses": {
+          "202": {
+            "description": "The request waits for the updater's next report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicesUpdateRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "No updater reports to this overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "no_updater",
+                    "message": "no updater reports to this overview (selfUpdate in view.json, and the updater beside the overview)"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "operationId": "getHistory",
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "Load of all hosts over time",
+        "description": "CPU, memory and jobs of every host over the last hours, as the overview page draws them.",
+        "x-token-level": "read",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "description": "The length of the window in hours.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 24,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The samples per host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/v1/journal": {
+      "get": {
+        "operationId": "getJournal",
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "What the coordinator did with the jobs, and why",
+        "description": "The coordinator's journal as the overview read it: every job GitHub gave it, where it went and why, why it waits, when it started and ended, and what happened to classes and nodes. Read it again with after set to the last seq to get only what is new. The overview keeps the last 5000 entries in memory.",
+        "x-token-level": "read",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Only entries with a larger seq.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/v1/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "The state of all hosts for Prometheus",
+        "description": "What the overview knows of every host now, in the Prometheus text exposition format 0.0.4: whether each host reports, its budget and what its runners reserve, and per class priority, runners, waiting jobs, the longest wait, why jobs are held, and the CPU and memory the runners use. A host that does not report now gives only `runner_scheduler_host_up`, `runner_scheduler_host_status` and when it last reported. Point Prometheus at it with a read token (`authorization: credentials_file` in the scrape configuration); `docs/api.md` lists every metric and `examples/deploy/monitoring` has a ready setup with Grafana.",
+        "x-token-level": "read",
+        "responses": {
+          "200": {
+            "description": "The metrics.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "# HELP runner_scheduler_class_waiting_jobs Jobs that wait for a runner of the class on the host.\n# TYPE runner_scheduler_class_waiting_jobs gauge\nrunner_scheduler_class_waiting_jobs{host=\"build-1\",class=\"app-check\",repo=\"example-org/app\"} 2\n"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/overrides": {
+      "get": {
+        "operationId": "listOverrides",
+        "tags": [
+          "Overrides"
+        ],
+        "summary": "The overrides in force",
+        "description": "Reads the override file from GitHub. The schedulers read the same file once a minute, so what a host applies (`state.overrides` of the host) can be up to a minute behind.",
+        "x-token-level": "read",
+        "responses": {
+          "200": {
+            "description": "The overrides in force.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverrideList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          }
+        }
+      }
+    },
+    "/api/v1/overrides/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/OverrideID"
+        }
+      ],
+      "get": {
+        "operationId": "getOverride",
+        "tags": [
+          "Overrides"
+        ],
+        "summary": "One override",
+        "description": "The override with this id, when it is in force.",
+        "x-token-level": "read",
+        "responses": {
+          "200": {
+            "description": "The override.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Override"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setOverride",
+        "tags": [
+          "Overrides"
+        ],
+        "summary": "Set an override",
+        "description": "Adds the override, or replaces the one with this id. The server writes it to the override file as one commit that names the client, `by` and `why`; the schedulers apply it within a minute. Overrides that have ended are dropped from the file with the same commit. Sending the same request again is harmless.",
+        "x-token-level": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The override replaced one with the same id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Override"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The override is new.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Override"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not one JSON object of the expected shape, or it has a field the API does not know.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "the body is not an override: json: unknown field \"prio\""
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "The body is larger than 64 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "too_large",
+                    "message": "the body is larger than 65536 bytes"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The override breaks a rule; the message names every rule it breaks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "classes, repos or hosts are required; priority, exclusive or pause is required"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearOverride",
+        "tags": [
+          "Overrides"
+        ],
+        "summary": "End an override now",
+        "description": "Removes the override from the file as one commit that names the client. The schedulers apply it within a minute.",
+        "x-token-level": "write",
+        "responses": {
+          "204": {
+            "description": "The override is gone."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          }
+        }
+      }
+    },
+    "/api/v1/config/hosts": {
+      "get": {
+        "operationId": "listConfiguredHosts",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "List the configured machines",
+        "description": "The machines whose configuration the overview keeps, whether they report now or not.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The machines.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigHosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        }
+      }
+    },
+    "/api/v1/config/hosts/{name}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/HostName"
+        }
+      ],
+      "get": {
+        "operationId": "getHostConfig",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read a machine's configuration",
+        "description": "The configuration the overview keeps for the machine, without the shared classes it uses.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The configuration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setHostConfig",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Change a machine's configuration",
+        "description": "Replaces the machine's configuration after checking it as the machine will read it, with the shared classes. The machine follows within a minute; its running jobs keep running. The state before stays in the history. Classes with volumes, devices or extraArgs run only on machines whose own `host.json` allows them.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The configuration replaced the one before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDocument"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The machine had no configuration before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not `{\"document\": {...}}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "the body must be {\"document\": {...}}"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "The configuration is not valid as a machine would read it, or a machine would no longer work with these shared classes; nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "classes[0] \"web\": runner.image and runner.command are required"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigDocument"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/hosts/{name}/history": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/HostName"
+        }
+      ],
+      "get": {
+        "operationId": "getHostConfigHistory",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read the earlier states of a machine's configuration",
+        "description": "The states before the current one, newest first, with who made them; to go back, send one with `PUT`.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The earlier states.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        }
+      }
+    },
+    "/api/v1/config/hosts/{name}/token": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/HostName"
+        }
+      ],
+      "post": {
+        "operationId": "issueMachineToken",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Issue a machine's report token",
+        "description": "The report token for a new machine (or again for one that has it). With it the machine reports to the overview and, where the overview allows, reads its configuration and signs in to GitHub. Takes no body.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "The name is not a machine name, or it is revoked in `view.json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "\"old\" is revoked in view.json; pick another name"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        }
+      }
+    },
+    "/api/v1/config/classes": {
+      "get": {
+        "operationId": "getSharedClasses",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read the shared classes",
+        "description": "The classes every machine can use by name (`\"catalog\": {\"classes\": [...]}` without `repo`).",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The shared classes; `{\"classes\": []}` when there are none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setSharedClasses",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Change the shared classes",
+        "description": "Replaces the shared classes after checking them and every machine's configuration with them. The machines that use a changed class follow within a minute.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The shared classes now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not `{\"document\": {...}}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "the body must be {\"document\": {...}}"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "The configuration is not valid as a machine would read it, or a machine would no longer work with these shared classes; nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid",
+                    "message": "classes[0] \"web\": runner.image and runner.command are required"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigDocument"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/classes/history": {
+      "get": {
+        "operationId": "getSharedClassesHistory",
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Read the earlier states of the shared classes",
+        "description": "The states before the current one, newest first.",
+        "x-token-level": "admin",
+        "responses": {
+          "200": {
+            "description": "The earlier states.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "501": {
+            "$ref": "#/components/responses/CentralOff"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API token of the overview, `<client>.<hex>`."
+      }
+    },
+    "parameters": {
+      "HostName": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "The machine name.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "build-1"
+      },
+      "OverrideID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "The name of the override: 1 to 64 letters, digits, dots, dashes or underscores, beginning with a letter or digit.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "example": "release"
+      },
+      "Events": {
+        "name": "events",
+        "in": "query",
+        "required": false,
+        "description": "`true` adds every host's decision log (`state.events`). The logs are most of the data, so they are left out otherwise.",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "No token, or a token this overview did not issue.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "unauthorized",
+                "message": "an API token is required: Authorization: Bearer <token>"
+              }
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "description": "Always `Bearer realm=\"api\"`."
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The token may not do this: it was revoked (`token_revoked`), its level is below the one the operation needs (`read_only` for `write`, `not_admin` for `admin`), or the request carries the `Origin` of another web page (`forbidden_origin`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "read_only",
+                "message": "the token of laptop has level read; this needs level write"
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "The client sent more requests in a minute than the overview allows one client (`api.requestsPerMinute`, default 120).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "rate_limited",
+                "message": "more than 120 requests a minute"
+              }
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds until the next request is accepted."
+          }
+        }
+      },
+      "NotFound": {
+        "description": "There is no such host or override.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "not_found",
+                "message": "no override \"release\" in force"
+              }
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "The request is not valid; the message says what is wrong.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "invalid",
+                "message": "classes, repos or hosts are required"
+              }
+            }
+          }
+        }
+      },
+      "NotEnabled": {
+        "description": "The overview is not configured for this (`GET /api/v1` says what it offers).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "not_enabled",
+                "message": "this overview has no override file (\"api.overrides\" in its view.json)"
+              }
+            }
+          }
+        }
+      },
+      "Upstream": {
+        "description": "GitHub, which keeps the override file, did not answer as needed. Try again later.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "upstream",
+                "message": "the override file could not be read from GitHub: ..."
+              }
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "The override file changed at GitHub while this request changed it. Nothing was written; send the request again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "conflict",
+                "message": "someone changed the overrides at the same time, try again"
+              }
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "The overview could not read or write its configuration directory; its log says why.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "internal",
+                "message": "the configuration could not be read or written"
+              }
+            }
+          }
+        }
+      },
+      "CentralOff": {
+        "description": "The overview keeps no configuration of its machines (`coordinator` in its `view.json`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "not_enabled",
+                "message": "this overview keeps no configuration of its machines (\"coordinator\" in its view.json)"
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "description": "The body of every answer that is not a success.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        }
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "description": "What went wrong.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A stable word for programs: `unauthorized`, `token_revoked`, `read_only`, `not_admin`, `forbidden_origin`, `not_found`, `method_not_allowed`, `invalid`, `conflict`, `no_update`, `no_updater`, `too_large`, `rate_limited`, `not_enabled`, `upstream`, `central_unreachable` or `internal`. More codes may be added."
+          },
+          "message": {
+            "type": "string",
+            "description": "A sentence for people. Its wording may change."
+          }
+        }
+      },
+      "Info": {
+        "type": "object",
+        "description": "Who the server is, who the caller is and what the server offers.",
+        "required": [
+          "name",
+          "version",
+          "time",
+          "client",
+          "overrides",
+          "updates"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Always `actions-runner-scheduler`."
+          },
+          "version": {
+            "type": "string",
+            "description": "The build of the overview: a release tag or a commit."
+          },
+          "schedulerVersion": {
+            "type": "string",
+            "description": "The last commit in that build that changed the scheduler itself. A host whose `state.schedulerVersion` differs runs another scheduler than this build brings."
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The server's clock, UTC."
+          },
+          "client": {
+            "$ref": "#/components/schemas/Client"
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/OverridesInfo"
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesInfo"
+          }
+        }
+      },
+      "Client": {
+        "type": "object",
+        "description": "The caller, as its token names it.",
+        "required": [
+          "name",
+          "level"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The client name the token was issued for."
+          },
+          "level": {
+            "type": "string",
+            "description": "`read` allows every GET; `write` also allows changing overrides and asking hosts to update.",
+            "enum": [
+              "read",
+              "write"
+            ]
+          }
+        }
+      },
+      "OverridesInfo": {
+        "type": "object",
+        "description": "Whether the server has an override file, and whether it can change it.",
+        "required": [
+          "enabled",
+          "writable"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "The server reads an override file (`api.overrides` in its `view.json`). Without it every `/overrides` operation answers 501."
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "The server also has a GitHub token to change the file. Whether the caller may is a matter of its token's level."
+          },
+          "repo": {
+            "type": "string",
+            "description": "The repository of the override file, `owner/repo`."
+          },
+          "branch": {
+            "type": "string",
+            "description": "The branch of the override file."
+          },
+          "path": {
+            "type": "string",
+            "description": "The path of the override file in the repository."
+          },
+          "maxDurationSeconds": {
+            "type": "integer",
+            "description": "The longest an override may run, in seconds."
+          }
+        }
+      },
+      "UpdatesInfo": {
+        "type": "object",
+        "description": "Whether the server takes update requests for its hosts.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "`updates` is set in the server's `view.json`. Without it `POST /api/v1/hosts/{name}/update` answers 501."
+          }
+        }
+      },
+      "HostList": {
+        "type": "object",
+        "description": "Every host that reports to the overview, sorted by name.",
+        "required": [
+          "time",
+          "hosts"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The server's clock when it answered, UTC. Compare `lastSeen` and other times with it rather than with your own clock."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Host"
+            },
+            "description": "The hosts. Empty when none has reported yet."
+          }
+        }
+      },
+      "Host": {
+        "type": "object",
+        "description": "One machine with a scheduler, as the overview sees it.",
+        "required": [
+          "name",
+          "status",
+          "lastSeen"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The machine name from its `host.json`."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`: it reported within the stale time. `left`: its scheduler signed off when it stopped. `off`: a temporary host fell silent while it ran no job (a desktop switched off). `lost`: a permanent host fell silent, or any host fell silent while it ran jobs.",
+            "enum": [
+              "ok",
+              "left",
+              "off",
+              "lost"
+            ]
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last report arrived."
+          },
+          "state": {
+            "$ref": "#/components/schemas/HostState",
+            "description": "The last report of the host. For a host that is not `ok` it is as old as `lastSeen`."
+          },
+          "updateRequested": {
+            "type": "boolean",
+            "description": "Someone asked the host to update and it has not taken the request yet."
+          }
+        }
+      },
+      "HostState": {
+        "type": "object",
+        "description": "What a scheduler reports about its machine: budget, classes, runners and jobs.",
+        "required": [
+          "host",
+          "lifetime",
+          "version",
+          "accepting",
+          "capacity",
+          "budget",
+          "used",
+          "classes",
+          "time"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The machine name, the same as `name` of the host."
+          },
+          "lifetime": {
+            "type": "string",
+            "description": "`permanent`: silence is a fault. `temporary`: the machine comes and goes.",
+            "enum": [
+              "permanent",
+              "temporary"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "description": "The build of the scheduler on the host."
+          },
+          "schedulerVersion": {
+            "type": "string",
+            "description": "The last commit in that build that changed the scheduler itself."
+          },
+          "accepting": {
+            "type": "boolean",
+            "description": "The host takes new jobs now. False outside its schedule; jobs that run then still finish."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When `accepting` changes next. Absent for a host without a schedule."
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/Capacity"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "What the runners of the host may use together."
+          },
+          "external": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "The load outside the runners that the budget leaves room for. Absent when the host does not measure it."
+          },
+          "used": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "What the runners of the host reserve now: the limits of all its runners together, not what they measure."
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Class"
+            },
+            "description": "The classes the host offers, in the order of its configuration."
+          },
+          "skipped": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Classes of the configuration that the host does not offer, each with the reason (for example a GPU it does not have)."
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Override"
+            },
+            "description": "The overrides in force as this host read them, at most a minute old."
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The host's clock when it reported."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "description": "The decision log of the host, oldest first, at most 500 entries. Only with `?events=true`."
+          },
+          "leaving": {
+            "type": "boolean",
+            "description": "The scheduler is stopping; this was its last report."
+          },
+          "update": {
+            "$ref": "#/components/schemas/UpdateStatus",
+            "description": "Present when the host updates from the overview (`update` in its `host.json`)."
+          }
+        }
+      },
+      "Capacity": {
+        "type": "object",
+        "description": "What the host measured of itself.",
+        "required": [
+          "cpus",
+          "memoryMB",
+          "gpus"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "description": "CPU cores."
+          },
+          "memoryMB": {
+            "type": "integer",
+            "description": "Memory in MB."
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One entry per GPU: the vendor (`intel`, `amd`, `nvidia`), a PCI id, or `wsl` for the GPU a WSL2 machine shares. Empty without a GPU."
+          }
+        }
+      },
+      "Budget": {
+        "type": "object",
+        "description": "An amount of CPU and memory.",
+        "required": [
+          "cpu",
+          "memoryMB"
+        ],
+        "properties": {
+          "cpu": {
+            "type": "integer",
+            "description": "CPU in weight units; one unit is one core unless the host's configuration says otherwise."
+          },
+          "memoryMB": {
+            "type": "integer",
+            "description": "Memory in MB."
+          }
+        }
+      },
+      "Class": {
+        "type": "object",
+        "description": "One class of runners on a host: one kind of job of one repository, registered at GitHub as one runner scale set.",
+        "required": [
+          "name",
+          "repo",
+          "weight",
+          "priority",
+          "assigned",
+          "runners",
+          "busy",
+          "waiting"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The class name; workflows select it through its labels."
+          },
+          "repo": {
+            "type": "string",
+            "description": "The repository the class serves, `owner/repo`."
+          },
+          "weight": {
+            "type": "integer",
+            "description": "The CPU units one runner of the class takes from the budget."
+          },
+          "hardening": {
+            "type": "string",
+            "description": "How the class's runners are hardened: the preset (standard, strict or off) and the switches that depart from it, e.g. \"standard (sudo allowed)\". Absent from nodes that predate hardening."
+          },
+          "priority": {
+            "type": "integer",
+            "description": "The priority in force, with overrides. Smaller starts first."
+          },
+          "configuredPriority": {
+            "type": "integer",
+            "description": "The priority from the configuration. Present only while an override changed it."
+          },
+          "exclusive": {
+            "type": "boolean",
+            "description": "While the class has demand, no other class of the host starts a runner."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "An override pauses the class on this host: it starts no new runner. Running jobs finish."
+          },
+          "coordinated": {
+            "type": "boolean",
+            "description": "The class takes its jobs from the coordinator instead of listening to GitHub itself."
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the overrides that apply to the class now."
+          },
+          "assigned": {
+            "type": "integer",
+            "description": "Jobs GitHub assigned to this host for the class: the running ones and the waiting ones."
+          },
+          "runners": {
+            "type": "integer",
+            "description": "Runners of the class on the host, working or starting."
+          },
+          "busy": {
+            "type": "integer",
+            "description": "Runners that work on a job."
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Assigned jobs that have no runner yet."
+          },
+          "available": {
+            "type": "integer",
+            "description": "Jobs GitHub holds for the class without having assigned them to this host."
+          },
+          "expected": {
+            "type": "integer",
+            "description": "Jobs GitHub took back while they waited here and whose place the class still keeps for a short time, because GitHub usually assigns them anew at once."
+          },
+          "waitingSince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when jobs of the class wait without a break."
+          },
+          "failures": {
+            "type": "integer",
+            "description": "Failed runner starts in a row. The class starts no runner before `retryAt`."
+          },
+          "retryAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the class tries again after failed starts."
+          },
+          "offline": {
+            "$ref": "#/components/schemas/Offline",
+            "description": "Present while the class does not reach GitHub, so no job arrives for it."
+          },
+          "hold": {
+            "$ref": "#/components/schemas/Hold",
+            "description": "Why the waiting jobs get no runner now. Absent when none wait or all get one."
+          },
+          "runnerList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Runner"
+            },
+            "description": "The runners of the class with their jobs."
+          }
+        }
+      },
+      "Offline": {
+        "type": "object",
+        "description": "A class whose listener does not reach GitHub.",
+        "required": [
+          "since"
+        ],
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when."
+          },
+          "reason": {
+            "type": "string",
+            "description": "A short cause without details, for example an expired token or an unreachable network. Empty while the first connection is still being set up. The details are in the host's log."
+          }
+        }
+      },
+      "Hold": {
+        "type": "object",
+        "description": "Why a class leaves waiting jobs without a runner.",
+        "required": [
+          "name",
+          "waiting",
+          "effective",
+          "reason",
+          "free",
+          "need"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The class."
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "The jobs that wait."
+          },
+          "effective": {
+            "type": "integer",
+            "description": "The priority that ordered the queue: the priority in force, improved by the time the jobs have waited (aging)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`budget`: the next runner does not fit into the free CPU or memory. `reserved`: a more urgent class does not fit yet and keeps what is free (`blocker`). `exclusive`: an exclusive class has demand (`blocker`). `max`: the class runs its maximum of runners. `paused`: an override pauses it. `backoff`: runners of the class failed to start and it waits before the next try. More reasons may be added.",
+            "examples": [
+              "budget"
+            ]
+          },
+          "blocker": {
+            "type": "string",
+            "description": "The class that holds this one back (`reserved`, `exclusive`)."
+          },
+          "free": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "What was free when the class was considered."
+          },
+          "need": {
+            "$ref": "#/components/schemas/Budget",
+            "description": "What one runner of the class takes."
+          }
+        }
+      },
+      "Runner": {
+        "type": "object",
+        "description": "One runner container.",
+        "required": [
+          "name",
+          "started",
+          "busy"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the runner at GitHub and of its container."
+          },
+          "started": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the scheduler started it."
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "It works on a job."
+          },
+          "busySince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it works on its job."
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job",
+            "description": "The job it works on. Absent for an idle runner, and for a runner whose job began before the scheduler was restarted."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "What it uses, measured every 15 seconds. Absent before the first measurement."
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "A job as GitHub describes it.",
+        "required": [
+          "repo",
+          "name"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "The repository of the workflow, `owner/repo`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The job's display name."
+          },
+          "runId": {
+            "type": "integer",
+            "description": "The id of the workflow run.",
+            "format": "int64"
+          },
+          "event": {
+            "type": "string",
+            "description": "The event that triggered the run, for example `push` or `pull_request`."
+          },
+          "queuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the job was queued."
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "description": "What a runner uses against its limits.",
+        "required": [
+          "cpuPercent",
+          "cpus",
+          "memoryMB",
+          "memoryLimitMB",
+          "memoryMaxEvents"
+        ],
+        "properties": {
+          "cpuPercent": {
+            "type": "number",
+            "description": "CPU use in percent of one core: 150 is one and a half cores."
+          },
+          "cpus": {
+            "type": "number",
+            "description": "The runner's CPU limit in cores."
+          },
+          "memoryMB": {
+            "type": "integer",
+            "description": "Memory in use, MB."
+          },
+          "memoryLimitMB": {
+            "type": "integer",
+            "description": "The runner's memory limit in MB; 0 without one."
+          },
+          "memoryMaxEvents": {
+            "type": "integer",
+            "description": "How often the runner hit its memory limit since it started; -1 when unknown.",
+            "format": "int64"
+          },
+          "throttled": {
+            "type": "boolean",
+            "description": "The counter rose since the measurement before: the runner works at its memory limit now and is slower than it could be."
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "description": "One entry of a host's decision log: what the scheduler did or did not do, and why.",
+        "required": [
+          "time",
+          "kind",
+          "class"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`start`: runners were started for waiting jobs (`count`). `hold`: a class with waiting jobs starts nothing (`reason`, `blocker`). `backoff`: a runner did not start (`reason` `start`) or exited before it took a job (`reason` `exit`), and the class waits before the next try. `job-start`, `job-finish`: a runner took or finished a job (`runner`, `job`, `result`). `job-gone`: a job left before a runner had it, because it was cancelled or GitHub assigns it anew. `override`: an override began (`result` `on`) or ended (`off`) for the class; `reason` is its id. More kinds may be added.",
+            "examples": [
+              "job-start"
+            ]
+          },
+          "class": {
+            "type": "string",
+            "description": "The class."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many runners or jobs."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why; its meaning depends on `kind`."
+          },
+          "blocker": {
+            "type": "string",
+            "description": "The class that held this one back."
+          },
+          "runner": {
+            "type": "string",
+            "description": "The runner."
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          },
+          "result": {
+            "type": "string",
+            "description": "How a job ended as GitHub names it (`succeeded`, `failed`, `canceled`), or `on`/`off` for an override."
+          }
+        }
+      },
+      "UpdateStatus": {
+        "type": "object",
+        "description": "What a host reports about updating itself.",
+        "required": [],
+        "properties": {
+          "auto": {
+            "type": "boolean",
+            "description": "The host follows the overview's version by itself."
+          },
+          "state": {
+            "type": "string",
+            "description": "`running`: an update is under way. `failed`: the last one did not happen (`message`). `current`: the host already runs the target. Absent before the first update.",
+            "enum": [
+              "running",
+              "failed",
+              "current"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "description": "The version the last update went to."
+          },
+          "message": {
+            "type": "string",
+            "description": "Why the last update failed."
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When `state` was set."
+          },
+          "request": {
+            "type": "string",
+            "description": "An opaque mark of the last update request the host took."
+          },
+          "compared": {
+            "$ref": "#/components/schemas/UpdateComparison"
+          }
+        }
+      },
+      "UpdateComparison": {
+        "type": "object",
+        "description": "The host's build compared with the overview's in the source repository. Absent while the host has not compared (yet), cannot (a local build, an older scheduler) or runs the overview's scheduler. The overview offers an update only to a host that is not known to be ahead.",
+        "required": [
+          "version",
+          "newer"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The overview's build the host compared with."
+          },
+          "newer": {
+            "type": "boolean",
+            "description": "That build is ahead of the host's; false when it is older or on another branch, so that an update would not bring the host forward."
+          }
+        }
+      },
+      "Override": {
+        "type": "object",
+        "description": "A time-limited change of priority, exclusivity or pause for some classes. It selects classes with `classes`, `repos` and `hosts` (at least one) and changes them with `priority`, `exclusive` and `pause` (at least one).",
+        "required": [
+          "id",
+          "until",
+          "by",
+          "why"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The name of the override. Setting an id that exists replaces that override."
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Class names. The override applies to these classes on every host."
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repositories, `owner/repo`. The override applies to every class of them. A class matches when it is in `classes` or its repository is in `repos`."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Machine names. The override applies only on these hosts; with neither `classes` nor `repos`, to every class there."
+          },
+          "priority": {
+            "type": "integer",
+            "description": "Replaces the configured priority while the override is in force. Smaller starts first.",
+            "minimum": 0
+          },
+          "exclusive": {
+            "type": "boolean",
+            "description": "While the selected classes have demand, no other class of their host starts a runner."
+          },
+          "pause": {
+            "type": "boolean",
+            "description": "The selected classes start no new runner. Running jobs finish, waiting jobs stay queued, and another host with the same class takes new ones."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the override ends by itself."
+          },
+          "by": {
+            "type": "string",
+            "description": "Who set it: a person, a session or the name of the API client."
+          },
+          "why": {
+            "type": "string",
+            "description": "The reason, for the people who see the override on the overview page."
+          }
+        }
+      },
+      "OverrideInput": {
+        "type": "object",
+        "description": "An override to set. Select classes with `classes`, `repos` or `hosts` (at least one), change them with `priority`, `exclusive` or `pause` (at least one), and give its end with `until` or `duration` (exactly one), at most `overrides.maxDurationSeconds` of `GET /api/v1` ahead.",
+        "required": [
+          "why"
+        ],
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Class names. The override applies to these classes on every host."
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repositories, `owner/repo`. The override applies to every class of them. A class matches when it is in `classes` or its repository is in `repos`."
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Machine names. The override applies only on these hosts; with neither `classes` nor `repos`, to every class there."
+          },
+          "priority": {
+            "type": "integer",
+            "description": "Replaces the configured priority while the override is in force. Smaller starts first.",
+            "minimum": 0
+          },
+          "exclusive": {
+            "type": "boolean",
+            "description": "While the selected classes have demand, no other class of their host starts a runner."
+          },
+          "pause": {
+            "type": "boolean",
+            "description": "The selected classes start no new runner. Running jobs finish, waiting jobs stay queued, and another host with the same class takes new ones."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the override ends."
+          },
+          "duration": {
+            "type": "string",
+            "description": "How long the override runs from now, as a Go duration with the units `h`, `m` and `s`.",
+            "examples": [
+              "3h",
+              "90m"
+            ]
+          },
+          "by": {
+            "type": "string",
+            "description": "Who sets it. Defaults to the name of the calling client."
+          },
+          "why": {
+            "type": "string",
+            "description": "The reason. Required.",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "examples": [
+          {
+            "classes": [
+              "release-build"
+            ],
+            "priority": 1,
+            "exclusive": true,
+            "duration": "3h",
+            "by": "release manager",
+            "why": "release 2.4 goes out today"
+          }
+        ]
+      },
+      "OverrideList": {
+        "type": "object",
+        "description": "The overrides in force.",
+        "required": [
+          "time",
+          "overrides"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The server's clock when it answered, UTC. Compare `until` of the overrides with it rather than with your own clock."
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Override"
+            },
+            "description": "The overrides that have not ended, in the order of the file. Later entries win where two change the same class."
+          },
+          "invalid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Entries of the file that are ignored because they are malformed, each with the reason. Present only when there are any; they come from edits of the file outside this API."
+          }
+        }
+      },
+      "History": {
+        "type": "object",
+        "description": "The load of every host over the window asked for.",
+        "required": [
+          "step",
+          "hosts"
+        ],
+        "properties": {
+          "step": {
+            "type": "integer",
+            "description": "The seconds one sample covers: 60 for windows up to six hours, more for longer ones."
+          },
+          "hosts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Sample"
+              },
+              "description": "The samples of one host."
+            },
+            "description": "Per machine name its samples, oldest first. A step without a report is missing. The overview keeps the history in memory: it starts anew when the overview restarts."
+          }
+        }
+      },
+      "Sample": {
+        "type": "object",
+        "description": "The load of a host over one step, averaged over its reports in it.",
+        "required": [
+          "t",
+          "cpu",
+          "cpuRes",
+          "cpuBud",
+          "mem",
+          "memRes",
+          "memBud",
+          "run",
+          "wait"
+        ],
+        "properties": {
+          "t": {
+            "type": "integer",
+            "description": "The start of the step, Unix seconds.",
+            "format": "int64"
+          },
+          "cpu": {
+            "type": "number",
+            "description": "CPU the runners use, measured, in cores."
+          },
+          "cpuRes": {
+            "type": "number",
+            "description": "CPU the runners reserve: their limits together."
+          },
+          "cpuBud": {
+            "type": "number",
+            "description": "CPU the host offers its runners (its budget)."
+          },
+          "mem": {
+            "type": "number",
+            "description": "Memory the runners use, measured, MB."
+          },
+          "memRes": {
+            "type": "number",
+            "description": "Memory the runners reserve, MB."
+          },
+          "memBud": {
+            "type": "number",
+            "description": "Memory the host offers its runners, MB."
+          },
+          "run": {
+            "type": "number",
+            "description": "Jobs running."
+          },
+          "wait": {
+            "type": "number",
+            "description": "Jobs waiting for a runner."
+          },
+          "busy": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Per class the runners with a job, averaged. A class without any is left out."
+          },
+          "done": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Per class the jobs that ended in the step, added up. Counted from the second report after the overview started."
+          },
+          "failed": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Per class the jobs of done that failed."
+          }
+        }
+      },
+      "UpdateRequest": {
+        "type": "object",
+        "description": "An accepted request to update a host.",
+        "required": [
+          "host",
+          "target"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The machine name."
+          },
+          "target": {
+            "type": "string",
+            "description": "The version the host is asked to update to: the build of the overview."
+          }
+        }
+      },
+      "ConfigHosts": {
+        "type": "object",
+        "description": "The machines whose configuration the overview keeps.",
+        "required": [
+          "hosts"
+        ],
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "description": "Machine names, sorted.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ConfigDocument": {
+        "type": "object",
+        "description": "A configuration, as read and as written: a machine's `host.json` without the settings that stay on the machine (`name`, `report`, `githubApp`, `coordinator`, `tokenEnv`, `statusAddr`), or the file of shared classes (`{\"classes\": [...]}`), which a machine uses with `\"catalog\": {\"classes\": [...]}` without `repo`. README.md \"Configuration\" describes the fields.",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "type": "object",
+            "description": "The configuration itself."
+          }
+        },
+        "examples": [
+          {
+            "document": {
+              "reserveCpus": 2,
+              "catalog": {
+                "classes": [
+                  "web-check"
+                ]
+              },
+              "classes": [
+                {
+                  "name": "web-e2e",
+                  "repo": "https://github.com/example-org/webapp",
+                  "labels": [
+                    "web-e2e"
+                  ],
+                  "weight": 3,
+                  "memoryMB": 4096,
+                  "priority": 4,
+                  "runner": {
+                    "image": "ghcr.io/actions/actions-runner",
+                    "command": [
+                      "/home/runner/run.sh"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ConfigVersion": {
+        "type": "object",
+        "description": "An earlier state of a configuration.",
+        "required": [
+          "at",
+          "by",
+          "document"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this state was made."
+          },
+          "by": {
+            "type": "string",
+            "description": "Who made it: an API client, `page`, or `taken over from the machine <name>`."
+          },
+          "document": {
+            "type": "object",
+            "description": "The configuration as it was."
+          }
+        }
+      },
+      "ConfigHistory": {
+        "type": "object",
+        "description": "The states before the current one, newest first; the overview keeps the last 20.",
+        "required": [
+          "versions"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ConfigVersion"
+            }
+          }
+        }
+      },
+      "MachineToken": {
+        "type": "object",
+        "description": "The report token of a machine, for `RUNNER_SCHEDULER_REPORT_TOKEN` in its `.env`. The same name always gives the same token; revoke it with `revoked` in `view.json`.",
+        "required": [
+          "host",
+          "token"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The machine's name."
+          },
+          "token": {
+            "type": "string",
+            "description": "The token, `<name>.<hex>`."
+          }
+        }
+      },
+      "Services": {
+        "type": "object",
+        "description": "The overview's own services.",
+        "required": [
+          "overview"
+        ],
+        "properties": {
+          "overview": {
+            "$ref": "#/components/schemas/ServiceVersion"
+          },
+          "coordinator": {
+            "$ref": "#/components/schemas/ServiceVersion"
+          },
+          "updater": {
+            "$ref": "#/components/schemas/UpdaterState"
+          }
+        }
+      },
+      "ServiceVersion": {
+        "type": "object",
+        "description": "The build of one service. `coordinator` is absent when `view.json` has none.",
+        "required": [],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The build: a release tag or a commit. Absent while the overview has not reached the coordinator."
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "Coordinator only: the overview reached it the last time it asked (every 30 seconds)."
+          },
+          "checked": {
+            "type": "string",
+            "description": "Coordinator only: when the overview asked last.",
+            "format": "date-time"
+          },
+          "differs": {
+            "type": "boolean",
+            "description": "It runs another build than the overview."
+          }
+        }
+      },
+      "UpdaterState": {
+        "type": "object",
+        "description": "The last report of the overview's updater (`selfUpdate` in `view.json`).",
+        "required": [
+          "version",
+          "services",
+          "update",
+          "lastSeen",
+          "status",
+          "auto",
+          "follow",
+          "newer"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The updater's own build: what the services run after its last update."
+          },
+          "services": {
+            "type": "array",
+            "description": "The services it updates together.",
+            "items": {
+              "$ref": "#/components/schemas/StackService"
+            }
+          },
+          "available": {
+            "$ref": "#/components/schemas/UpdateAvailable"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it found no version at GitHub the last time it looked."
+          },
+          "update": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          },
+          "lastSeen": {
+            "type": "string",
+            "description": "When it reported last.",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok` while it reports, `lost` when it fell silent.",
+            "enum": [
+              "ok",
+              "lost"
+            ]
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "It updates by itself whenever a newer version is out (`selfUpdate.auto`)."
+          },
+          "follow": {
+            "type": "string",
+            "description": "What counts as newer: the latest release, or the newest commit on main whose checks all passed (`selfUpdate.follow`).",
+            "enum": [
+              "releases",
+              "main"
+            ]
+          },
+          "newer": {
+            "type": "boolean",
+            "description": "The newest version is ahead of what runs: an update would bring something."
+          },
+          "updateRequested": {
+            "type": "boolean",
+            "description": "Someone asked for an update that the updater has not taken yet."
+          }
+        }
+      },
+      "StackService": {
+        "type": "object",
+        "description": "One service the updater keeps up to date.",
+        "required": [
+          "name",
+          "image"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The compose service."
+          },
+          "image": {
+            "type": "string",
+            "description": "The image name the service runs."
+          },
+          "version": {
+            "type": "string",
+            "description": "The commit its image was built from (seven characters); absent when the image does not say."
+          }
+        }
+      },
+      "UpdateAvailable": {
+        "type": "object",
+        "description": "The newest version the updater found at GitHub.",
+        "required": [
+          "version",
+          "commit",
+          "checks",
+          "checked"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The image tag: the release tag, or the commit's seven characters."
+          },
+          "commit": {
+            "type": "string",
+            "description": "The full commit."
+          },
+          "checks": {
+            "type": "string",
+            "description": "`passed`: every check of the commit passed. `unknown`: the token may not read checks (Checks: read), so they were not looked at. `release`: a release.",
+            "enum": [
+              "passed",
+              "unknown",
+              "release"
+            ]
+          },
+          "checked": {
+            "type": "string",
+            "description": "When the updater looked.",
+            "format": "date-time"
+          }
+        }
+      },
+      "ServicesUpdateRequest": {
+        "type": "object",
+        "description": "An accepted request to update the overview's services.",
+        "required": [],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The newest version the updater found, which it will update to; absent when it has not found one yet."
+          }
+        }
+      },
+      "Journal": {
+        "type": "object",
+        "description": "The coordinator's journal.",
+        "required": [
+          "epoch",
+          "entries"
+        ],
+        "properties": {
+          "epoch": {
+            "type": "string",
+            "description": "Names the numbering of seq: when it changes (the overview restarted), read again from 0."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalEntry"
+            },
+            "description": "Oldest first."
+          }
+        }
+      },
+      "JournalEntry": {
+        "type": "object",
+        "description": "One thing the coordinator did, and why.",
+        "required": [
+          "seq",
+          "time",
+          "kind"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Numbers the entries, rising.",
+            "format": "int64"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "job-seen",
+              "job-assigned",
+              "job-moved",
+              "job-waits",
+              "job-returned",
+              "job-started",
+              "job-ended",
+              "jobs-unknown",
+              "class-online",
+              "class-offline",
+              "class-refused",
+              "node-silent"
+            ],
+            "description": "job-seen: GitHub gave the coordinator the job. job-assigned: it went to node, for reason. job-moved: from a node that held it back (from) to one that starts it at once (node). job-waits: no node takes it now (reason). job-returned: a node gave it back without starting it (from). job-started, job-ended: on node, with result. jobs-unknown: count jobs GitHub assigned without offering them. class-online, class-offline: the class's session with GitHub. class-refused: the coordinator does not take the class from node (reason). node-silent: the node stopped polling."
+          },
+          "class": {
+            "type": "string",
+            "description": "The class's name."
+          },
+          "repo": {
+            "type": "string",
+            "description": "The class's repository, https://github.com/<owner>/<repo>."
+          },
+          "request": {
+            "type": "integer",
+            "description": "GitHub's number of the job request.",
+            "format": "int64"
+          },
+          "job": {
+            "type": "string",
+            "description": "The job's name."
+          },
+          "runId": {
+            "type": "integer",
+            "description": "The workflow run of the job.",
+            "format": "int64"
+          },
+          "queuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the job entered GitHub's queue."
+          },
+          "node": {
+            "type": "string",
+            "description": "The node the entry is about: where the job went, started or ended."
+          },
+          "from": {
+            "type": "string",
+            "description": "The node the job left."
+          },
+          "runner": {
+            "type": "string",
+            "description": "The runner of the job."
+          },
+          "result": {
+            "type": "string",
+            "description": "How the job ended (succeeded, failed, canceled …)."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many jobs (jobs-unknown)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in words."
+          }
+        }
+      }
+    }
+  }
+}

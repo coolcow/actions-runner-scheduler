@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Pre-commit hook: no secrets or private words in what is staged (scripts/private-check.sh, with
+# the private list outside the repository), then lint and tests of both modules, the same
+# command CI runs (scripts/check.sh).
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+top="$(git rev-parse --show-toplevel)"
+"$top/scripts/private-check.sh" staged
+exec "$top/scripts/check.sh"

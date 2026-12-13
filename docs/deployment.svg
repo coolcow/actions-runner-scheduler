@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 470" role="img" aria-label="The central service holds one scale set per class at GitHub and hands each job to a machine with room; the machines report their room and fetch their jobs outbound and run the runners; the overview shows all of them"><style>
+svg{--bg:#ffffff;--ink:#14161a;--mute:#5b636b;--rule:#d9dcdf;--teal:#0b5d63;--soft:#f2f6f6;--tealbg:#e3f0f0;--grey:#9aa2a8}
+@media (prefers-color-scheme:dark){svg{--bg:#0d1416;--ink:#e6eaeb;--mute:#9aa5a9;--rule:#26343a;--teal:#5fb3b9;--soft:#121d20;--tealbg:#123033;--grey:#5c676c}}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--ink)}
+.lbl{font-size:14px}.b{font-weight:600}.sm{font-size:12px;fill:var(--mute)}.cap{font-size:12px;fill:var(--mute)}
+.gh{fill:var(--soft);stroke:var(--rule)}.mach{fill:none;stroke:var(--grey);stroke-dasharray:5 4}
+.sch{fill:var(--tealbg);stroke:var(--teal)}.ov{fill:var(--bg);stroke:var(--teal);stroke-width:2}.co{fill:var(--tealbg);stroke:var(--teal);stroke-width:2}
+.run{fill:var(--soft);stroke:var(--rule)}.you{fill:var(--soft);stroke:var(--rule)}
+.ar{stroke:var(--mute);stroke-width:1.5;fill:none}.hd{fill:var(--mute)}
+</style><defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hd" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect x="1" y="1" width="638" height="468" rx="12" style="fill:var(--bg);stroke:var(--rule)"/>
+<rect class="gh" x="40" y="20" width="560" height="34" rx="8"/><text class="lbl" x="320" y="42" text-anchor="middle">GitHub</text>
+<rect class="mach" x="150" y="100" width="450" height="96" rx="12"/><text class="cap" x="162" y="117">usually one host: on any of the machines, or elsewhere</text>
+<rect class="ov" x="166" y="128" width="170" height="52" rx="8"/><text class="lbl b" x="251" y="150" text-anchor="middle">overview</text><text class="sm" x="251" y="168" text-anchor="middle">page, API, reports</text>
+<rect class="co" x="370" y="128" width="214" height="52" rx="8"/><text class="lbl b" x="477" y="150" text-anchor="middle">central service</text><text class="sm" x="477" y="168" text-anchor="middle">coordinator, settings, app key</text>
+<line class="ar" x1="338" y1="154" x2="366" y2="154" marker-end="url(#h)"/>
+<line class="ar" x1="477" y1="128" x2="477" y2="58" marker-end="url(#h)"/>
+<text class="sm" x="485" y="80">one scale set per class,</text><text class="sm" x="485" y="95">long poll</text>
+<rect class="you" x="40" y="137" width="92" height="34" rx="17"/><text class="sm" x="86" y="158" text-anchor="middle">you, browser</text>
+<line class="ar" x1="132" y1="154" x2="162" y2="154" marker-end="url(#h)"/>
+<rect class="mach" x="40" y="280" width="170" height="112" rx="12"/><text class="cap" x="52" y="298">build-1</text>
+<rect class="sch" x="54" y="306" width="142" height="34" rx="8"/><text class="lbl b" x="125" y="328" text-anchor="middle">scheduler</text>
+<rect class="run" x="54" y="352" width="62" height="22" rx="11"/><text class="sm" x="85" y="367" text-anchor="middle">runner</text><rect class="run" x="124" y="352" width="62" height="22" rx="11"/><text class="sm" x="155" y="367" text-anchor="middle">runner</text>
+<rect class="mach" x="235" y="280" width="170" height="112" rx="12"/><text class="cap" x="247" y="298">build-2</text>
+<rect class="sch" x="249" y="306" width="142" height="34" rx="8"/><text class="lbl b" x="320" y="328" text-anchor="middle">scheduler</text>
+<rect class="run" x="249" y="352" width="62" height="22" rx="11"/><text class="sm" x="280" y="367" text-anchor="middle">runner</text><rect class="run" x="319" y="352" width="62" height="22" rx="11"/><text class="sm" x="350" y="367" text-anchor="middle">runner</text>
+<rect class="mach" x="430" y="280" width="170" height="112" rx="12"/><text class="cap" x="442" y="298">laptop</text>
+<rect class="sch" x="444" y="306" width="142" height="34" rx="8"/><text class="lbl b" x="515" y="328" text-anchor="middle">scheduler</text>
+<rect class="run" x="444" y="352" width="62" height="22" rx="11"/><text class="sm" x="475" y="367" text-anchor="middle">runner</text><rect class="run" x="514" y="352" width="62" height="22" rx="11"/><text class="sm" x="545" y="367" text-anchor="middle">runner</text>
+<line class="ar" x1="125" y1="306" x2="300" y2="200" marker-end="url(#h)"/>
+<line class="ar" x1="320" y1="306" x2="375" y2="200" marker-end="url(#h)"/>
+<line class="ar" x1="515" y1="306" x2="450" y2="200" marker-end="url(#h)"/>
+<text class="sm" x="40" y="226">outbound only, to one address:</text><text class="sm" x="40" y="241">room and reports up, jobs down</text>
+<text class="sm" x="320" y="420" text-anchor="middle">The coordinator gives each job to a machine with room, the most urgent class first.</text>
+<text class="sm" x="320" y="440" text-anchor="middle">Each machine keeps its own budget. Without the coordinator, a machine listens to GitHub itself.</text>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "no_update",
+    "message": "host does not update from the overview (no update in its host.json)"
+  }
+}

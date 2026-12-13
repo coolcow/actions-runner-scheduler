@@ -1,0 +1,40 @@
+# The overview behind nginx-proxy (proxies/nginx-proxy): HTTPS and a password.
+#   docker compose -f compose.yml -f with-nginx-proxy.yml up -d
+#
+# The password: a file named <SITE>_42099b4af021e53fd8fd4e056c2568d7c2e3ffa8 in nginx-proxy's
+# htpasswd directory (the long part is the SHA-1 of "/": the login covers the location "/" only):
+#   docker run --rm httpd:2.4-alpine htpasswd -nbB admin '<password>' \
+#     > ../../proxies/nginx-proxy/htpasswd/runners.example.org_42099b4af021e53fd8fd4e056c2568d7c2e3ffa8
+# Do NOT create a file named after the site alone: it would also lock out the nodes.
+#
+# Past the login, each with its own token: the nodes (/api/report, /api/host/...), API
+# clients (/api/v1) and /healthz. Exact paths only; the page's own /api/... stays behind it.
+services:
+  view:
+    ports: !reset []
+    environment:
+      VIRTUAL_HOST_MULTIPORTS: |-
+        ${SITE:?set SITE in .env}:
+          "/":
+            port: 8080
+          "~^/(api/report|api/host/[a-z]+|api/v1(/.*)?|healthz)$$":
+            port: 8080
+      LETSENCRYPT_HOST: ${SITE}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+    networks: [default, proxy]
+
+  # The MCP server, when it runs (--profile mcp): /mcp past the login (the login file covers "/"
+  # only), as an MCP client cannot log in; the server asks for an API token itself.
+  mcp:
+    ports: !reset []
+    environment:
+      VIRTUAL_HOST_MULTIPORTS: |-
+        ${SITE}:
+          "/mcp":
+            port: 8080
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

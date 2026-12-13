@@ -1,0 +1,127 @@
+name: Image
+
+# Publishes the images of every commit on main and of every release tag (v*):
+#
+#   ghcr.io/<owner>/actions-runner-scheduler        the scheduler; hosts update to it (docs/updates.md)
+#   ghcr.io/<owner>/actions-runner-scheduler-view   the overview page with its REST API
+#   ghcr.io/<owner>/runner-scheduler-mcp                the MCP server of examples/mcp
+#   ghcr.io/<owner>/actions-runner-scheduler-updater the overview's updater (docs/updates.md "The overview's own update")
+#
+# Each gets the tag of its commit (seven characters). A commit on main also moves :main; a
+# release tag also adds its own name and moves :latest, and creates the GitHub release.
+# Every image is built for linux/amd64 and linux/arm64, and carries a signed build provenance
+# that anyone can check: gh attestation verify oci://<image>:<tag> --repo <owner>/<repo>
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: ${{ matrix.name }}
+    # A GitHub-hosted runner: it brings Docker, and publishing does not wait for the scheduler's
+    # own hosts (which an update of them may just be restarting).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      # The build provenance: a signing identity for this run, and where GitHub keeps it.
+      id-token: write
+      attestations: write
+    strategy:
+      # One image that does not build must not hold back the others: hosts update to the first.
+      fail-fast: false
+      matrix:
+        include:
+          - name: actions-runner-scheduler
+            file: Dockerfile
+            context: .
+          - name: actions-runner-scheduler-view
+            file: Dockerfile.view
+            context: .
+          - name: runner-scheduler-mcp
+            file: examples/mcp/Dockerfile
+            context: examples/mcp
+          - name: actions-runner-scheduler-updater
+            file: Dockerfile.updater
+            context: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # scripts/versions.sh needs the history for SCHEDULER_VERSION, and the tags.
+          fetch-depth: 0
+      - name: Build and push
+        id: push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REVISION: ${{ github.sha }}
+          NAME: ${{ matrix.name }}
+          FILE: ${{ matrix.file }}
+          CONTEXT: ${{ matrix.context }}
+          # The tag that moves: latest with a release, main with a commit on main, none otherwise
+          # (a run started by hand from another branch).
+          MOVING: ${{ github.ref_type == 'tag' && 'latest' || (github.ref == 'refs/heads/main' && 'main' || '') }}
+        run: |
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/$NAME"
+          export $(scripts/versions.sh)
+          commit=$(git rev-parse --short=7 HEAD)
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          tags=(-t "$image:$commit")
+          for tag in "$VERSION" $MOVING; do
+            [ "$tag" = "$commit" ] || tags+=(-t "$image:$tag")
+          done
+          # Two platforms in one push: a builder of its own (the default one keeps one platform),
+          # and Go cross-compiles, so nothing runs emulated.
+          docker buildx create --use --driver docker-container --name multi >/dev/null
+          # The revision label is what a host checks before it installs an update (README.md
+          # "Updates"): the full commit the image was built from.
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --build-arg VERSION --build-arg SCHEDULER_VERSION \
+            --label "org.opencontainers.image.source=$SOURCE" \
+            --label "org.opencontainers.image.revision=$REVISION" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            --metadata-file /tmp/build.json \
+            -f "$FILE" "${tags[@]}" "$CONTEXT"
+          digest=$(jq -r '."containerimage.digest"' /tmp/build.json)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Pushed $image:$commit ($digest, amd64 and arm64) as version $VERSION (scheduler $SCHEDULER_VERSION) $MOVING" >> "$GITHUB_STEP_SUMMARY"
+      # GitHub keeps attestations of public repositories (of private ones only with GitHub
+      # Enterprise Cloud): a private repository publishes its images without, and the run stays
+      # green, which the overview's updater waits for (docs/updates.md "The overview's own update").
+      - name: Sign the build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    name: GitHub release
+    if: github.ref_type == 'tag'
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create the release from the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes

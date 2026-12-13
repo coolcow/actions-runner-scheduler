@@ -1,0 +1,50 @@
+# A minimal Traefik with Let's Encrypt, for the files with-traefik.yml. Skip it if you run
+# Traefik already; then set PROXY_NETWORK, TRAEFIK_ENTRYPOINT and TRAEFIK_CERTRESOLVER to yours.
+#   docker network create proxy && echo LETSENCRYPT_EMAIL=admin@example.org > .env && docker compose up -d
+#
+# Traefik reads the Docker socket to find the labels: it is as powerful as the scheduler on this
+# node, and it faces the internet. Keep its image current and pinned. Only containers with
+# traefik.enable=true are published (exposedByDefault=false).
+name: proxy
+
+services:
+  traefik:
+    image: traefik:v3.8
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedByDefault=false
+      - --providers.docker.network=proxy
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      # No dashboard and no API: nothing of Traefik itself is reachable.
+      - --api.dashboard=false
+      - --accesslog=false
+    ports:
+      - "80:80"
+      - "443:443"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # The certificates: a few kilobytes.
+      - letsencrypt:/letsencrypt
+    networks: [proxy]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+networks:
+  proxy:
+    external: true
+    name: proxy
+
+volumes:
+  letsencrypt:

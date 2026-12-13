@@ -1,0 +1,133 @@
+# Overview page of all hosts and its REST API (docs/overview.md, docs/api.md).
+# Start: docker compose -f compose.view.yml up -d --build ; view.json next to this file (not in
+# Git, templates examples/view.json and examples/view-api.json). VIEW_ARGS=-demo shows made-up data
+# instead of the reports of the hosts.
+# Small and locked down on purpose: no Docker socket, a read-only file system, no capabilities,
+# 64 MB. RUNNER_SCHEDULER_REPORT_TOKEN (from .env next to this file, not in Git) is the overview's
+# secret; every host and every API client gets its own token derived from it.
+# RUNNER_SCHEDULER_API_GITHUB_TOKEN is only for the REST API, to change the override file named by
+# api.overrides in view.json; leave it empty otherwise.
+#
+# `--profile coordinator` adds the coordinator (coordinator in view.json): a process of its own that
+# keeps the nodes' configuration and the GitHub App's key, and hands the nodes their
+# settings and short-lived tokens. The overview holds neither and forwards those requests to it.
+#
+# The page has no login of its own. `--profile login` adds one: Caddy with HTTPS and a user name
+# and password (login/Caddyfile, docs/overview.md "Login"). Without the profile, put your own
+# reverse proxy with a login in front of the port below.
+name: actions-runner-scheduler-view
+
+services:
+  view:
+    build:
+      context: .
+      dockerfile: Dockerfile.view
+      args:
+        VERSION: ${VERSION:-}
+        SCHEDULER_VERSION: ${SCHEDULER_VERSION:-}
+    image: actions-runner-scheduler-view:local
+    restart: unless-stopped
+    command: ["-view", "/etc/actions-runner-scheduler/view.json", "${VIEW_ARGS:-}"]
+    environment:
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${RUNNER_SCHEDULER_REPORT_TOKEN:-}
+      RUNNER_SCHEDULER_API_GITHUB_TOKEN: ${RUNNER_SCHEDULER_API_GITHUB_TOKEN:-}
+    # For your own reverse proxy with login (docs/overview.md); VIEW_PORT moves the port. The
+    # login of the profile reaches the page over the compose network instead.
+    ports:
+      - "${VIEW_PORT:-127.0.0.1:8080}:8080"
+    read_only: true
+    # Only for the demo with coordinator in view.json, which keeps its made-up settings itself, here.
+    tmpfs: ["/tmp:size=1m"]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+    volumes:
+      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # Optional (`--profile coordinator`, needs coordinator in view.json): the coordinator. It reads the
+  # same view.json and checks tokens with the same secret, but nothing else of the overview: no
+  # port of its own outside, the overview and the login reach it over the compose network.
+  coordinator:
+    image: actions-runner-scheduler-view:local
+    profiles: [coordinator]
+    restart: unless-stopped
+    depends_on: [view]
+    command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
+    environment:
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${RUNNER_SCHEDULER_REPORT_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8081/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+    volumes:
+      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      # The GitHub App's private key (secrets/github-app.pem), read-only, when the nodes sign
+      # in to GitHub through the coordinator (githubApp in view.json).
+      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      # The nodes' configuration: a few kilobytes, with the last 20 versions of each file.
+      - coordinator:/var/lib/actions-runner-scheduler
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # Optional (`--profile login`): HTTPS and a login in front of the page; programs with their own
+  # token get past it. Settings in .env: LOGIN_SITE, LOGIN_USER, LOGIN_PASSWORD_HASH
+  # (login/Caddyfile). LOGIN_HTTP_PORT and LOGIN_HTTPS_PORT move the ports.
+  login:
+    image: caddy:2.11
+    profiles: [login]
+    restart: unless-stopped
+    depends_on: [view]
+    environment:
+      LOGIN_SITE: ${LOGIN_SITE:-localhost}
+      LOGIN_USER: ${LOGIN_USER:-}
+      LOGIN_PASSWORD_HASH: ${LOGIN_PASSWORD_HASH:-}
+    ports:
+      - "${LOGIN_HTTP_PORT:-80}:80"
+      - "${LOGIN_HTTPS_PORT:-443}:443"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 256
+    tmpfs: [/tmp]
+    volumes:
+      - ./login/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and Caddy's own CA: a few kilobytes.
+      - login-data:/data
+      - login-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  coordinator:
+  login-data:
+  login-config:

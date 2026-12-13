@@ -1,0 +1,48 @@
+# The MCP server as a service next to the overview (README.md next to this file).
+# Start, from the root of the project: docker compose -f examples/mcp/compose.yml up -d --build
+# It has no secret and no configuration file: every request brings the API token of its sender,
+# and the only setting is where the overview is.
+name: runner-scheduler-mcp
+
+services:
+  mcp:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-}
+    image: runner-scheduler-mcp:local
+    restart: unless-stopped
+    environment:
+      # The overview as this container reaches it. The default is the overview of the project's
+      # compose.view.yml, over the network both share (below): directly, not through the reverse
+      # proxy and its login.
+      RUNNER_SCHEDULER_API_URL: ${RUNNER_SCHEDULER_API_URL:-http://view:8080}
+    # For the reverse proxy that serves /mcp over HTTPS; MCP_PORT moves the port.
+    ports:
+      - "${MCP_PORT:-127.0.0.1:8081}:8080"
+    networks: [overview]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+networks:
+  # The network of the overview's compose project, in which the overview is "view". It exists
+  # once that project is up. For an overview somewhere else, set RUNNER_SCHEDULER_API_URL to its
+  # https URL and delete this block and the `networks` line of the service.
+  overview:
+    name: actions-runner-scheduler-view_default
+    external: true

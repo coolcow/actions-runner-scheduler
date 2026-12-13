@@ -1,0 +1,159 @@
+# Everything on one node: the overview (page and REST API), the coordinator and the
+# scheduler with its runners (docs/deployment.md "One node").
+#
+#   cp view.example.json view.json && cp host.example.json host.json && cp env.example .env
+#   chmod 600 .env && mkdir -p secrets && cp ~/Downloads/<app>.private-key.pem secrets/github-app.pem
+#   # the coordinator runs as user 65534 and must be the only one to read the key:
+#   sudo chown 65534:65534 secrets/github-app.pem && sudo chmod 400 secrets/github-app.pem
+#   # fill in .env (OVERVIEW_SECRET first, then NODE_TOKEN, see env.example)
+#   docker compose up -d
+#   docker compose --profile mcp up -d     # the same plus the MCP server for AI assistants
+#
+# This file alone publishes the page on the loopback interface only (VIEW_PORT). For access from
+# other computers, add one of the proxy files, which put a login with HTTPS in front of it:
+#   docker compose -f compose.yml -f with-nginx-proxy.yml up -d
+#   docker compose -f compose.yml -f with-traefik.yml up -d
+name: ars
+
+x-logging: &logging
+  # Every container's log stays below 10 MB on disk.
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: 64m
+  pids_limit: 256
+
+services:
+  # The page and the REST API. No Docker socket, no GitHub key, no published port beyond the
+  # loopback interface: put a login in front of it before anyone else reaches it.
+  view:
+    <<: *hardened
+    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-main}
+    restart: unless-stopped
+    command: ["-view", "/etc/actions-runner-scheduler/view.json"]
+    environment:
+      # The overview's secret: every node token and API token is derived from it.
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
+      # Only with api.overrides in view.json: a token for the override repository alone.
+      RUNNER_SCHEDULER_API_GITHUB_TOKEN: ${OVERRIDE_GITHUB_TOKEN:-}
+    ports:
+      # 127.0.0.1 keeps the page on this node. Never 0.0.0.0 without a login in front.
+      - "${VIEW_PORT:-127.0.0.1:8080}:8080"
+    volumes:
+      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+    networks: [scheduler]
+    healthcheck:
+      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging: *logging
+
+  # The coordinator: the nodes' configuration and the GitHub App's private key. It has no
+  # published port; only the overview reaches it, over the network "scheduler".
+  coordinator:
+    <<: *hardened
+    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-main}
+    restart: unless-stopped
+    command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
+    environment:
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
+    volumes:
+      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      # A few kilobytes: each node's configuration with its last 20 versions.
+      - coordinator:/var/lib/actions-runner-scheduler
+    networks: [scheduler]
+    healthcheck:
+      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8081/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging: *logging
+
+  # The MCP server for AI assistants (examples/mcp), only with --profile mcp. It holds no secret:
+  # each request brings its sender's API token, which it passes on to the overview.
+  mcp:
+    <<: *hardened
+    image: ghcr.io/coolcow/runner-scheduler-mcp:${TAG:-main}
+    profiles: [mcp]
+    restart: unless-stopped
+    depends_on: [view]
+    environment:
+      RUNNER_SCHEDULER_API_URL: http://view:8080
+    ports:
+      # 127.0.0.1 keeps it on this node; a proxy file publishes /mcp over HTTPS.
+      - "${MCP_PORT:-127.0.0.1:8082}:8080"
+    networks: [scheduler]
+    healthcheck:
+      test: ["CMD", "/runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging: *logging
+
+  # The overview's updater (docs/updates.md "The overview's own update"): with selfUpdate in
+  # view.json it keeps view, coordinator and itself on the newest version, all together, and
+  # goes back with all of them when one does not stay up. It holds the Docker socket and no
+  # port, and starts only when asked for: docker compose --profile updater up -d
+  updater:
+    image: ghcr.io/coolcow/actions-runner-scheduler-updater:${TAG:-main}
+    profiles: [updater]
+    restart: unless-stopped
+    command: ["-updater", "http://view:8080"]
+    environment:
+      # Its own token, made like a node's: ... view -token updater (selfUpdate.updater).
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${UPDATER_TOKEN:-}
+      # Only for private images: a classic token with read:packages.
+      RUNNER_SCHEDULER_REGISTRY_TOKEN: ${REGISTRY_TOKEN:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [scheduler]
+    mem_limit: 128m
+    logging: *logging
+
+  # The scheduler of this node. It holds the Docker socket, so it is root here: run only an
+  # image you trust, and only the classes you meant to (hostAccess stays false in host.json).
+  # It needs no GitHub key of its own: it signs in through the coordinator with its
+  # node token, and reaches the overview over the network "scheduler", without the proxy.
+  scheduler:
+    image: ghcr.io/coolcow/actions-runner-scheduler:${TAG:-main}
+    restart: always
+    # Stopping the scheduler stops no job.
+    stop_grace_period: 10s
+    depends_on: [view]
+    environment:
+      # This node's own token (view -token <name>), not the overview's secret.
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${NODE_TOKEN:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./host.json:/etc/actions-runner-scheduler/host.json:ro
+      # The last configuration it read from the coordinator: a few kilobytes.
+      - state:/var/lib/actions-runner-scheduler
+    networks: [scheduler]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/actions-runner-scheduler", "-config", "/etc/actions-runner-scheduler/host.json", "-health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# The runner containers the scheduler starts are not part of this network: they run on Docker's
+# default bridge and cannot reach the coordinator or the overview's container.
+networks:
+  scheduler:
+
+volumes:
+  coordinator:
+  state:

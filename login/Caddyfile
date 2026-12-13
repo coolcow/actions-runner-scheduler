@@ -1,0 +1,51 @@
+# The login in front of the overview: Caddy with HTTPS and one user name and password
+# (compose.view.yml, profile "login"; docs/overview.md "Login"). Leave it out if you have a
+# reverse proxy with a login already.
+#
+# Set in .env next to compose.view.yml:
+#   LOGIN_SITE           the address of the page: a public name gets a certificate from Let's
+#                        Encrypt, a LAN name like runners.home.arpa one from Caddy's own CA
+#   LOGIN_USER           the user name
+#   LOGIN_PASSWORD_HASH  the password as a bcrypt hash, in single quotes:
+#                        docker run --rm caddy:2 caddy hash-password --plaintext '<password>'
+
+{$LOGIN_SITE:localhost} {
+	encode zstd gzip
+
+	# Programs bring their own token, which the overview or the coordinator checks: the
+	# schedulers report and sign in with theirs, API clients use API tokens. Exact paths only;
+	# the page's own /api/... endpoints stay behind the login. The nodes' sign-in,
+	# configuration and jobs (the coordinator) and the settings go straight to the
+	# coordinator (`--profile coordinator`), so they do not depend on the overview.
+	@coordinator path /api/host/token /api/host/config /api/host/dispatch /api/host/runner /api/host/release /api/v1/config /api/v1/config/*
+	handle @coordinator {
+		reverse_proxy coordinator:8081
+	}
+	@token path /api/report /api/v1 /api/v1/* /healthz
+	handle @token {
+		reverse_proxy view:8080
+	}
+
+	# The MCP server of examples/mcp, when it runs next to the overview (it brings the
+	# caller's API token along as well):
+	# handle /mcp {
+	# 	reverse_proxy mcp:8080
+	# }
+
+	handle {
+		basic_auth {
+			{$LOGIN_USER} {$LOGIN_PASSWORD_HASH}
+		}
+		# OIDC instead (Authelia, Authentik, oauth2-proxy, ...): replace basic_auth above with
+		# that service's forward_auth block, for Authelia for example
+		# forward_auth authelia:9091 {
+		# 	uri /api/authz/forward-auth
+		# 	copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+		# }
+		# The page's settings (/api/config/...) go through the overview, which vouches for
+		# them to the coordinator.
+		handle {
+			reverse_proxy view:8080
+		}
+	}
+}

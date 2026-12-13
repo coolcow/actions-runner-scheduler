@@ -1,0 +1,21 @@
+{
+  "listen": ":8080",
+  "tokenEnv": "RUNNER_SCHEDULER_REPORT_TOKEN",
+  "staleSeconds": 60,
+  "forgetDays": 7,
+  "updates": true,
+  "coordinator": { "dir": "/var/lib/actions-runner-scheduler" },
+  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" },
+  "api": {
+    "overrides": {
+      "repo": "example-org/runner-config",
+      "branch": "priority",
+      "path": "priority.json",
+      "tokenEnv": "RUNNER_SCHEDULER_API_GITHUB_TOKEN"
+    },
+    "pageOverrides": true,
+    "pageConfig": true,
+    "revoked": [],
+    "requestsPerMinute": 120
+  }
+}

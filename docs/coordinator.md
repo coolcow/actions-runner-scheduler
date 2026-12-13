@@ -1,0 +1,119 @@
+# Overview and coordinator
+
+The overview shows all nodes; the coordinator beside it keeps their configuration and, if you want, hands out their jobs.
+
+## The overview
+
+One page for all nodes: budget and use, running and waiting jobs with the reason for every
+wait, the overrides in force, the latest decisions, and graphs of the load over the last day.
+The same binary runs it with `-view view.json`: no runners, no Docker access, and no GitHub token
+unless its API may change overrides. Nodes register themselves by reporting to it every ten
+seconds; there is no list of nodes to keep.
+
+```bash
+cp examples/view.json view.json
+echo "RUNNER_SCHEDULER_REPORT_TOKEN=$(openssl rand -hex 32)" > .env && chmod 600 .env   # the overview's secret
+docker compose -f compose.view.yml up -d --build
+# One token per node, for the .env of that node (RUNNER_SCHEDULER_REPORT_TOKEN):
+docker compose -f compose.view.yml exec view /actions-runner-scheduler \
+  -view /etc/actions-runner-scheduler/view.json -token build-1
+```
+
+The page has no login of its own. `--profile login` adds one, Caddy with HTTPS and a password,
+which you can switch to your single sign-on (OIDC) or leave out for a reverse proxy you already
+run. [docs/overview.md](overview.md) explains the page, its configuration, the tokens, the
+login, alerts when a node falls silent, and what a proxy must let through.
+
+## Configure in one place
+
+The coordinator keeps the configuration of the nodes, so that a node's `host.json`
+holds only what belongs to the node: its name, its overview, how it signs in, and whether the
+coordinator may give it classes with access to the node. It is a process of its own
+(`-coordinator`, the container `coordinator` of `compose.view.yml`), beside the overview and usually on
+the same host. It reads the same `view.json` and checks tokens with the same secret; the overview
+holds no key and no configuration and forwards the nodes' and the settings' requests to it,
+so the nodes need only the overview's address. In `view.json`:
+
+```json
+"coordinator": { "dir": "/var/lib/actions-runner-scheduler" }
+```
+
+and start it with the overview:
+
+```bash
+docker compose -f compose.view.yml --profile coordinator up -d
+```
+
+(It keeps that directory in the volume `coordinator`. `coordinator.url`, default `http://coordinator:8081`,
+is where the overview reaches it, `coordinator.listen` where it listens. The login of
+`compose.view.yml` sends the nodes' requests straight to it.) On each node, `host.json`
+becomes:
+
+```json
+{
+  "name": "build-1",
+  "report": { "url": "https://runners.example.org/api/report" },
+  "githubApp": { "viaOverview": true },
+  "coordinator": { "hostAccess": false }
+}
+```
+
+Everything else (budget, reserve, schedule, overrides, updates, classes) the node reads from
+the coordinator at `/api/host/config` with its report token, every minute, and restarts its
+scheduling with a changed configuration; running jobs keep running. It keeps the last one in
+the volume `state`, so it starts even while the coordinator is down. A node whose `host.json`
+still has its classes hands it to the coordinator on its first contact, which keeps it from
+then on: add `coordinator` to a working `host.json` and nothing else changes. Nodes without
+`coordinator` keep their own `host.json`, so you can move them one at a time. The coordinator keeps
+`hosts/<name>.json` (a `host.json` without the node's own settings) and `classes.json` (the
+classes shared by all, used with `"catalog": {"classes": [...]}` without `repo`), each with its
+last 20 versions.
+
+**Change it on the page or through the API.** With `"pageConfig": true` in the `api` section of
+`view.json`, the page gets **Settings**: each node's reserve, offer and classes, the shared
+classes, the last versions to go back to, and **Add a node**, which keeps a configuration for
+the new name and shows its token and `host.json`. Programs use `/api/v1/config/…` with a token of
+level `admin` ([docs/api.md](api.md)). Both decide what runs on the nodes: keep the page
+behind a login and admin tokens few.
+
+**Host access stays the node's decision.** A class with `volumes` (such as the Docker
+socket), `devices` or `extraArgs` reaches into the node; whoever may change the overview's
+configuration could otherwise get root on every node. The node skips such classes, and
+says so on the page, unless its own `host.json` has `"hostAccess": true`.
+
+## One coordinator for all nodes
+
+Without it, every node registers its own scale set per class and GitHub picks the node: it
+offers a job to any node that reports room, and a job that waits on a full node stays there
+for about five minutes before GitHub takes it back. Priorities only count within one node.
+
+With the coordinator, the coordinator registers **one scale set per class** (named like the
+class) and holds its session with GitHub. It needs `githubApp` in `view.json`, signs in with that
+key, and serves the nodes whose configuration has `"coordinated": true`:
+
+- each such node tells it, about every 20 seconds and right after every change, how many jobs of
+  each class it would start now (`/api/host/dispatch`, a long poll with the report token);
+- the coordinator takes every job GitHub offers and gives it to a node with room, the most
+  urgent class first and the oldest job first within a class; a node that would start it at
+  once wins over one that would only let it wait;
+- a job a node holds back (its planner keeps it waiting) moves at once to another node that
+  would start it, instead of after five minutes;
+- the node registers its runners through the coordinator (`/api/host/runner`), so it needs no
+  GitHub token for these classes; its planner still keeps it within its own budget, so a wrong
+  decision of the coordinator can only make a job wait, never overload a node.
+
+What it costs: the coordinator becomes a part every coordinated job depends on. While it is
+down or unreachable, running jobs finish and their runners leave as usual, but no new runner starts
+on a coordinated node; jobs wait at GitHub and start when it is back. After a restart it picks
+up the jobs its scale sets already hold (GitHub's statistics count them) and hands them out again.
+It keeps nothing on disk.
+
+Switching is per node, and back again: set `"coordinated": true` in its configuration (on the
+page or in `host.json`), and it stops listening to GitHub for its classes at the next start of its
+scheduling (a changed configuration restarts it; running jobs keep running). Remove it to go back.
+`"coordinated": false` on a class keeps that one class with its own listener. Coordinated and
+other nodes with the same labels work side by side: GitHub offers each job to the coordinator's
+scale set or to a node's own one, whichever reports room. All nodes that offer a class to
+the coordinator must give it the same labels and runner group; one that differs is refused for that
+class, and the page shows why. A node's old scale set stays registered at GitHub without a
+listener and gets no jobs; `-prune` removes it once you stay with the coordinator.

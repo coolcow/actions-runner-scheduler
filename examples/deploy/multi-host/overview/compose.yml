@@ -1,0 +1,74 @@
+# The overview on a node of its own (docs/deployment.md "Several nodes"): the page and the
+# REST API. It holds the overview's secret, but no GitHub key and no configuration; the nodes'
+# sign-in and configuration it forwards to the coordinator (coordinator.url in view.json).
+#
+#   cp ../view.example.json view.json      # set coordinator.url to the coordinator's address
+#   cp env.example .env && chmod 600 .env
+#   docker compose up -d
+#   docker compose --profile mcp up -d     # the same plus the MCP server for AI assistants
+#
+# This file alone publishes the page over plain HTTP at VIEW_PORT, with no login. That is fit
+# only for a network that is yours alone (a VPN, or a lab without other users); the nodes'
+# requests carry their tokens. Everywhere else add a proxy file, which brings HTTPS and a login:
+#   docker compose -f compose.yml -f with-nginx-proxy.yml up -d
+#   docker compose -f compose.yml -f with-traefik.yml up -d
+name: ars-overview
+
+services:
+  view:
+    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-main}
+    restart: unless-stopped
+    command: ["-view", "/etc/actions-runner-scheduler/view.json"]
+    environment:
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
+      RUNNER_SCHEDULER_API_GITHUB_TOKEN: ${OVERRIDE_GITHUB_TOKEN:-}
+    ports:
+      - "${VIEW_PORT:-127.0.0.1:8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 256
+    volumes:
+      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      # Only for a coordinator in plain HTTP with a CA of your own; not needed otherwise.
+      # - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    healthcheck:
+      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # The MCP server for AI assistants (examples/mcp), only with --profile mcp. It holds no secret:
+  # each request brings its sender's API token, which it passes on to the overview.
+  mcp:
+    image: ghcr.io/coolcow/runner-scheduler-mcp:${TAG:-main}
+    profiles: [mcp]
+    restart: unless-stopped
+    depends_on: [view]
+    environment:
+      RUNNER_SCHEDULER_API_URL: http://view:8080
+    ports:
+      - "${MCP_PORT:-127.0.0.1:8082}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

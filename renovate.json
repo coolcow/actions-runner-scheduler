@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates. Nothing is merged automatically: every update changes the scheduler on every host.",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits"
+  ],
+  "timezone": "Europe/Paris",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 2,
+  "rebaseWhen": "conflicted",
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "3 days",
+  "postUpdateOptions": ["gomodTidy"],
+  "ignorePaths": ["**/testdata/**"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Go tools that the CI workflow runs from the module proxy: go run <module>/cmd/<tool>@<version>",
+      "fileMatch": ["^\\.github/workflows/[^/]+\\.ya?ml$"],
+      "matchStrings": ["go run (?<depName>[^\\s@]+?)/cmd/[^\\s@/]+@(?<currentValue>v[0-9][^\\s]*)"],
+      "datasourceTemplate": "go"
+    }
+  ]
+}

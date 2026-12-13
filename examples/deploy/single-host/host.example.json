@@ -1,0 +1,6 @@
+{
+  "name": "build-1",
+  "report": { "url": "http://view:8080/api/report" },
+  "githubApp": { "viaOverview": true },
+  "coordinator": { "hostAccess": false }
+}

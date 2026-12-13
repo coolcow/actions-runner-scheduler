@@ -1,0 +1,24 @@
+# The coordinator behind Traefik (proxies/traefik): HTTPS, and only the overview's address
+# admitted (OVERVIEW_ADDRESS in .env).
+#   docker compose -f compose.yml -f with-traefik.yml up -d
+# If Traefik sits behind another proxy or a load balancer, the address it sees is that one's:
+# set ipallowlist.ipstrategy.depth accordingly, or admit by a VPN address instead.
+services:
+  coordinator:
+    ports: !reset []
+    networks: [default, proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      traefik.http.services.ars-coordinator.loadbalancer.server.port: "8081"
+      traefik.http.middlewares.ars-overview-only.ipallowlist.sourcerange: ${OVERVIEW_ADDRESS:?set OVERVIEW_ADDRESS in .env}
+      traefik.http.routers.ars-coordinator.rule: Host(`${COORDINATOR_SITE:?set COORDINATOR_SITE in .env}`)
+      traefik.http.routers.ars-coordinator.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.ars-coordinator.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.ars-coordinator.middlewares: ars-overview-only
+      traefik.http.routers.ars-coordinator.service: ars-coordinator
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

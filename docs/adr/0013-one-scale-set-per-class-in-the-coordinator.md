@@ -1,0 +1,3 @@
+# The coordinator dispatches jobs across nodes, opt-in per node
+
+Without the coordinator, each node registers its own scale set per class and GitHub picks the node. A job may then wait on a full node for minutes, and priority only counts within one node. A coordinated node instead takes its jobs from the coordinator, which holds one scale set per class and gives each job to a node with room, the most urgent first. The node's own planner still keeps it within its budget. The cost is a single point of failure: while the coordinator is away, no new job starts on coordinated nodes, so it is opt-in per node and per class.

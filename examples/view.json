@@ -1,0 +1,6 @@
+{
+  "listen": ":8080",
+  "tokenEnv": "RUNNER_SCHEDULER_REPORT_TOKEN",
+  "staleSeconds": 60,
+  "forgetDays": 7
+}

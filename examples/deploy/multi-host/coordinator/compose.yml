@@ -1,0 +1,52 @@
+# The coordinator on a node of its own (docs/deployment.md "Several nodes"): the
+# nodes' configuration and the GitHub App's private key. Only the overview talks to it; the
+# nodes reach it through the overview.
+#
+#   cp ../view.example.json view.json      # the same view.json as on the overview's node
+#   cp env.example .env && chmod 600 .env  # the same OVERVIEW_SECRET as there
+#   mkdir -p secrets && cp <app>.private-key.pem secrets/github-app.pem
+#   sudo chown 65534:65534 secrets/github-app.pem && sudo chmod 400 secrets/github-app.pem
+#   docker compose up -d
+#
+# This file alone publishes port 8081 over plain HTTP at COORDINATOR_PORT. That is enough only where
+# the network between the two nodes is yours alone (a VPN such as WireGuard, or a cable): the
+# answers carry GitHub tokens. Bind it to that interface, and let the firewall admit the overview's
+# address only. Otherwise add a proxy file, which brings HTTPS and admits the overview alone:
+#   docker compose -f compose.yml -f with-nginx-proxy.yml up -d
+#   docker compose -f compose.yml -f with-traefik.yml up -d
+name: ars-coordinator
+
+services:
+  coordinator:
+    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-main}
+    restart: unless-stopped
+    command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
+    environment:
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
+    ports:
+      # Never 0.0.0.0: only the overview has business here.
+      - "${COORDINATOR_PORT:-127.0.0.1:8081}:8081"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 256
+    volumes:
+      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      # A few kilobytes: each node's configuration with its last 20 versions. Back it up.
+      - coordinator:/var/lib/actions-runner-scheduler
+    healthcheck:
+      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8081/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  coordinator:

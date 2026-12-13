@@ -1,0 +1,82 @@
+# Prometheus and Grafana for the overview's metrics (GET /api/v1/metrics, docs/api.md "Metrics"):
+# a dashboard of all nodes and a few alert rules. Optional: the scheduler needs none of it.
+#
+#   cp env.example .env && chmod 600 .env
+#   mkdir -p secrets
+#   # a read token for Prometheus, printed by the overview (docs/api.md "Tokens"):
+#   docker compose -f ../single-host/compose.yml run --rm --no-deps view \
+#     -view /etc/actions-runner-scheduler/view.json -api-token prometheus > secrets/api-token
+#   chmod 600 secrets/api-token && sudo chown 65534:65534 secrets/api-token
+#   docker compose up -d
+#
+# Grafana is then on http://127.0.0.1:3000 (GRAFANA_PORT); sign in with GRAFANA_ADMIN_PASSWORD from
+# .env. Prometheus keeps 30 days, at most 2 GB, and is not published at all.
+#
+# Both join the network of the overview's compose project and scrape it there as http://view:8080,
+# not through the proxy and its login. The view.json needs an "api" section.
+name: ars-monitoring
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # The disk stays bounded: whichever limit comes first.
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./secrets/api-token:/etc/prometheus/api-token:ro
+      - prometheus:/prometheus
+    networks: [overview, monitoring]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/runner-scheduler.json
+    ports:
+      # 127.0.0.1 keeps Grafana on this node; put it behind your proxy for more.
+      - "${GRAFANA_PORT:-127.0.0.1:3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    networks: [monitoring]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    logging: *logging
+
+networks:
+  monitoring:
+  # The network of the overview's compose project, in which the overview is "view":
+  # ars_scheduler for ../single-host, ars-overview_default for ../multi-host/overview.
+  overview:
+    name: ${OVERVIEW_NETWORK:-ars_scheduler}
+    external: true
+
+volumes:
+  prometheus:
+  grafana:

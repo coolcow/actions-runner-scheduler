@@ -1,0 +1,13 @@
+{
+  "id": "docs-later",
+  "repos": [
+    "example-org/docs"
+  ],
+  "hosts": [
+    "build-1"
+  ],
+  "pause": true,
+  "until": "2026-11-09T13:30:00Z",
+  "by": "ci",
+  "why": "docs can wait"
+}

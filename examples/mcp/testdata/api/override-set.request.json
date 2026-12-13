@@ -1,0 +1,11 @@
+{
+  "repos": [
+    "example-org/docs"
+  ],
+  "hosts": [
+    "build-1"
+  ],
+  "pause": true,
+  "duration": "90m",
+  "why": "docs can wait"
+}

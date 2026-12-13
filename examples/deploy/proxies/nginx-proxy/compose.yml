@@ -1,0 +1,56 @@
+# A minimal nginx-proxy with Let's Encrypt (acme-companion), for the files with-nginx-proxy.yml.
+# Skip it if you run nginx-proxy already; then set PROXY_NETWORK to its network.
+#   docker network create proxy && docker compose up -d
+#
+# Both containers read the Docker socket: they are as powerful as the scheduler on this node,
+# and nginx-proxy faces the internet. Keep their images current and pinned, and run nothing else
+# with access to the socket.
+name: proxy
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:1.9
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - certs:/etc/nginx/certs
+      - html:/usr/share/nginx/html
+      - ./vhost.d:/etc/nginx/vhost.d:ro
+      - ./htpasswd:/etc/nginx/htpasswd:ro
+    networks: [proxy]
+    logging: *logging
+
+  acme-companion:
+    image: nginxproxy/acme-companion:2.8
+    restart: unless-stopped
+    depends_on: [nginx-proxy]
+    environment:
+      NGINX_PROXY_CONTAINER: proxy-nginx-proxy-1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - certs:/etc/nginx/certs
+      - html:/usr/share/nginx/html
+      - acme:/etc/acme.sh
+      # acme-companion writes challenge settings here; nginx-proxy only reads them.
+      - ./vhost.d:/etc/nginx/vhost.d
+    networks: [proxy]
+    logging: *logging
+
+networks:
+  proxy:
+    external: true
+    name: proxy
+
+volumes:
+  certs:
+  html:
+  acme:

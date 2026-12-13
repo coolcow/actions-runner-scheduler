@@ -1,0 +1,16 @@
+{
+  "time": "2026-11-09T12:00:00Z",
+  "overrides": [
+    {
+      "id": "release",
+      "classes": [
+        "release-build"
+      ],
+      "priority": 1,
+      "exclusive": true,
+      "until": "2026-11-09T15:00:00Z",
+      "by": "release manager",
+      "why": "release 2.4 goes out today"
+    }
+  ]
+}

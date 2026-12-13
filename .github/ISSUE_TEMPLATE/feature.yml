@@ -1,0 +1,15 @@
+name: Idea or feature
+description: Something the scheduler should do.
+labels: [needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you run into today, on which kind of setup.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help

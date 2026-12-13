@@ -1,0 +1,135 @@
+# HELP runner_scheduler_info The overview's build: always 1.
+# TYPE runner_scheduler_info gauge
+runner_scheduler_info{version="v1.2.0",scheduler_version="abc1234"} 1
+# HELP runner_scheduler_host_up 1 while the host reports to the overview, 0 when it signed off or fell silent.
+# TYPE runner_scheduler_host_up gauge
+runner_scheduler_host_up{host="build-1"} 1
+runner_scheduler_host_up{host="gpu-1"} 0
+runner_scheduler_host_up{host="laptop-1"} 0
+# HELP runner_scheduler_host_status 1 for the host's status on the page (ok, left, off, lost), 0 for the others.
+# TYPE runner_scheduler_host_status gauge
+runner_scheduler_host_status{host="build-1",status="ok"} 1
+runner_scheduler_host_status{host="build-1",status="left"} 0
+runner_scheduler_host_status{host="build-1",status="off"} 0
+runner_scheduler_host_status{host="build-1",status="lost"} 0
+runner_scheduler_host_status{host="gpu-1",status="ok"} 0
+runner_scheduler_host_status{host="gpu-1",status="left"} 0
+runner_scheduler_host_status{host="gpu-1",status="off"} 0
+runner_scheduler_host_status{host="gpu-1",status="lost"} 1
+runner_scheduler_host_status{host="laptop-1",status="ok"} 0
+runner_scheduler_host_status{host="laptop-1",status="left"} 1
+runner_scheduler_host_status{host="laptop-1",status="off"} 0
+runner_scheduler_host_status{host="laptop-1",status="lost"} 0
+# HELP runner_scheduler_host_last_report_timestamp_seconds When the host last reported, in seconds since 1970.
+# TYPE runner_scheduler_host_last_report_timestamp_seconds gauge
+runner_scheduler_host_last_report_timestamp_seconds{host="build-1"} 1794225595
+runner_scheduler_host_last_report_timestamp_seconds{host="gpu-1"} 1794225000
+runner_scheduler_host_last_report_timestamp_seconds{host="laptop-1"} 1794218400
+# HELP runner_scheduler_host_update_requested 1 while an update was requested that the host has not taken yet.
+# TYPE runner_scheduler_host_update_requested gauge
+runner_scheduler_host_update_requested{host="build-1"} 0
+runner_scheduler_host_update_requested{host="gpu-1"} 0
+runner_scheduler_host_update_requested{host="laptop-1"} 0
+# HELP runner_scheduler_host_info The scheduler's build on the host: always 1.
+# TYPE runner_scheduler_host_info gauge
+runner_scheduler_host_info{host="build-1",version="v1.1.0",scheduler_version="0a1b2c3",lifetime="permanent"} 1
+# HELP runner_scheduler_host_accepting 1 while the host's schedule lets it take new jobs.
+# TYPE runner_scheduler_host_accepting gauge
+runner_scheduler_host_accepting{host="build-1"} 1
+# HELP runner_scheduler_host_capacity_cpus CPUs of the host.
+# TYPE runner_scheduler_host_capacity_cpus gauge
+runner_scheduler_host_capacity_cpus{host="build-1"} 8
+# HELP runner_scheduler_host_capacity_memory_bytes Memory of the host.
+# TYPE runner_scheduler_host_capacity_memory_bytes gauge
+runner_scheduler_host_capacity_memory_bytes{host="build-1"} 16672358400
+# HELP runner_scheduler_host_budget_cpus CPUs the runners of the host may reserve together.
+# TYPE runner_scheduler_host_budget_cpus gauge
+runner_scheduler_host_budget_cpus{host="build-1"} 6
+# HELP runner_scheduler_host_budget_memory_bytes Memory the runners of the host may reserve together.
+# TYPE runner_scheduler_host_budget_memory_bytes gauge
+runner_scheduler_host_budget_memory_bytes{host="build-1"} 10276044800
+# HELP runner_scheduler_host_reserved_cpus CPUs the runners of the host reserve now.
+# TYPE runner_scheduler_host_reserved_cpus gauge
+runner_scheduler_host_reserved_cpus{host="build-1"} 4
+# HELP runner_scheduler_host_reserved_memory_bytes Memory the runners of the host reserve now.
+# TYPE runner_scheduler_host_reserved_memory_bytes gauge
+runner_scheduler_host_reserved_memory_bytes{host="build-1"} 6442450944
+# HELP runner_scheduler_host_external_cpus CPUs used on the host outside the runners, as the budget counts them.
+# TYPE runner_scheduler_host_external_cpus gauge
+runner_scheduler_host_external_cpus{host="build-1"} 1
+# HELP runner_scheduler_host_external_memory_bytes Memory used on the host outside the runners, as the budget counts it.
+# TYPE runner_scheduler_host_external_memory_bytes gauge
+runner_scheduler_host_external_memory_bytes{host="build-1"} 1992294400
+# HELP runner_scheduler_host_overrides Priority overrides in force on the host.
+# TYPE runner_scheduler_host_overrides gauge
+runner_scheduler_host_overrides{host="build-1"} 1
+# HELP runner_scheduler_class_priority Priority in force, overrides included (1 is the highest).
+# TYPE runner_scheduler_class_priority gauge
+runner_scheduler_class_priority{host="build-1",class="release-build",repo="example-org/app"} 1
+runner_scheduler_class_priority{host="build-1",class="app-check",repo="example-org/app"} 5
+runner_scheduler_class_priority{host="build-1",class="docs",repo="example-org/docs"} 7
+# HELP runner_scheduler_class_weight CPUs one runner of the class reserves.
+# TYPE runner_scheduler_class_weight gauge
+runner_scheduler_class_weight{host="build-1",class="release-build",repo="example-org/app"} 4
+runner_scheduler_class_weight{host="build-1",class="app-check",repo="example-org/app"} 2
+runner_scheduler_class_weight{host="build-1",class="docs",repo="example-org/docs"} 1
+# HELP runner_scheduler_class_paused 1 while an override pauses the class on the host.
+# TYPE runner_scheduler_class_paused gauge
+runner_scheduler_class_paused{host="build-1",class="release-build",repo="example-org/app"} 0
+runner_scheduler_class_paused{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_paused{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_exclusive 1 while the class runs exclusively.
+# TYPE runner_scheduler_class_exclusive gauge
+runner_scheduler_class_exclusive{host="build-1",class="release-build",repo="example-org/app"} 1
+runner_scheduler_class_exclusive{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_exclusive{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_runners Runners of the class on the host.
+# TYPE runner_scheduler_class_runners gauge
+runner_scheduler_class_runners{host="build-1",class="release-build",repo="example-org/app"} 1
+runner_scheduler_class_runners{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_runners{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_busy_runners Runners of the class that run a job.
+# TYPE runner_scheduler_class_busy_runners gauge
+runner_scheduler_class_busy_runners{host="build-1",class="release-build",repo="example-org/app"} 1
+runner_scheduler_class_busy_runners{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_busy_runners{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_waiting_jobs Jobs that wait for a runner of the class on the host.
+# TYPE runner_scheduler_class_waiting_jobs gauge
+runner_scheduler_class_waiting_jobs{host="build-1",class="release-build",repo="example-org/app"} 0
+runner_scheduler_class_waiting_jobs{host="build-1",class="app-check",repo="example-org/app"} 2
+runner_scheduler_class_waiting_jobs{host="build-1",class="docs",repo="example-org/docs"} 1
+# HELP runner_scheduler_class_oldest_wait_seconds How long the longest waiting job of the class has waited (0 when none waits).
+# TYPE runner_scheduler_class_oldest_wait_seconds gauge
+runner_scheduler_class_oldest_wait_seconds{host="build-1",class="release-build",repo="example-org/app"} 0
+runner_scheduler_class_oldest_wait_seconds{host="build-1",class="app-check",repo="example-org/app"} 270
+runner_scheduler_class_oldest_wait_seconds{host="build-1",class="docs",repo="example-org/docs"} 150
+# HELP runner_scheduler_class_held 1 while waiting jobs get no runner, with the reason (budget, max, reserved, exclusive, paused, backoff).
+# TYPE runner_scheduler_class_held gauge
+runner_scheduler_class_held{host="build-1",class="release-build",repo="example-org/app",reason=""} 0
+runner_scheduler_class_held{host="build-1",class="app-check",repo="example-org/app",reason="exclusive"} 1
+runner_scheduler_class_held{host="build-1",class="docs",repo="example-org/docs",reason="backoff"} 1
+# HELP runner_scheduler_class_start_failures Failed runner starts in a row.
+# TYPE runner_scheduler_class_start_failures gauge
+runner_scheduler_class_start_failures{host="build-1",class="release-build",repo="example-org/app"} 0
+runner_scheduler_class_start_failures{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_start_failures{host="build-1",class="docs",repo="example-org/docs"} 2
+# HELP runner_scheduler_class_offline 1 while the class's listener does not reach GitHub, so no job arrives for it.
+# TYPE runner_scheduler_class_offline gauge
+runner_scheduler_class_offline{host="build-1",class="release-build",repo="example-org/app"} 0
+runner_scheduler_class_offline{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_offline{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_cpu_used_cores CPU the runners of the class use now, in cores.
+# TYPE runner_scheduler_class_cpu_used_cores gauge
+runner_scheduler_class_cpu_used_cores{host="build-1",class="release-build",repo="example-org/app"} 3.1
+runner_scheduler_class_cpu_used_cores{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_cpu_used_cores{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_memory_used_bytes Memory the runners of the class use now.
+# TYPE runner_scheduler_class_memory_used_bytes gauge
+runner_scheduler_class_memory_used_bytes{host="build-1",class="release-build",repo="example-org/app"} 5452595200
+runner_scheduler_class_memory_used_bytes{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_memory_used_bytes{host="build-1",class="docs",repo="example-org/docs"} 0
+# HELP runner_scheduler_class_memory_throttled_runners Runners of the class that work at their memory limit now.
+# TYPE runner_scheduler_class_memory_throttled_runners gauge
+runner_scheduler_class_memory_throttled_runners{host="build-1",class="release-build",repo="example-org/app"} 1
+runner_scheduler_class_memory_throttled_runners{host="build-1",class="app-check",repo="example-org/app"} 0
+runner_scheduler_class_memory_throttled_runners{host="build-1",class="docs",repo="example-org/docs"} 0

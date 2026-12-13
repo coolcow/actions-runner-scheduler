@@ -1,0 +1,90 @@
+{
+  "name": "laptop",
+  "lifetime": "temporary",
+  "offerCpus": 4,
+  "offerMemoryMB": 8192,
+  "githubApp": { "viaOverview": true },
+  "report": {
+    "url": "https://runners.example.com/api/report"
+  },
+  "schedule": {
+    "timeZone": "Europe/Berlin",
+    "windows": [
+      {
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "from": "19:00",
+        "to": "07:00"
+      },
+      {
+        "days": [
+          "sat",
+          "sun"
+        ],
+        "from": "00:00",
+        "to": "00:00"
+      }
+    ]
+  },
+  "classes": [
+    {
+      "name": "web-check",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": [
+        "self-hosted",
+        "linux",
+        "check"
+      ],
+      "weight": 1,
+      "memoryMB": 2048,
+      "priority": 6,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": [
+          "/home/runner/run.sh"
+        ]
+      }
+    },
+    {
+      "name": "web-smoke",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": [
+        "self-hosted",
+        "linux",
+        "smoke",
+        "gpu"
+      ],
+      "requires": [
+        "gpu:wsl"
+      ],
+      "weight": 2,
+      "memoryMB": 3072,
+      "priority": 3,
+      "max": 1,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": [
+          "/home/runner/run.sh"
+        ],
+        "env": {
+          "LD_LIBRARY_PATH": "/usr/lib/wsl/lib",
+          "GALLIUM_DRIVER": "d3d12"
+        },
+        "volumes": [
+          "/usr/lib/wsl:/usr/lib/wsl:ro"
+        ],
+        "devices": [
+          "/dev/dxg"
+        ],
+        "extraArgs": [
+          "--ipc=host"
+        ]
+      }
+    }
+  ]
+}

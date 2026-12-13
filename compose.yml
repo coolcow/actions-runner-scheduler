@@ -1,0 +1,55 @@
+# The scheduler of one host (docs/configuration.md "A node on its own"). Start: docker compose up -d --build
+# The scheduler signs in to GitHub as a GitHub App: its private key goes to secrets/github-app.pem
+# next to this file (not in Git), and host.json names the app (docs/configuration.md "GitHub App"). Instead,
+# GITHUB_RUNNER_ACCESS_TOKEN=... in .env (not in Git) signs in with a personal access token.
+# RUNNER_SCHEDULER_REPORT_TOKEN=... in .env is this host's own token when host.json reports to an
+# overview page.
+# STATUS_PORT in .env moves the status port on the host when 8095 is taken.
+# The host configuration is host.json next to this file (not in Git, templates in examples/).
+name: actions-runner-scheduler
+
+services:
+  scheduler:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-}
+        SCHEDULER_VERSION: ${SCHEDULER_VERSION:-}
+    image: actions-runner-scheduler:local
+    restart: always
+    # Stopping the scheduler stops no job; 10 s is enough to close the GitHub sessions.
+    stop_grace_period: 10s
+    environment:
+      # Only without a GitHub App in host.json.
+      GITHUB_RUNNER_ACCESS_TOKEN: ${GITHUB_RUNNER_ACCESS_TOKEN:-}
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${RUNNER_SCHEDULER_REPORT_TOKEN:-}
+      # Pulls a private scheduler image on update (docs/updates.md); empty for a public one.
+      RUNNER_SCHEDULER_REGISTRY_TOKEN: ${RUNNER_SCHEDULER_REGISTRY_TOKEN:-}
+    volumes:
+      # The scheduler starts runner containers next to itself.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./host.json:/etc/actions-runner-scheduler/host.json:ro
+      # The GitHub App's private key (secrets/github-app.pem), read-only.
+      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      # The last configuration read from the overview (coordinator in host.json): a few kilobytes.
+      - state:/var/lib/actions-runner-scheduler
+    # GET /status and /api/state (read-only); the port stays on the loopback interface.
+    ports:
+      - "127.0.0.1:${STATUS_PORT:-8095}:8095"
+    # Healthy while the scheduling loop runs: the scheduler asks its own status server
+    # (statusAddr in host.json; a host.json without one always counts as healthy). Docker only
+    # shows the state and restarts nothing because of it.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/actions-runner-scheduler", "-config", "/etc/actions-runner-scheduler/host.json", "-health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  state:

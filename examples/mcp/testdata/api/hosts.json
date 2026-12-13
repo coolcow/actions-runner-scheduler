@@ -1,0 +1,235 @@
+{
+  "time": "2026-11-09T12:00:00Z",
+  "hosts": [
+    {
+      "name": "build-1",
+      "status": "ok",
+      "lastSeen": "2026-11-09T11:59:55Z",
+      "state": {
+        "host": "build-1",
+        "lifetime": "permanent",
+        "version": "v1.1.0",
+        "schedulerVersion": "0a1b2c3",
+        "accepting": true,
+        "capacity": {
+          "cpus": 8,
+          "memoryMB": 15900,
+          "gpus": []
+        },
+        "budget": {
+          "cpu": 6,
+          "memoryMB": 9800
+        },
+        "external": {
+          "cpu": 1,
+          "memoryMB": 1900
+        },
+        "used": {
+          "cpu": 4,
+          "memoryMB": 6144
+        },
+        "classes": [
+          {
+            "name": "release-build",
+            "repo": "example-org/app",
+            "weight": 4,
+            "priority": 1,
+            "configuredPriority": 5,
+            "exclusive": true,
+            "overrides": [
+              "release"
+            ],
+            "assigned": 1,
+            "runners": 1,
+            "busy": 1,
+            "waiting": 0,
+            "runnerList": [
+              {
+                "name": "release-build-build-1-7f3a",
+                "started": "2026-11-09T11:48:00Z",
+                "busy": true,
+                "busySince": "2026-11-09T11:49:00Z",
+                "job": {
+                  "repo": "example-org/app",
+                  "name": "build / linux",
+                  "runId": 4711,
+                  "event": "push",
+                  "queuedAt": "2026-11-09T11:47:00Z"
+                },
+                "usage": {
+                  "cpuPercent": 310,
+                  "cpus": 4,
+                  "memoryMB": 5200,
+                  "memoryLimitMB": 6144,
+                  "memoryMaxEvents": 3,
+                  "throttled": true
+                }
+              }
+            ]
+          },
+          {
+            "name": "app-check",
+            "repo": "example-org/app",
+            "weight": 2,
+            "priority": 5,
+            "assigned": 2,
+            "runners": 0,
+            "busy": 0,
+            "waiting": 2,
+            "available": 1,
+            "expected": 1,
+            "waitingSince": "2026-11-09T11:56:00Z",
+            "hold": {
+              "name": "app-check",
+              "waiting": 2,
+              "effective": 4,
+              "reason": "exclusive",
+              "blocker": "release-build",
+              "free": {
+                "cpu": 2,
+                "memoryMB": 3656
+              },
+              "need": {
+                "cpu": 2,
+                "memoryMB": 3072
+              }
+            }
+          },
+          {
+            "name": "docs",
+            "repo": "example-org/docs",
+            "weight": 1,
+            "priority": 7,
+            "assigned": 1,
+            "runners": 0,
+            "busy": 0,
+            "waiting": 1,
+            "waitingSince": "2026-11-09T11:58:00Z",
+            "failures": 2,
+            "retryAt": "2026-11-09T12:04:00Z",
+            "hold": {
+              "name": "docs",
+              "waiting": 1,
+              "effective": 7,
+              "reason": "backoff",
+              "free": {
+                "cpu": 2,
+                "memoryMB": 3656
+              },
+              "need": {
+                "cpu": 1,
+                "memoryMB": 1024
+              }
+            }
+          }
+        ],
+        "skipped": {
+          "gpu-smoke": "needs gpu"
+        },
+        "overrides": [
+          {
+            "id": "release",
+            "classes": [
+              "release-build"
+            ],
+            "priority": 1,
+            "exclusive": true,
+            "until": "2026-11-09T15:00:00Z",
+            "by": "release manager",
+            "why": "release 2.4 goes out today"
+          }
+        ],
+        "time": "2026-11-09T11:59:55Z",
+        "update": {
+          "state": "current",
+          "target": "v1.1.0",
+          "time": "2026-11-07T12:00:00Z",
+          "compared": {
+            "version": "v1.2.0",
+            "newer": true
+          }
+        }
+      }
+    },
+    {
+      "name": "gpu-1",
+      "status": "lost",
+      "lastSeen": "2026-11-09T11:50:00Z",
+      "state": {
+        "host": "gpu-1",
+        "lifetime": "temporary",
+        "version": "v1.2.0",
+        "schedulerVersion": "abc1234",
+        "accepting": true,
+        "capacity": {
+          "cpus": 16,
+          "memoryMB": 64000,
+          "gpus": [
+            "nvidia"
+          ]
+        },
+        "budget": {
+          "cpu": 12,
+          "memoryMB": 48000
+        },
+        "used": {
+          "cpu": 4,
+          "memoryMB": 16384
+        },
+        "classes": [
+          {
+            "name": "gpu-smoke",
+            "repo": "example-org/app",
+            "weight": 4,
+            "priority": 3,
+            "assigned": 1,
+            "runners": 1,
+            "busy": 1,
+            "waiting": 0,
+            "offline": {
+              "since": "2026-11-09T11:40:00Z",
+              "reason": "GitHub refuses the token"
+            },
+            "runnerList": [
+              {
+                "name": "gpu-smoke-gpu-1-19c2",
+                "started": "2026-11-09T11:10:00Z",
+                "busy": true
+              }
+            ]
+          }
+        ],
+        "time": "2026-11-09T11:50:00Z"
+      }
+    },
+    {
+      "name": "laptop-1",
+      "status": "left",
+      "lastSeen": "2026-11-09T10:00:00Z",
+      "state": {
+        "host": "laptop-1",
+        "lifetime": "temporary",
+        "version": "v1.2.0",
+        "schedulerVersion": "abc1234",
+        "accepting": false,
+        "until": "2026-11-09T18:00:00Z",
+        "capacity": {
+          "cpus": 4,
+          "memoryMB": 7800,
+          "gpus": []
+        },
+        "budget": {
+          "cpu": 2,
+          "memoryMB": 3900
+        },
+        "used": {
+          "cpu": 0,
+          "memoryMB": 0
+        },
+        "classes": [],
+        "time": "2026-11-09T10:00:00Z",
+        "leaving": true
+      }
+    }
+  ]
+}

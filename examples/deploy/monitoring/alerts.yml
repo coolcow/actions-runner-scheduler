@@ -1,0 +1,49 @@
+# Alert rules for the overview's metrics. Prometheus evaluates them; to be told, add an
+# Alertmanager (or use Grafana's alerting on the same queries). Tune the times to your jobs.
+groups:
+  - name: runner-scheduler
+    rules:
+      - alert: RunnerSchedulerHostLost
+        expr: runner_scheduler_host_status{status="lost"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }} stopped reporting"
+          description: "A permanent node, or one that ran jobs, has not reported to the overview for 5 minutes."
+
+      - alert: RunnerSchedulerJobsWaitLong
+        expr: runner_scheduler_class_oldest_wait_seconds > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jobs of {{ $labels.class }} on {{ $labels.host }} wait for more than 30 minutes"
+          description: "The overview page says why they wait (runner_scheduler_class_held has the reason)."
+
+      - alert: RunnerSchedulerClassOffline
+        expr: runner_scheduler_class_offline == 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.class }} on {{ $labels.host }} does not reach GitHub"
+          description: "No job arrives for the class: an expired key or token, a repository the GitHub App cannot see, or a network fault."
+
+      - alert: RunnerSchedulerRunnerStartsFail
+        expr: runner_scheduler_class_start_failures >= 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Runners of {{ $labels.class }} on {{ $labels.host }} fail to start"
+          description: "{{ $value }} failed starts in a row. The node's log says why (image, Docker, memory)."
+
+      - alert: RunnerSchedulerMetricsMissing
+        expr: up{job="runner-scheduler"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus cannot read the overview's metrics"
+          description: "The overview is down, or the token in secrets/api-token was revoked."

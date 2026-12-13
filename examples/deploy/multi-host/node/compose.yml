@@ -1,0 +1,44 @@
+# One node that runs runners (docs/deployment.md "Several nodes"); repeat on every node.
+# It opens no port to the outside: it calls the overview over HTTPS and GitHub, nothing calls it.
+#
+#   cp host.example.json host.json         # its name and the overview's address
+#   cp env.example .env && chmod 600 .env  # its own token, from the overview
+#   docker compose up -d
+#
+# It needs no GitHub key and no GitHub token: it signs in through the coordinator with its
+# node token ("githubApp": {"viaOverview": true}), and reads its classes from there.
+name: ars
+
+services:
+  scheduler:
+    image: ghcr.io/coolcow/actions-runner-scheduler:${TAG:-main}
+    restart: always
+    # Stopping the scheduler stops no job.
+    stop_grace_period: 10s
+    environment:
+      RUNNER_SCHEDULER_REPORT_TOKEN: ${NODE_TOKEN:?set NODE_TOKEN in .env}
+      # Only for updates from a private registry (docs/updates.md).
+      RUNNER_SCHEDULER_REGISTRY_TOKEN: ${REGISTRY_TOKEN:-}
+    volumes:
+      # The scheduler starts runner containers next to itself: it is root on this node.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./host.json:/etc/actions-runner-scheduler/host.json:ro
+      # The last configuration it read from the coordinator: a few kilobytes. With it the
+      # node starts while the coordinator is away.
+      - state:/var/lib/actions-runner-scheduler
+    # GET /status on this node only (statusAddr in its configuration).
+    ports:
+      - "127.0.0.1:${STATUS_PORT:-8095}:8095"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/actions-runner-scheduler", "-config", "/etc/actions-runner-scheduler/host.json", "-health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  state:

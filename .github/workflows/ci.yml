@@ -1,0 +1,194 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Mondays: a vulnerability that became known since the last push shows up without one.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Format, vet, tests
+    # Every job of this repository runs on GitHub-hosted runners, never on self-hosted ones:
+    # pull requests come from anyone, and no runner of ours may run their code.
+    # scripts/check.sh lint fails if a workflow asks for anything else.
+    runs-on: ubuntu-latest
+    # Queue time does not count; 30 min covers a first run with an empty Go cache on a busy host.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A self-hosted runner class keeps the Go caches in Docker volumes; the GitHub cache
+          # would only add a download and an upload there.
+          cache: ${{ runner.environment == 'github-hosted' }}
+      # Same command as the pre-commit hook (.githooks/pre-commit); staticcheck runs here too.
+      - name: Format, tidy, vet, staticcheck
+        run: scripts/check.sh lint
+      - name: Unit tests of both modules, example configuration
+        run: scripts/check.sh test
+
+  lint:
+    name: Static analysis, known vulnerabilities, private data
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every commit of the push or pull request is checked
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # The tools are no dependencies of the project: they run from the module proxy, in the
+      # versions named here, which Renovate raises (renovate.json).
+      - name: Known vulnerabilities in what the code calls
+        run: scripts/check.sh vuln
+      # Secrets, and the maintainer's private words from the secret PRIVATE_PATTERNS (empty for
+      # pull requests from forks, which then get the secret check only). It prints where, never
+      # what.
+      - name: No secrets or private data
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scripts/private-check.sh
+          # Author, committer and message of every new commit, too.
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BASE"; then
+            scripts/private-check.sh commits "$BASE..$HEAD"
+          else
+            scripts/private-check.sh commits "$HEAD"
+          fi
+
+  arm64:
+    name: Tests on arm64
+    # Real arm64 hardware, not emulation: the images are published for linux/arm64 too, so the
+    # code runs here once on that architecture. GitHub-hosted (free for
+    # public repositories, billed minutes for private ones).
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Unit tests of both modules, example configuration
+        run: |
+          test "$(go env GOARCH)" = arm64
+          scripts/check.sh test
+
+  images:
+    name: Images build and start${{ matrix.arch == 'arm64' && ' on arm64' || '' }}
+    # Needs Docker; GitHub-hosted like every job. Once on amd64 and once on
+    # real arm64 hardware: the published images are both, and each must start where it runs.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # scripts/versions.sh needs the history for SCHEDULER_VERSION.
+          fetch-depth: 0
+      - name: Build the four images
+        run: |
+          export $(scripts/versions.sh)
+          docker build --build-arg VERSION --build-arg SCHEDULER_VERSION -t scheduler:ci .
+          docker build --build-arg VERSION --build-arg SCHEDULER_VERSION -f Dockerfile.view -t view:ci .
+          docker build --build-arg VERSION --build-arg SCHEDULER_VERSION -f Dockerfile.updater -t updater:ci .
+          docker build --build-arg VERSION -t mcp:ci examples/mcp
+      - name: The images are built for this machine
+        run: test "$(docker image inspect -f '{{.Architecture}}' scheduler:ci)" = "${{ matrix.arch }}"
+      # The image workflow cross-builds arm64 on amd64; that path has to succeed too.
+      - name: The four images cross-build for arm64
+        if: matrix.arch == 'amd64'
+        run: |
+          export $(scripts/versions.sh)
+          docker buildx create --use --driver docker-container --name multi >/dev/null
+          for spec in "Dockerfile ." "Dockerfile.view ." "Dockerfile.updater ." "examples/mcp/Dockerfile examples/mcp"; do
+            set -- $spec
+            docker buildx build --platform linux/arm64 --build-arg VERSION --build-arg SCHEDULER_VERSION -f "$1" "$2"
+          done
+          docker buildx use default
+      - name: The updater image has Docker with Compose
+        run: |
+          docker run --rm --entrypoint docker updater:ci compose version
+          (docker run --rm updater:ci -h 2>&1 || true) | grep -q -- -updater
+      - name: The scheduler image reads a configuration
+        run: |
+          docker run --rm -v "$PWD/examples/host.json:/etc/actions-runner-scheduler/host.json:ro" \
+            scheduler:ci -config /etc/actions-runner-scheduler/host.json -check
+      # End to end without machines: the overview's demo, its REST API, and the MCP server as a
+      # client of that API, each from its image.
+      - name: Overview, REST API and MCP server answer
+        run: |
+          config="$PWD/examples/view-api.json:/etc/actions-runner-scheduler/view.json:ro"
+          docker network create ci
+          # /tmp for the demo's made-up settings, as in compose.view.yml: the login sends the
+          # page's settings to the overview, which keeps them itself in the demo.
+          docker run -d --name view --network ci -e RUNNER_SCHEDULER_REPORT_TOKEN=ci -v "$config" --tmpfs /tmp:size=1m \
+            view:ci -view /etc/actions-runner-scheduler/view.json -demo
+          docker run -d --name mcp --network ci -p 127.0.0.1:8081:8080 -e RUNNER_SCHEDULER_API_URL=http://view:8080 mcp:ci
+          token=$(docker run --rm -e RUNNER_SCHEDULER_REPORT_TOKEN=ci -v "$config" \
+            view:ci -view /etc/actions-runner-scheduler/view.json -api-token ci)
+          up=no
+          for _ in $(seq 1 30); do
+            if docker exec view /actions-runner-scheduler -probe http://127.0.0.1:8080/healthz 2>/dev/null &&
+               docker exec mcp /runner-scheduler-mcp -probe http://127.0.0.1:8080/healthz 2>/dev/null; then up=yes; break; fi
+            sleep 1
+          done
+          answer=$(curl -sS http://127.0.0.1:8081/mcp -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}' || true)
+          if [ "$up" != yes ] || ! echo "$answer" | grep -q "host build-1: ok"; then
+            echo "up: $up"; echo "answer: $answer"; docker logs view; docker logs mcp
+            exit 1
+          fi
+      # The optional login of compose.view.yml (login/Caddyfile) in front of the same overview: the
+      # page only with the password, programs with their own token past it.
+      - name: The login keeps the page and lets programs through
+        run: |
+          docker compose -f compose.view.yml --profile login config -q
+          image=$(docker compose -f compose.view.yml --profile login config --images | grep caddy)
+          config="$PWD/examples/view-api.json:/etc/actions-runner-scheduler/view.json:ro"
+          token=$(docker run --rm -e RUNNER_SCHEDULER_REPORT_TOKEN=ci -v "$config" \
+            view:ci -view /etc/actions-runner-scheduler/view.json -api-token ci)
+          # The coordinator beside it, with the example's settings but without its GitHub App.
+          jq 'del(.githubApp)' examples/view-api.json > "$RUNNER_TEMP/coordinator.json"
+          docker run -d --name coordinator --network ci -e RUNNER_SCHEDULER_REPORT_TOKEN=ci \
+            -v "$RUNNER_TEMP/coordinator.json:/etc/actions-runner-scheduler/view.json:ro" --read-only \
+            --tmpfs /var/lib/actions-runner-scheduler:uid=65534,gid=65534 \
+            view:ci -coordinator /etc/actions-runner-scheduler/view.json
+          hash=$(docker run --rm "$image" caddy hash-password --plaintext ci)
+          docker run -d --name login --network ci -p 127.0.0.1:8443:443 \
+            -e LOGIN_SITE=localhost -e LOGIN_USER=ci -e LOGIN_PASSWORD_HASH="$hash" \
+            -v "$PWD/login/Caddyfile:/etc/caddy/Caddyfile:ro" --read-only --tmpfs /tmp --tmpfs /data --tmpfs /config \
+            --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges "$image"
+          code() { curl -sk -o /dev/null -w '%{http_code}' "$@" || true; }
+          for _ in $(seq 1 30); do [ "$(code https://localhost:8443/healthz)" = 200 ] && break; sleep 1; done
+          got="$(code https://localhost:8443/) $(code -u ci:ci https://localhost:8443/) $(code -u ci:no https://localhost:8443/api/hosts)"
+          got="$got $(code https://localhost:8443/healthz) $(code -H "Authorization: Bearer $token" https://localhost:8443/api/v1/hosts)"
+          # The machines' endpoints get past the login to the coordinator: no GitHub App here
+          # (404), the configuration wants a machine's token (401). The settings stay behind it.
+          got="$got $(code -X POST https://localhost:8443/api/host/token) $(code https://localhost:8443/api/host/config)"
+          got="$got $(code https://localhost:8443/api/config/hosts) $(code -u ci:ci https://localhost:8443/api/config/hosts)"
+          if [ "$got" != "401 200 401 200 200 404 401 401 200" ]; then
+            echo "got: $got, want: 401 200 401 200 200 404 401 401 200"; docker logs login; docker logs coordinator
+            exit 1
+          fi

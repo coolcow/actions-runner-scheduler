@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid",
+    "message": "classes, repos or hosts are required; priority, exclusive or pause is required"
+  }
+}

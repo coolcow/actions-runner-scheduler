@@ -1,0 +1,65 @@
+{
+  "name": "build-1",
+  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" },
+  "reserveCpus": 2,
+  "reserveMemoryMB": 4096,
+  "externalLoad": { "ignore": ["webapp-ci-*"] },
+  "statusAddr": ":8095",
+  "report": { "url": "https://runners.example.com/api/report" },
+  "overrides": { "repo": "example-org/runner-config" },
+  "update": { "auto": false },
+  "classes": [
+    {
+      "name": "web-e2e",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": ["self-hosted", "linux", "e2e"],
+      "weight": 4,
+      "memoryMB": 6144,
+      "priority": 4,
+      "max": 1,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": ["/home/runner/run.sh"]
+      }
+    },
+    {
+      "name": "web-check",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": ["self-hosted", "linux", "check"],
+      "weight": 1,
+      "memoryMB": 2048,
+      "priority": 6,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": ["/home/runner/run.sh"]
+      }
+    },
+    {
+      "name": "docs",
+      "repo": "https://github.com/example-org/docs",
+      "labels": ["self-hosted", "linux", "docs"],
+      "weight": 1,
+      "memoryMB": 1024,
+      "priority": 7,
+      "agingMinutes": 15,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": ["/home/runner/run.sh"]
+      }
+    },
+    {
+      "name": "release",
+      "repo": "https://github.com/example-org/webapp",
+      "labels": ["self-hosted", "linux", "release"],
+      "weight": 4,
+      "memoryMB": 4096,
+      "priority": 1,
+      "exclusive": true,
+      "runner": {
+        "image": "ghcr.io/actions/actions-runner:latest",
+        "command": ["/home/runner/run.sh"],
+        "volumes": ["/var/run/docker.sock:/var/run/docker.sock"]
+      }
+    }
+  ]
+}
