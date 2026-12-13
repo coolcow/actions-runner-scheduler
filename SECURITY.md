@@ -8,6 +8,15 @@ Please report security problems privately through GitHub's
 issue. You will get an answer
 within a week. Fixes go into the latest version; there are no maintained older branches.
 
+## How the code is checked
+
+Every pull request, every push to `main` and a weekly run check the project on GitHub-hosted
+runners: `govulncheck` for known vulnerabilities in what the Go code calls (CI), CodeQL for
+weaknesses in the Go code and the workflows, and Trivy for known vulnerabilities with a fix in the
+four images (workflow `security.yml`). Dependabot reports vulnerable dependencies and opens a pull
+request with the fix; Renovate keeps dependencies, actions and tools current. Findings appear under
+the repository's Security tab and are fixed through ordinary pull requests.
+
 ## The short version
 
 1. **A runner runs the code of its repository on your node.** The containers and their limits
