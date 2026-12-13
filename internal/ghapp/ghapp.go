@@ -150,6 +150,11 @@ func (a *App) call(ctx context.Context, method, path string, in, out any) error 
 		if resp.StatusCode == http.StatusNotFound {
 			return fmt.Errorf("%w: %s %s: HTTP 404 %s", ErrNotInstalled, method, path, e.Message)
 		}
+		// An installation on selected repositories answers 422 for a token of a repository it
+		// does not include: for the caller the same as an app that is not installed there.
+		if resp.StatusCode == http.StatusUnprocessableEntity && strings.HasSuffix(path, "/access_tokens") {
+			return fmt.Errorf("%w: %s %s: HTTP 422 %s", ErrNotInstalled, method, path, e.Message)
+		}
 		return fmt.Errorf("github app: %s %s: HTTP %d %s", method, path, resp.StatusCode, e.Message)
 	}
 	return json.NewDecoder(bytes.NewReader(raw)).Decode(out)

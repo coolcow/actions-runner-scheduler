@@ -6,6 +6,12 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- **Updates of a public source repository work with a GitHub App on selected repositories:** the
+  updater and the nodes read the releases without a token when the coordinator's App is not
+  installed on the source repository, also where GitHub answers 422 instead of 404.
+
 ## 0.9.2 – 2026-12-13
 
 ### Changed
