@@ -6,6 +6,15 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+## 0.9.2 – 2026-12-13
+
+### Changed
+
+- **New logo:** job lanes around a time line, with a transparent background whose colours
+  follow light and dark mode (page, tab icon and app icons).
+- The page and the MCP server name the project in full, *Actions Runner Scheduler*, with
+  A·R·SCH highlighted. Only the overview page changed: nodes need no update.
+
 ## 0.9.1 – 2026-12-13
 
 ### Changed
