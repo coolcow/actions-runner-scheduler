@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
+	"github.com/coolcow/arsch/internal/ghapp"
 )
 
 // Issuer issues installation tokens of the GitHub App (*ghapp.App).

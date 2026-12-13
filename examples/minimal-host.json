@@ -1,6 +1,6 @@
 {
   "name": "build-1",
-  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" },
+  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/arsch/secrets/github-app.pem" },
   "reserveCpus": 1,
   "reserveMemoryMB": 2048,
   "statusAddr": ":8095",

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
+	"github.com/coolcow/arsch/internal/plan"
 )
 
 // MaxDuration is the longest an override may run, so a forgotten one cannot stick for good.

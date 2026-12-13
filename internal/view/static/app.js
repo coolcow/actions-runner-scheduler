@@ -905,7 +905,7 @@ function navHosts(o, now) {
   markNav(route());
 }
 // The footer links to the project's website, or for a fork or mirror to its own source.
-const ownSource = "https://github.com/coolcow/actions-runner-scheduler", website = "https://coolcow.org/actions-runner-scheduler/";
+const ownSource = "https://github.com/coolcow/arsch", website = "https://arsch.dev/";
 function projectLink(url) {
   if (url === ownSource) return [el("a", { href: website, target: "_blank", rel: "noopener" }, "Project website")];
   return /^https?:\/\//.test(url || "") ? [el("a", { href: url, target: "_blank", rel: "noopener" }, "Source")] : [];
@@ -917,7 +917,7 @@ function render(o) {
   const now = new Date(o.time).getTime();
   $("demo").hidden = !o.demo;
   const versions = [...new Set(o.hosts.map((h) => h.state && h.state.version).filter((v) => v && v !== o.version))];
-  $("foot").replaceChildren(...sep([el("span", { class: "ver" }, "actions-runner-scheduler " + (o.version || "?")),
+  $("foot").replaceChildren(...sep([el("span", { class: "ver" }, "arsch " + (o.version || "?")),
     versions.length ? "nodes on " + versions.join(", ") : "", ...projectLink(o.projectUrl),
     el("a", { href: "https://www.apache.org/licenses/LICENSE-2.0", target: "_blank", rel: "noopener" }, "Apache License 2.0")]));
   $("stamp").textContent = fmtTime.format(new Date(o.time)) + (live ? " · live" : " · every " + o.refreshSeconds + " s");

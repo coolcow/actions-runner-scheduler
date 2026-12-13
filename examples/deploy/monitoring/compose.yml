@@ -5,7 +5,7 @@
 #   mkdir -p secrets
 #   # a read token for Prometheus, printed by the overview (docs/api.md "Tokens"):
 #   docker compose -f ../single-host/compose.yml run --rm --no-deps view \
-#     -view /etc/actions-runner-scheduler/view.json -api-token prometheus > secrets/api-token
+#     -view /etc/arsch/view.json -api-token prometheus > secrets/api-token
 #   chmod 600 secrets/api-token && sudo chown 65534:65534 secrets/api-token
 #   docker compose up -d
 #

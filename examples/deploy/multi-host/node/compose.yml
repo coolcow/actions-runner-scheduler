@@ -11,7 +11,7 @@ name: ars
 
 services:
   scheduler:
-    image: ghcr.io/coolcow/actions-runner-scheduler:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch:${TAG:-v0.9.1}
     restart: always
     # Stopping the scheduler stops no job.
     stop_grace_period: 10s
@@ -22,15 +22,15 @@ services:
     volumes:
       # The scheduler starts runner containers next to itself: it is root on this node.
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./host.json:/etc/actions-runner-scheduler/host.json:ro
+      - ./host.json:/etc/arsch/host.json:ro
       # The last configuration it read from the coordinator: a few kilobytes. With it the
       # node starts while the coordinator is away.
-      - state:/var/lib/actions-runner-scheduler
+      - state:/var/lib/arsch
     # GET /status on this node only (statusAddr in its configuration).
     ports:
       - "127.0.0.1:${STATUS_PORT:-8095}:8095"
     healthcheck:
-      test: ["CMD", "/usr/local/bin/actions-runner-scheduler", "-config", "/etc/actions-runner-scheduler/host.json", "-health"]
+      test: ["CMD", "/usr/local/bin/arsch", "-config", "/etc/arsch/host.json", "-health"]
       interval: 30s
       timeout: 5s
       start_period: 60s

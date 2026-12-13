@@ -1,7 +1,7 @@
 package config
 
 import (
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
+	"github.com/coolcow/arsch/internal/capacity"
 	"slices"
 	"strings"
 	"testing"

@@ -1,5 +1,5 @@
 {
-  "name": "actions-runner-scheduler",
+  "name": "arsch",
   "version": "v1.2.0",
   "schedulerVersion": "abc1234",
   "time": "2026-11-09T12:00:00Z",

@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
+	"github.com/coolcow/arsch/internal/plan"
 )
 
 // externalLoad keeps the measurements of the load outside the runners within a window; the

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 var adminToken = view.APIToken(secret, "ops", view.APIAdmin)

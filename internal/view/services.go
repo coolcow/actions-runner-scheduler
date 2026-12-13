@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/version"
 )
 
 // SelfUpdate is the overview's own update in view.json: an updater in the overview's compose
-// project (actions-runner-scheduler -updater) reports here and updates the overview, the
+// project (arsch -updater) reports here and updates the overview, the
 // coordinator and the MCP server together.
 type SelfUpdate struct {
 	// Updater is the name of the updater's token (view -token <name>); default "updater". Only

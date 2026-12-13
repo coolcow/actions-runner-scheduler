@@ -133,25 +133,25 @@ jobs:
           (docker run --rm updater:ci -h 2>&1 || true) | grep -q -- -updater
       - name: The scheduler image reads a configuration
         run: |
-          docker run --rm -v "$PWD/examples/host.json:/etc/actions-runner-scheduler/host.json:ro" \
-            scheduler:ci -config /etc/actions-runner-scheduler/host.json -check
+          docker run --rm -v "$PWD/examples/host.json:/etc/arsch/host.json:ro" \
+            scheduler:ci -config /etc/arsch/host.json -check
       # End to end without machines: the overview's demo, its REST API, and the MCP server as a
       # client of that API, each from its image.
       - name: Overview, REST API and MCP server answer
         run: |
-          config="$PWD/examples/view-api.json:/etc/actions-runner-scheduler/view.json:ro"
+          config="$PWD/examples/view-api.json:/etc/arsch/view.json:ro"
           docker network create ci
           # /tmp for the demo's made-up settings, as in compose.view.yml: the login sends the
           # page's settings to the overview, which keeps them itself in the demo.
           docker run -d --name view --network ci -e RUNNER_SCHEDULER_REPORT_TOKEN=ci -v "$config" --tmpfs /tmp:size=1m \
-            view:ci -view /etc/actions-runner-scheduler/view.json -demo
+            view:ci -view /etc/arsch/view.json -demo
           docker run -d --name mcp --network ci -p 127.0.0.1:8081:8080 -e RUNNER_SCHEDULER_API_URL=http://view:8080 mcp:ci
           token=$(docker run --rm -e RUNNER_SCHEDULER_REPORT_TOKEN=ci -v "$config" \
-            view:ci -view /etc/actions-runner-scheduler/view.json -api-token ci)
+            view:ci -view /etc/arsch/view.json -api-token ci)
           up=no
           for _ in $(seq 1 30); do
-            if docker exec view /actions-runner-scheduler -probe http://127.0.0.1:8080/healthz 2>/dev/null &&
-               docker exec mcp /actions-runner-scheduler-mcp -probe http://127.0.0.1:8080/healthz 2>/dev/null; then up=yes; break; fi
+            if docker exec view /arsch -probe http://127.0.0.1:8080/healthz 2>/dev/null &&
+               docker exec mcp /arsch-mcp -probe http://127.0.0.1:8080/healthz 2>/dev/null; then up=yes; break; fi
             sleep 1
           done
           answer=$(curl -sS http://127.0.0.1:8081/mcp -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
@@ -166,15 +166,15 @@ jobs:
         run: |
           docker compose -f compose.view.yml --profile login config -q
           image=$(docker compose -f compose.view.yml --profile login config --images | grep caddy)
-          config="$PWD/examples/view-api.json:/etc/actions-runner-scheduler/view.json:ro"
+          config="$PWD/examples/view-api.json:/etc/arsch/view.json:ro"
           token=$(docker run --rm -e RUNNER_SCHEDULER_REPORT_TOKEN=ci -v "$config" \
-            view:ci -view /etc/actions-runner-scheduler/view.json -api-token ci)
+            view:ci -view /etc/arsch/view.json -api-token ci)
           # The coordinator beside it, with the example's settings but without its GitHub App.
           jq 'del(.githubApp)' examples/view-api.json > "$RUNNER_TEMP/coordinator.json"
           docker run -d --name coordinator --network ci -e RUNNER_SCHEDULER_REPORT_TOKEN=ci \
-            -v "$RUNNER_TEMP/coordinator.json:/etc/actions-runner-scheduler/view.json:ro" --read-only \
-            --tmpfs /var/lib/actions-runner-scheduler:uid=65534,gid=65534 \
-            view:ci -coordinator /etc/actions-runner-scheduler/view.json
+            -v "$RUNNER_TEMP/coordinator.json:/etc/arsch/view.json:ro" --read-only \
+            --tmpfs /var/lib/arsch:uid=65534,gid=65534 \
+            view:ci -coordinator /etc/arsch/view.json
           hash=$(docker run --rm "$image" caddy hash-password --plaintext ci)
           docker run -d --name login --network ci -p 127.0.0.1:8443:443 \
             -e LOGIN_SITE=localhost -e LOGIN_USER=ci -e LOGIN_PASSWORD_HASH="$hash" \

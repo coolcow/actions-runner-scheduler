@@ -1,4 +1,4 @@
-module github.com/coolcow/actions-runner-scheduler
+module github.com/coolcow/arsch
 
 go 1.27.5
 

@@ -4,8 +4,8 @@
   "staleSeconds": 60,
   "forgetDays": 7,
   "updates": true,
-  "coordinator": { "dir": "/var/lib/actions-runner-scheduler" },
-  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/actions-runner-scheduler/secrets/github-app.pem" },
+  "coordinator": { "dir": "/var/lib/arsch" },
+  "githubApp": { "clientId": "Iv23liExampleClientId", "privateKeyFile": "/etc/arsch/secrets/github-app.pem" },
   "api": {
     "overrides": {
       "repo": "example-org/runner-config",

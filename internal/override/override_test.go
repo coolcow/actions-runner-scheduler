@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
+	"github.com/coolcow/arsch/internal/plan"
 )
 
 var now = time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
+	"github.com/coolcow/arsch/internal/ghapp"
 )
 
 // The updater asks the overview's token endpoint, not its page.

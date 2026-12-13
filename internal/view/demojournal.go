@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/dispatch"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
+	"github.com/coolcow/arsch/internal/dispatch"
+	"github.com/coolcow/arsch/internal/manager"
 )
 
 // Journal makes up the coordinator's journal from the demo's jobs: where each went and why,

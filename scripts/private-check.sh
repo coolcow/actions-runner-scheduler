@@ -3,7 +3,7 @@
 # maintainer must never publish (real names, private mail addresses, host names of their own
 # network). That second list is private itself, so it is NOT in this repository: it comes from
 #   - the environment variable PRIVATE_PATTERNS (CI: a repository secret of the same name), or
-#   - the file in PRIVATE_PATTERNS_FILE, default ~/.config/actions-runner-scheduler/private-patterns,
+#   - the file in PRIVATE_PATTERNS_FILE, default ~/.config/arsch/private-patterns,
 # one extended regular expression per line (case-insensitive; # starts a comment).
 #
 #   scripts/private-check.sh                 the tracked files, and author and committer of HEAD
@@ -19,7 +19,7 @@ public_patterns='gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|-----BE
 
 patterns="$(mktemp)"
 trap 'rm -f "$patterns"' EXIT
-file="${PRIVATE_PATTERNS_FILE:-$HOME/.config/actions-runner-scheduler/private-patterns}"
+file="${PRIVATE_PATTERNS_FILE:-$HOME/.config/arsch/private-patterns}"
 {
   printf '%s\n' "${PRIVATE_PATTERNS:-}"
   [ -r "$file" ] && cat "$file"

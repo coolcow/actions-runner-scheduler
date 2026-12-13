@@ -18,7 +18,7 @@ import (
 type Self struct {
 	ID string
 	// Image is the ID of its image, which brings the helper's binary and the Docker CLI with
-	// Compose; ImageName the name the compose service runs ("actions-runner-scheduler:local").
+	// Compose; ImageName the name the compose service runs ("arsch:local").
 	Image, ImageName string
 	// Project, Dir, Files and Service come from the labels Docker Compose puts on the container:
 	// the project name, its working directory and compose files on the host, the service name.
@@ -34,15 +34,16 @@ type Self struct {
 // updates. UpdateTargetLabel and UpdateRequestLabel say what it was started for: the version
 // it goes to and the request from the overview page that asked for it.
 const (
-	UpdateLabel        = "actions-runner-scheduler.update"
+	UpdateLabel        = "arsch.update"
 	UpdateTargetLabel  = UpdateLabel + ".target"
 	UpdateRequestLabel = UpdateLabel + ".request"
 	legacyUpdateLabel  = "self-hosted-runner-scheduler.update"
+	v090UpdateLabel    = "actions-runner-scheduler.update"
 )
 
 // Binary is where the scheduler image keeps the scheduler (Dockerfile). The image also answers
 // to the name before the rename, which the schedulers before it start their update helper with.
-const Binary = "/usr/local/bin/actions-runner-scheduler"
+const Binary = "/usr/local/bin/arsch"
 
 // FindSelf inspects the container this process runs in. Docker names a container's host name
 // after its ID, so the host name finds it.
@@ -206,8 +207,8 @@ func ParseUpdateRecord(out []byte, project string) (*UpdateRecord, error) {
 	}
 	c := list[0]
 	// The helper that installed this version was started by the version before; before the
-	// rename its labels began with legacyUpdateLabel.
-	for _, base := range []string{UpdateLabel, legacyUpdateLabel} {
+	// renames its labels began with v090UpdateLabel or legacyUpdateLabel.
+	for _, base := range []string{UpdateLabel, v090UpdateLabel, legacyUpdateLabel} {
 		l := c.Config.Labels
 		if l[base] != project || l[base+".target"] == "" {
 			continue

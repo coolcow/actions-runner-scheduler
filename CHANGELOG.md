@@ -8,6 +8,12 @@ What changed for people who run the scheduler. The format follows
 
 ### Changed
 
+- **New name: arsch** (Actions Runner SCHeduler). The repository is `coolcow/arsch`, the
+  website https://arsch.dev, the images `ghcr.io/coolcow/arsch`, `arsch-view`, `arsch-mcp` and
+  `arsch-updater`, the binary `arsch`, the Go module `github.com/coolcow/arsch`. Coming from
+  0.9.0: switch the image names in your compose files, and move `/etc/actions-runner-scheduler`
+  and `/var/lib/actions-runner-scheduler` to `/etc/arsch` and `/var/lib/arsch` (or mount them
+  there). Running runners and update helpers of 0.9.0 are still adopted by their labels.
 - **The page is live:** the overview pushes every change over Server-Sent Events
   (`GET /api/events`) instead of the page asking every 10 seconds, and nodes report at once when
   a job starts or ends. A reverse proxy must not buffer `/api/events` (Traefik and Caddy don't;

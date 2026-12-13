@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 // staleScaleSets picks the scale sets this host registered for classes it no longer has: names

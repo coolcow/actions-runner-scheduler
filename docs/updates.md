@@ -4,7 +4,7 @@ How nodes, the overview and the coordinator move to a new version without stoppi
 
 ## Nodes
 
-Every commit on `main` is published as `ghcr.io/<owner>/actions-runner-scheduler:<commit>`,
+Every commit on `main` is published as `ghcr.io/<owner>/arsch:<commit>`,
 every release tag also under its name (workflow `image.yml`), for `linux/amd64` and
 `linux/arm64`, with a signed build provenance ([SECURITY.md](../SECURITY.md#the-update-chain)). A node with `update` in its
 `host.json` updates to the version of the overview page, either when someone presses **Update**
@@ -27,7 +27,7 @@ together with a pending request. The node then
    from exactly that commit (its label `org.opencontainers.image.revision`, which the image
    workflow sets);
 4. the helper gives the image the name of the compose service
-   (`actions-runner-scheduler:local`), runs `docker compose up -d --no-build --no-deps` for
+   (`arsch:local`), runs `docker compose up -d --no-build --no-deps` for
    the scheduler alone, and watches the new scheduler for 30 seconds. If its container restarts,
    exits or fails its health check, the helper puts the previous image back.
 
@@ -66,7 +66,7 @@ Things to know before you switch it on:
 
 The overview, the coordinator and the MCP server can keep themselves up to date too, with one
 more small service in their compose project: the **updater**
-(`ghcr.io/<owner>/actions-runner-scheduler-updater`, the scheduler's binary with the Docker
+(`ghcr.io/<owner>/arsch-updater`, the scheduler's binary with the Docker
 CLI). It updates on request (the page's Update button with `"updates": true`, or
 `POST /api/v1/services/update`) and, only if you switch it on, by itself. In `view.json`:
 

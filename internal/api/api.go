@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // OpenAPI is the description of the API (OpenAPI 3.1, JSON), served at GET /api/v1/openapi.json.
@@ -323,7 +323,7 @@ type UpdatesInfo struct {
 }
 
 func (s *Server) getInfo(w http.ResponseWriter, _ *http.Request, c Client) {
-	info := Info{Name: "actions-runner-scheduler", Version: s.meta.Version, SchedulerVersion: s.meta.SchedulerVersion,
+	info := Info{Name: "arsch", Version: s.meta.Version, SchedulerVersion: s.meta.SchedulerVersion,
 		Time: s.Now().UTC().Truncate(time.Second), Client: c, Updates: UpdatesInfo{Enabled: s.updates != nil}}
 	if s.overrides != nil {
 		info.Overrides = OverridesInfo{Enabled: true, Writable: s.writable, MaxDurationSeconds: int(override.MaxDuration / time.Second)}

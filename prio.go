@@ -11,10 +11,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
+	"github.com/coolcow/arsch/internal/override"
 )
 
-const prioUsage = `actions-runner-scheduler prio [-repo owner/repo] [-branch priority] [-path priority.json] <command>
+const prioUsage = `arsch prio [-repo owner/repo] [-branch priority] [-path priority.json] <command>
 
   list                          show the overrides in force
   set -id ID (-classes a,b | -repos owner/repo | -hosts h1,h2) (-priority N | -exclusive | -pause)

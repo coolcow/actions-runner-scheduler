@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 // fakeDocker stands in for the docker CLI: a shell script that appends its arguments to a log
@@ -75,7 +75,7 @@ func TestExtraArgsCanChangeThePidsLimit(t *testing.T) {
 
 func TestRunningListsTheContainersOfAllLabels(t *testing.T) {
 	d, _, calls := fakeDocker(t, `case "$*" in
-  *label=actions-runner-scheduler.class*) echo "check-build-1-ab12 check"; echo "e2e-build-1-cd34 e2e";;
+  *label=arsch.class*) echo "check-build-1-ab12 check"; echo "e2e-build-1-cd34 e2e";;
   *label=self-hosted-runner-scheduler.class*) echo "check-build-1-old2 check";;
   *label=runner-manager.class*) echo "check-build-1-old1 check";;
 esac`)
@@ -86,7 +86,7 @@ esac`)
 	if !slices.Equal(got["check"], []string{"check-build-1-ab12", "check-build-1-old2", "check-build-1-old1"}) || !slices.Equal(got["e2e"], []string{"e2e-build-1-cd34"}) {
 		t.Fatalf("running = %v", got)
 	}
-	if len(calls()) != 3 || !strings.HasPrefix(calls()[0], "ps --filter label=") {
+	if len(calls()) != 4 || !strings.HasPrefix(calls()[0], "ps --filter label=") {
 		t.Fatalf("calls %v", calls())
 	}
 }
@@ -114,7 +114,7 @@ func TestRemoveForcesAndAcceptsAContainerThatIsGone(t *testing.T) {
 
 func TestRemoveCreatedTakesOnlyContainersThatNeverRan(t *testing.T) {
 	d, _, calls := fakeDocker(t, `case "$1 $*" in
-  "ps "*label=actions-runner-scheduler.class*) echo "check-build-1-half";;
+  "ps "*label=arsch.class*) echo "check-build-1-half";;
 esac`)
 	got, err := d.RemoveCreated(context.Background())
 	if err != nil || !slices.Equal(got, []string{"check-build-1-half"}) {
@@ -126,7 +126,7 @@ esac`)
 	}
 	// Nothing left over: no rm at all.
 	d, _, calls = fakeDocker(t, ``)
-	if got, err := d.RemoveCreated(context.Background()); err != nil || got != nil || len(calls()) != 3 {
+	if got, err := d.RemoveCreated(context.Background()); err != nil || got != nil || len(calls()) != 4 {
 		t.Fatalf("removed %v, %v, calls %v", got, err, calls())
 	}
 }
@@ -154,7 +154,7 @@ esac`)
 
 func TestExternalLeavesOutTheRunnersAndIgnoredContainers(t *testing.T) {
 	d, _, _ := fakeDocker(t, `case "$1" in
-  ps) case "$*" in *label=actions-runner-scheduler.class*) echo "check-build-1-ab12 check";; esac;;
+  ps) case "$*" in *label=arsch.class*) echo "check-build-1-ab12 check";; esac;;
   stats) printf 'check-build-1-ab12\t300%%\t2GiB / 8GiB\ndb\t120%%\t1GiB / 8GiB\nproxy\t10%%\t512MiB / 8GiB\n';;
 esac`)
 	cpu, mem, err := d.External(context.Background(), func(n string) bool { return n == "proxy" })
@@ -182,7 +182,7 @@ func TestFindSelfReadsTheInspectOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	self, err := d.FindSelf(context.Background())
-	if err != nil || self.Service != "scheduler" || self.Project != "actions-runner-scheduler" {
+	if err != nil || self.Service != "scheduler" || self.Project != "arsch" {
 		t.Fatalf("self %+v, %v", self, err)
 	}
 	if !strings.HasPrefix(calls()[0], "inspect --type container ") {

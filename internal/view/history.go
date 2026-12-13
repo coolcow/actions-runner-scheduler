@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
+	"github.com/coolcow/arsch/internal/manager"
 )
 
 // The overview keeps the load of every host for HistoryKeep, one sample per HistoryStep, in

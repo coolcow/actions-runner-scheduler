@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/ghapp"
 )
 
 func writeKey(t *testing.T) string {

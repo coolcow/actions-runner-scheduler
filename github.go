@@ -14,10 +14,10 @@ import (
 
 	"github.com/actions/scaleset"
 	"github.com/actions/scaleset/listener"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/version"
 )
 
 // scaleSets is the part of GitHub's runner scale set API the scheduler uses (*scaleset.Client in
@@ -80,7 +80,7 @@ func newGitHub(host *config.Host, s *signIn) *github {
 	g.visible = newVisibility(visibilityClient())
 	retry := scaleset.DefaultRetryConfig()
 	retry.MaxElapsed = requestBudget
-	info := scaleset.SystemInfo{System: "actions-runner-scheduler", Subsystem: "scheduler", Version: version.Get()}
+	info := scaleset.SystemInfo{System: "arsch", Subsystem: "scheduler", Version: version.Get()}
 	if s.broker != nil {
 		// The overview's tokens are for the repositories of this host's classes, and may
 		// register runners there and nothing else.

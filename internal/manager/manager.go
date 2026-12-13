@@ -17,12 +17,12 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/plan"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/version"
 )
 
 // Runtime starts and removes runner containers (runtime.Docker in production).

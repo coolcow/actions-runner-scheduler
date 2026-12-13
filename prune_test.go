@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 func TestStaleScaleSetsAreOnlyThisHostsUnknownOnes(t *testing.T) {

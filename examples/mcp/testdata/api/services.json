@@ -12,17 +12,17 @@
     "services": [
       {
         "name": "coordinator",
-        "image": "ghcr.io/example-org/actions-runner-scheduler-view:latest",
+        "image": "ghcr.io/example-org/arsch-view:latest",
         "version": "0a1b2c3"
       },
       {
         "name": "updater",
-        "image": "ghcr.io/example-org/actions-runner-scheduler-updater:latest",
+        "image": "ghcr.io/example-org/arsch-updater:latest",
         "version": "0a1b2c3"
       },
       {
         "name": "view",
-        "image": "ghcr.io/example-org/actions-runner-scheduler-view:latest",
+        "image": "ghcr.io/example-org/arsch-view:latest",
         "version": "0a1b2c3"
       }
     ],

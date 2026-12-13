@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/central"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/central"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // A machine with coordinator in its host.json hands its classes to the overview once, then follows

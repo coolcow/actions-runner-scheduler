@@ -99,7 +99,7 @@ func (a *api) call(ctx context.Context, token, method, path string, in, out any)
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "actions-runner-scheduler-mcp/"+version)
+	req.Header.Set("User-Agent", "arsch-mcp/"+version)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

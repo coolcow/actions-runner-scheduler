@@ -15,8 +15,8 @@ cp examples/view.json view.json
 echo "RUNNER_SCHEDULER_REPORT_TOKEN=$(openssl rand -hex 32)" > .env && chmod 600 .env   # the overview's secret
 docker compose -f compose.view.yml up -d --build
 # One token per node, for the .env of that node (RUNNER_SCHEDULER_REPORT_TOKEN):
-docker compose -f compose.view.yml exec view /actions-runner-scheduler \
-  -view /etc/actions-runner-scheduler/view.json -token build-1
+docker compose -f compose.view.yml exec view /arsch \
+  -view /etc/arsch/view.json -token build-1
 ```
 
 The page has no login of its own. `--profile login` adds one, Caddy with HTTPS and a password,
@@ -35,7 +35,7 @@ holds no key and no configuration and forwards the nodes' and the settings' requ
 so the nodes need only the overview's address. In `view.json`:
 
 ```json
-"coordinator": { "dir": "/var/lib/actions-runner-scheduler" }
+"coordinator": { "dir": "/var/lib/arsch" }
 ```
 
 and start it with the overview:

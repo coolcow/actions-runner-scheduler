@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 // ErrNotFound: the overview keeps no configuration for that machine.

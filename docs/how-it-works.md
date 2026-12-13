@@ -7,7 +7,7 @@ What a node measures, how the planner decides which runner starts next, and how 
                           ▲            ▲               ▲
                           │ one scale set per class    │
 ┌─────────────────────────┴────────────┴───────────────┴──────────┐
-│ node "build-1"                    actions-runner-scheduler       │
+│ node "build-1"                    arsch       │
 │  measure CPU / memory / GPU  →  budget  →  plan  →  docker run   │
 │                                                                  │
 │  [web-e2e runner]  [web-check runner]  [web-check runner]  …     │

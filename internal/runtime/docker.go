@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 // Label marks every container the scheduler starts; the value is the class name.
-const Label = "actions-runner-scheduler.class"
+const Label = "arsch.class"
 
 // legacyLabels marked the containers of versions before the renames; they are still adopted, so
 // an upgrade leaves their busy runners alone.
-var legacyLabels = []string{"self-hosted-runner-scheduler.class", "runner-manager.class"}
+var legacyLabels = []string{"actions-runner-scheduler.class", "self-hosted-runner-scheduler.class", "runner-manager.class"}
 
 // labels are all labels a container of the scheduler can carry, the current one first.
 func labels() []string { return append([]string{Label}, legacyLabels...) }

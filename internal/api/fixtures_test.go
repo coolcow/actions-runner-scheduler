@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
-	"github.com/coolcow/actions-runner-scheduler/internal/update"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/manager"
+	"github.com/coolcow/arsch/internal/override"
+	"github.com/coolcow/arsch/internal/plan"
+	"github.com/coolcow/arsch/internal/update"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // fixtureServices are the overview's own services: everything on v1.2.0, and v1.3.0 is out.
@@ -27,9 +27,9 @@ func fixtureServices() *view.Services {
 		Coordinator: &view.ServiceVersion{Version: "v1.2.0", Reachable: &ok, Checked: ptr(at(-10 * time.Second))},
 		Updater: &view.UpdaterState{StackReport: update.StackReport{Version: "v1.2.0",
 			Services: []update.Service{
-				{Name: "coordinator", Image: "ghcr.io/example-org/actions-runner-scheduler-view:latest", Version: "0a1b2c3"},
-				{Name: "updater", Image: "ghcr.io/example-org/actions-runner-scheduler-updater:latest", Version: "0a1b2c3"},
-				{Name: "view", Image: "ghcr.io/example-org/actions-runner-scheduler-view:latest", Version: "0a1b2c3"},
+				{Name: "coordinator", Image: "ghcr.io/example-org/arsch-view:latest", Version: "0a1b2c3"},
+				{Name: "updater", Image: "ghcr.io/example-org/arsch-updater:latest", Version: "0a1b2c3"},
+				{Name: "view", Image: "ghcr.io/example-org/arsch-view:latest", Version: "0a1b2c3"},
 			},
 			Available: &update.Available{Version: "v1.3.0", Commit: "1b2c3d4e5f60718293a4b5c6d7e8f90123456789", Checks: update.ChecksRelease, Checked: at(-4 * time.Minute)},
 			Update: update.Status{State: update.Current, Target: "v1.2.0", Message: "updated to v1.2.0", Time: ptr(at(-72 * time.Hour)),

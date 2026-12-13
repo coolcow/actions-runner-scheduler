@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 func TestSleptForTellsStandbyFromSchedulingNoise(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/manager"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/manager"
 )
 
 func TestParseFillsDefaults(t *testing.T) {
@@ -158,7 +158,7 @@ func TestHandlerServesPageDataAndNothingElse(t *testing.T) {
 		h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 		return rec
 	}
-	if rec := get("GET", "/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "actions-runner-scheduler") {
+	if rec := get("GET", "/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "arsch") {
 		t.Fatalf("page %d", rec.Code)
 	}
 	var o Overview

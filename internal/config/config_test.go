@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
+	"github.com/coolcow/arsch/internal/capacity"
 )
 
 const valid = `{"name":"main","reserveCpus":2,"reserveMemoryMB":4096,"classes":[
@@ -110,8 +110,8 @@ func TestUpdateGetsDefaultsAndNeedsAReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := h.Update
-	if !u.Auto || u.Repo != "coolcow/actions-runner-scheduler" || u.TokenEnv != "GITHUB_RUNNER_ACCESS_TOKEN" ||
-		u.Image != "ghcr.io/coolcow/actions-runner-scheduler" || u.RegistryTokenEnv != "RUNNER_SCHEDULER_REGISTRY_TOKEN" {
+	if !u.Auto || u.Repo != "coolcow/arsch" || u.TokenEnv != "GITHUB_RUNNER_ACCESS_TOKEN" ||
+		u.Image != "ghcr.io/coolcow/arsch" || u.RegistryTokenEnv != "RUNNER_SCHEDULER_REGISTRY_TOKEN" {
 		t.Fatalf("defaults: %+v", u)
 	}
 	for _, bad := range []string{

@@ -18,9 +18,9 @@ name: ars-coordinator
 
 services:
   coordinator:
-    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.9.1}
     restart: unless-stopped
-    command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
+    command: ["-coordinator", "/etc/arsch/view.json"]
     environment:
       RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
     ports:
@@ -33,12 +33,12 @@ services:
     mem_limit: 64m
     pids_limit: 256
     volumes:
-      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
-      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      - ./view.json:/etc/arsch/view.json:ro
+      - ./secrets:/etc/arsch/secrets:ro
       # A few kilobytes: each node's configuration with its last 20 versions. Back it up.
-      - coordinator:/var/lib/actions-runner-scheduler
+      - coordinator:/var/lib/arsch
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8081/healthz"]
+      test: ["CMD", "/arsch", "-probe", "http://127.0.0.1:8081/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s

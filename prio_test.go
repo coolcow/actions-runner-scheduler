@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/override"
+	"github.com/coolcow/arsch/internal/override"
 )
 
 func TestPrioSetListClear(t *testing.T) {

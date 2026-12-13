@@ -35,9 +35,9 @@ services:
   # loopback interface: put a login in front of it before anyone else reaches it.
   view:
     <<: *hardened
-    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.9.1}
     restart: unless-stopped
-    command: ["-view", "/etc/actions-runner-scheduler/view.json"]
+    command: ["-view", "/etc/arsch/view.json"]
     environment:
       # The overview's secret: every node token and API token is derived from it.
       RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
@@ -47,10 +47,10 @@ services:
       # 127.0.0.1 keeps the page on this node. Never 0.0.0.0 without a login in front.
       - "${VIEW_PORT:-127.0.0.1:8080}:8080"
     volumes:
-      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
+      - ./view.json:/etc/arsch/view.json:ro
     networks: [scheduler]
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/arsch", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -60,19 +60,19 @@ services:
   # published port; only the overview reaches it, over the network "scheduler".
   coordinator:
     <<: *hardened
-    image: ghcr.io/coolcow/actions-runner-scheduler-view:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.9.1}
     restart: unless-stopped
-    command: ["-coordinator", "/etc/actions-runner-scheduler/view.json"]
+    command: ["-coordinator", "/etc/arsch/view.json"]
     environment:
       RUNNER_SCHEDULER_REPORT_TOKEN: ${OVERVIEW_SECRET:?set OVERVIEW_SECRET in .env}
     volumes:
-      - ./view.json:/etc/actions-runner-scheduler/view.json:ro
-      - ./secrets:/etc/actions-runner-scheduler/secrets:ro
+      - ./view.json:/etc/arsch/view.json:ro
+      - ./secrets:/etc/arsch/secrets:ro
       # A few kilobytes: each node's configuration with its last 20 versions.
-      - coordinator:/var/lib/actions-runner-scheduler
+      - coordinator:/var/lib/arsch
     networks: [scheduler]
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler", "-probe", "http://127.0.0.1:8081/healthz"]
+      test: ["CMD", "/arsch", "-probe", "http://127.0.0.1:8081/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -82,7 +82,7 @@ services:
   # each request brings its sender's API token, which it passes on to the overview.
   mcp:
     <<: *hardened
-    image: ghcr.io/coolcow/actions-runner-scheduler-mcp:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-mcp:${TAG:-v0.9.1}
     profiles: [mcp]
     restart: unless-stopped
     depends_on: [view]
@@ -93,7 +93,7 @@ services:
       - "${MCP_PORT:-127.0.0.1:8082}:8080"
     networks: [scheduler]
     healthcheck:
-      test: ["CMD", "/actions-runner-scheduler-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/arsch-mcp", "-probe", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -104,7 +104,7 @@ services:
   # goes back with all of them when one does not stay up. It holds the Docker socket and no
   # port, and starts only when asked for: docker compose --profile updater up -d
   updater:
-    image: ghcr.io/coolcow/actions-runner-scheduler-updater:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch-updater:${TAG:-v0.9.1}
     profiles: [updater]
     restart: unless-stopped
     command: ["-updater", "http://view:8080"]
@@ -124,7 +124,7 @@ services:
   # It needs no GitHub key of its own: it signs in through the coordinator with its
   # node token, and reaches the overview over the network "scheduler", without the proxy.
   scheduler:
-    image: ghcr.io/coolcow/actions-runner-scheduler:${TAG:-v0.9.0}
+    image: ghcr.io/coolcow/arsch:${TAG:-v0.9.1}
     restart: always
     # Stopping the scheduler stops no job.
     stop_grace_period: 10s
@@ -134,12 +134,12 @@ services:
       RUNNER_SCHEDULER_REPORT_TOKEN: ${NODE_TOKEN:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./host.json:/etc/actions-runner-scheduler/host.json:ro
+      - ./host.json:/etc/arsch/host.json:ro
       # The last configuration it read from the coordinator: a few kilobytes.
-      - state:/var/lib/actions-runner-scheduler
+      - state:/var/lib/arsch
     networks: [scheduler]
     healthcheck:
-      test: ["CMD", "/usr/local/bin/actions-runner-scheduler", "-config", "/etc/actions-runner-scheduler/host.json", "-health"]
+      test: ["CMD", "/usr/local/bin/arsch", "-config", "/etc/arsch/host.json", "-health"]
       interval: 30s
       timeout: 5s
       start_period: 60s

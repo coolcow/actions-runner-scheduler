@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // MetricsContentType is the Prometheus text exposition format, version 0.0.4.

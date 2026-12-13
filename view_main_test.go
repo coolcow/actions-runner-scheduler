@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/api"
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
-	"github.com/coolcow/actions-runner-scheduler/internal/view"
+	"github.com/coolcow/arsch/internal/api"
+	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/view"
 )
 
 // serve builds the overview for a configuration and an environment.

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/capacity"
-	"github.com/coolcow/actions-runner-scheduler/internal/plan"
-	"github.com/coolcow/actions-runner-scheduler/internal/version"
+	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/plan"
+	"github.com/coolcow/arsch/internal/version"
 )
 
 // Host is one runner host.
@@ -91,7 +91,7 @@ type Update struct {
 	// tokenEnv; not needed for a public repository).
 	TokenEnv string `json:"tokenEnv"`
 	// Image is the published scheduler image without tag (default
-	// ghcr.io/<owner>/actions-runner-scheduler of Repo); the tag is the version.
+	// ghcr.io/<owner>/arsch of Repo); the tag is the version.
 	Image string `json:"image"`
 	// RegistryTokenEnv names the variable with a token that may pull Image (a private package;
 	// for ghcr.io a classic token with read:packages); default RUNNER_SCHEDULER_REGISTRY_TOKEN.
@@ -273,7 +273,7 @@ func (h *Host) fill() {
 		}
 		if u.Image == "" {
 			owner, _, _ := strings.Cut(u.Repo, "/")
-			u.Image = "ghcr.io/" + strings.ToLower(owner) + "/actions-runner-scheduler"
+			u.Image = "ghcr.io/" + strings.ToLower(owner) + "/arsch"
 		}
 	}
 	if c := h.Central; c != nil {

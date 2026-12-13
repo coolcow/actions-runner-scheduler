@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/coolcow/actions-runner-scheduler/internal/config"
-	"github.com/coolcow/actions-runner-scheduler/internal/ghapp"
+	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/ghapp"
 )
 
 // signIn is how the scheduler signs in to GitHub: as a GitHub App whose key is on this machine,

@@ -11,22 +11,22 @@ import (
 )
 
 const inspected = `[{"Id":"0123456789abcdef","Image":"sha256:feed",
- "Config":{"Image":"actions-runner-scheduler:local","Labels":{
-  "com.docker.compose.project":"actions-runner-scheduler",
+ "Config":{"Image":"arsch:local","Labels":{
+  "com.docker.compose.project":"arsch",
   "com.docker.compose.project.working_dir":"/srv/scheduler",
   "com.docker.compose.project.config_files":"/srv/scheduler/compose.yml",
   "com.docker.compose.service":"scheduler"}},
  "Mounts":[{"Source":"/var/run/docker.sock","Destination":"/var/run/docker.sock"},
-  {"Source":"/srv/scheduler/host.json","Destination":"/etc/actions-runner-scheduler/host.json"}]}]`
+  {"Source":"/srv/scheduler/host.json","Destination":"/etc/arsch/host.json"}]}]`
 
 func TestParseSelfReadsTheComposeLabels(t *testing.T) {
 	s, err := ParseSelf([]byte(inspected))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Project != "actions-runner-scheduler" || s.Dir != "/srv/scheduler" || s.Service != "scheduler" ||
+	if s.Project != "arsch" || s.Dir != "/srv/scheduler" || s.Service != "scheduler" ||
 		!slices.Equal(s.Files, []string{"/srv/scheduler/compose.yml"}) || s.Image != "sha256:feed" ||
-		s.ImageName != "actions-runner-scheduler:local" || s.Socket != "/var/run/docker.sock" {
+		s.ImageName != "arsch:local" || s.Socket != "/var/run/docker.sock" {
 		t.Fatalf("%+v", s)
 	}
 	if _, err := ParseSelf([]byte(strings.ReplaceAll(inspected, "com.docker.compose.service", "x"))); err == nil {
@@ -42,10 +42,10 @@ func TestUpdateArgsKeepTheTokenOutOfTheArguments(t *testing.T) {
 	args := UpdateArgs(s, "RUNNER_SCHEDULER_UPDATE_TOKEN", "abc1234", "r1", []string{"-image", "ghcr.io/example-org/s:abc1234"})
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
-		"run --sig-proxy=false --name actions-runner-scheduler-update",
-		"--label actions-runner-scheduler.update=actions-runner-scheduler",
-		"--label actions-runner-scheduler.update.target=abc1234",
-		"--label actions-runner-scheduler.update.request=r1",
+		"run --sig-proxy=false --name arsch-update",
+		"--label arsch.update=arsch",
+		"--label arsch.update.target=abc1234",
+		"--label arsch.update.request=r1",
 		"-v /var/run/docker.sock:/var/run/docker.sock", "-v /srv/scheduler:/srv/scheduler", "-w /srv/scheduler",
 		"-e RUNNER_SCHEDULER_UPDATE_TOKEN --entrypoint " + Binary + " sha256:feed update -image ghcr.io/example-org/s:abc1234",
 	} {
@@ -66,8 +66,8 @@ func TestUpdateArgsKeepTheTokenOutOfTheArguments(t *testing.T) {
 }
 
 const helperInspected = `[{"State":{"Status":"exited","Running":false,"ExitCode":1,"FinishedAt":"2026-11-09T12:00:30.5Z"},
- "Config":{"Labels":{"actions-runner-scheduler.update":"sched",
-  "actions-runner-scheduler.update.target":"abc1234","actions-runner-scheduler.update.request":"r1"}}}]`
+ "Config":{"Labels":{"arsch.update":"sched",
+  "arsch.update.target":"abc1234","arsch.update.request":"r1"}}}]`
 
 func TestParseUpdateRecord(t *testing.T) {
 	rec, err := ParseUpdateRecord([]byte(helperInspected), "sched")
@@ -85,13 +85,13 @@ func TestParseUpdateRecord(t *testing.T) {
 		t.Fatal(rec, err)
 	}
 	// The helper of the update to the renamed version was started by the version before it.
-	legacy := strings.ReplaceAll(helperInspected, "actions-runner-scheduler.update", "self-hosted-runner-scheduler.update")
+	legacy := strings.ReplaceAll(helperInspected, "arsch.update", "self-hosted-runner-scheduler.update")
 	if rec, err := ParseUpdateRecord([]byte(legacy), "sched"); err != nil || rec == nil || rec.Target != "abc1234" || rec.Request != "r1" {
 		t.Fatal(rec, err)
 	}
 	// A container of that name that is not the helper of this project is no record.
 	for _, other := range []string{
-		strings.Replace(helperInspected, `"actions-runner-scheduler.update":"sched"`, `"actions-runner-scheduler.update":"other"`, 1),
+		strings.Replace(helperInspected, `"arsch.update":"sched"`, `"arsch.update":"other"`, 1),
 		`[{"State":{"Running":false},"Config":{"Labels":null}}]`,
 	} {
 		if rec, err := ParseUpdateRecord([]byte(other), "sched"); err != nil || rec != nil {
@@ -141,7 +141,7 @@ func TestRunUpdateRemovesTheLastRecordFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := calls()
-	if len(got) != 2 || got[0] != "rm -f actions-runner-scheduler-update" || !strings.HasPrefix(got[1], "run --sig-proxy=false --name actions-runner-scheduler-update ") {
+	if len(got) != 2 || got[0] != "rm -f arsch-update" || !strings.HasPrefix(got[1], "run --sig-proxy=false --name arsch-update ") {
 		t.Fatalf("calls %v", got)
 	}
 	if strings.Contains(strings.Join(got, "\n"), "pull-secret") {
