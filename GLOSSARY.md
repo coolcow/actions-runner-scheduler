@@ -1,4 +1,4 @@
-# Glossary: Actions Runner Scheduler (arsch)
+# Glossary: Actions Runner Scheduler (ARSch)
 
 Decides which waiting GitHub Actions job gets room on a self-hosted node, and when to start its
 runner, so that several repositories share a few nodes in priority order without overloading
@@ -9,9 +9,10 @@ them.
 ### The project's name
 
 **Actions Runner Scheduler**:
-The project's name in running text; "the tool" when repeated. Lowercase `arsch` only where it is a
-technical name: the repository, commands, images, the domain.
-_Avoid_: arsch or ARSch in prose, "Actions Runner SCHeduler"
+The project's name in running text; "the tool" when repeated. Where a short name is used in
+text, it is written **ARSch**. Lowercase `arsch` only where it is a technical name: the
+repository, commands, images, the domain.
+_Avoid_: lowercase arsch in prose, ARSCH, "Actions Runner SCHeduler"
 
 ### Nodes and their runners
 

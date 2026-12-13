@@ -1,4 +1,4 @@
-# Actions Runner Scheduler (arsch)
+# Actions Runner Scheduler (ARSch)
 
 **Priority scheduling for self-hosted GitHub Actions runners.** Ephemeral runners for the jobs
 of several repositories start in priority order and only as far as each node's CPU and memory
