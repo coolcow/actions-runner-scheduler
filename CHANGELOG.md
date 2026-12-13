@@ -6,6 +6,8 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+## 0.9.0 – 2026-12-13
+
 The first public version. What it does:
 
 ### Added

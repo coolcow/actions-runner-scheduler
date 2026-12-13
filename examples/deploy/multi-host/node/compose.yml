@@ -11,7 +11,7 @@ name: ars
 
 services:
   scheduler:
-    image: ghcr.io/coolcow/actions-runner-scheduler:${TAG:-main}
+    image: ghcr.io/coolcow/actions-runner-scheduler:${TAG:-v0.9.0}
     restart: always
     # Stopping the scheduler stops no job.
     stop_grace_period: 10s
