@@ -30,6 +30,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read # code scanning reads the run it belongs to
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +61,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read # code scanning reads the run it belongs to
     strategy:
       fail-fast: false
       matrix:

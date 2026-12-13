@@ -10,8 +10,9 @@ The first public version. What it does:
 
 ### Added
 
-- **A scheduler per node** that starts ephemeral runners through runner scale sets, in priority
-  order and only within the node's CPU and memory budget (reserve, offer, external load), with
+- **A service per node** that starts ephemeral runners in priority order and only within the
+  node's CPU and memory budget; on its own it takes its jobs from runner scale sets itself, with
+  the coordinator it runs what the coordinator hands it (reserve, offer, external load), with
   reservation, aging, exclusive classes, burst, time windows and GPU classes. Running jobs are
   never stopped.
 - **Runner hardening by default** (`standard`, `strict`, `off`, per class), a process limit per
