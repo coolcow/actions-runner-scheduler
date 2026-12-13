@@ -1,6 +1,5 @@
 # Claude on issues and pull requests: it answers a comment that mentions @claude, but only from
-# the owner, members and collaborators of this repository, so code and text from strangers
-# never start it. It runs on a GitHub-hosted runner, never on self-hosted ones. Set it up once
+# the owner of this repository, so code and text from anyone else never start it. It runs on a GitHub-hosted runner, never on self-hosted ones. Set it up once
 # with `claude /install-github-app` (it stores CLAUDE_CODE_OAUTH_TOKEN as a repository secret).
 name: Claude
 
@@ -17,8 +16,7 @@ permissions: {}
 jobs:
   claude:
     if: >-
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
-        github.event.comment.author_association || github.event.review.author_association) &&
+      (github.event.comment.author_association || github.event.review.author_association) == 'OWNER' &&
       contains(github.event.comment.body || github.event.review.body, '@claude')
     runs-on: ubuntu-latest
     timeout-minutes: 30
