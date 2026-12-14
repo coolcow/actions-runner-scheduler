@@ -52,6 +52,9 @@ type installSys interface {
 	removeAfterExit(dir string, files []string) error
 	// noEcho hides what is typed on the console until the returned function runs.
 	noEcho() func()
+	// spawn starts exe with args detached from this process and its window, which it outlives,
+	// with its output in the file log (the helper of an update).
+	spawn(exe string, args []string, log string) error
 }
 
 // startupScript starts the node minimized in a window of its own, so that it shows in the

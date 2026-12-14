@@ -218,6 +218,25 @@ func (osInstall) removeAfterExit(dir string, files []string) error {
 	return cmd.Start()
 }
 
+// spawn starts the helper of an update without a console: it outlives the node and its window.
+func (osInstall) spawn(exe string, args []string, log string) error {
+	out, err := os.Create(log) // the log of this update alone
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = filepath.Dir(exe)
+	cmd.Stdout, cmd.Stderr = out, out
+	// DETACHED_PROCESS: no console, so the end of the node's window does not end it; a process
+	// group of its own keeps Ctrl+C in that window from reaching it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000008 | syscall.CREATE_NEW_PROCESS_GROUP, HideWindow: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+
 // noEcho turns off the echo of the console that stdin reads, if it is one.
 func (osInstall) noEcho() func() {
 	const enableEchoInput = 0x0004

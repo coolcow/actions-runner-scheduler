@@ -119,7 +119,7 @@ function updateLine(h, o) {
   const parts = [];
   if (u.state === "failed" && stale) parts.push(el("span", { style: "color:var(--warn)", title: u.message || "" }, "update to " + u.target + " failed: " + (u.message || "unknown error")));
   if (o.updates && stale && h.status === "ok") {
-    const b = el("button", { type: "button", title: "pull the scheduler image of " + o.version + " and restart the scheduler; running jobs keep running" }, "Update to " + o.version);
+    const b = el("button", { type: "button", title: "bring the scheduler to " + o.version + " (the image, or arsch.exe on a Windows node) and restart it; running jobs keep running" }, "Update to " + o.version);
     // The button sits inside a node's row, which is a link to the node's page: the click
     // starts the update and stays on the page.
     b.onclick = async (ev) => {

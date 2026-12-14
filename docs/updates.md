@@ -62,6 +62,27 @@ Things to know before you switch it on:
   commit, and the registry that delivers the image. [SECURITY.md](../SECURITY.md) says what that
   means for who may write to `main`.
 
+### Windows nodes
+
+A Windows node ([windows.md](windows.md)) has no image: the same button, `POST
+/api/v1/hosts/{name}/update` and `auto` replace its `arsch.exe` instead. It needs `update` in its
+configuration like any node, and the page must run a **release**, because only releases carry the
+Windows program. The node
+
+1. checks at GitHub that the release is newer than its own, as above;
+2. downloads `arsch-windows-<arch>.exe` of that release into `C:\arsch\update` and keeps it only
+   if its SHA-256 is the one the release's `SHA256SUMS` names, and if the program says it is
+   that version (`arsch.exe version`);
+3. starts a copy of the program it runs as the helper (`arsch.exe update-exe`, without a window)
+   and ends, as when its window is closed: runners keep running;
+4. the helper keeps the old program as `arsch.exe.old`, puts the new one in place and starts it
+   minimized, as at logon. If it does not run for 30 seconds, the helper puts the old one back
+   (the new one stays as `arsch.exe.failed`) and starts that.
+
+The helper's record is `C:\arsch\update.json`, its log `C:\arsch\update\helper.log`. Only a node
+installed with `arsch.exe install` updates this way. A node on 0.14.0 or older is updated once more
+by hand with `install`.
+
 ## The overview's own update
 
 The overview, the coordinator and the MCP server can keep themselves up to date too, with one

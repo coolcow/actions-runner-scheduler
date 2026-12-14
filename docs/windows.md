@@ -76,7 +76,10 @@ coolcow/arsch`).
    - lists it under the installed apps as "Actions Runner Scheduler node",
    - and starts it (`-no-start`: only at the next logon).
 
-To update, close the node's window and run `install` with the new program. To pause, use the
+To update, press **Update** on the overview, as for any node: with `"update": {}` in its
+configuration the node replaces its own `arsch.exe` with the one of the overview's release and
+goes back if the new one does not start ([updates.md](updates.md#windows-nodes)). By hand: close
+the node's window and run `install` with the new program. To pause, use the
 node's time windows (`schedule`) or a pause override in the overview, or close the window.
 
 **Uninstall** from the installed apps or with `C:\arsch\arsch.exe uninstall` (`-keep-config` keeps
@@ -88,6 +91,5 @@ A runner started just before the node stopped is found again when it starts, by 
 `arsch-runner.json` in its directory; if a node was stopped while a runner ran, what that
 runner's job left behind is stopped only with the runner's process tree.
 
-Not yet on Windows: the node's speed (the coordinator sees it as unmeasured), updates from the
-overview (update with `install`, above), the Actions cache, the disk guard, `externalLoad`, Docker
+Not yet on Windows: the node's speed (the coordinator sees it as unmeasured), the Actions cache, the disk guard, `externalLoad`, Docker
 in a job, a signed program, an icon beside the clock and a service.

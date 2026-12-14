@@ -15,6 +15,7 @@ package update
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -89,7 +90,9 @@ type Updater struct {
 	// orderAuto is Order.Auto of the last order.
 	orderAuto bool
 	tried     map[string]bool
-	wg        sync.WaitGroup
+	// notYet holds versions an update found not ready (ErrNotYet), with when auto may try again.
+	notYet map[string]time.Time
+	wg     sync.WaitGroup
 	// cmp is the last comparison with the overview's build cmpTarget, cmpFailed when the last
 	// try for it failed, and comparing says that one is under way.
 	cmp       *Comparison
@@ -97,6 +100,13 @@ type Updater struct {
 	cmpFailed time.Time
 	comparing bool
 }
+
+// ErrNotYet says that the target is not ready to install yet (a release whose files are still
+// being attached): auto tries it again after notYetAgain, not only after a restart.
+var ErrNotYet = errors.New("not ready yet")
+
+// notYetAgain is how long auto waits after ErrNotYet.
+const notYetAgain = 10 * time.Minute
 
 // compareAgain is how long a failed comparison waits before the next try.
 const compareAgain = 10 * time.Minute
@@ -110,8 +120,8 @@ type Job struct {
 	Request string
 }
 
-// Record is what the last update left on the host (the helper container), read when a
-// scheduler starts.
+// Record is what the last update left on the host (the helper container, or a Windows node's
+// update.json), read when a scheduler starts.
 type Record struct {
 	// Target is the version the update went to; Request the request from the page it answered.
 	Target, Request string
@@ -198,7 +208,8 @@ func (u *Updater) Handle(ctx context.Context, o Order) {
 	// overview; Check would refuse that anyway, but as a failed update.
 	older := u.cmp != nil && u.cmp.Version == o.Version && !u.cmp.Newer
 	pending := u.comparing && u.cmpTarget == o.Version
-	auto := (u.Auto || o.Auto) && differs && !u.tried[o.Version] && !older && !pending
+	waiting := u.now().Before(u.notYet[o.Version])
+	auto := (u.Auto || o.Auto) && differs && !u.tried[o.Version] && !older && !pending && !waiting
 	if !manual && !auto {
 		return
 	}
@@ -214,10 +225,18 @@ func (u *Updater) Handle(ctx context.Context, o Order) {
 	u.wg.Add(1)
 	go func() {
 		defer u.wg.Done()
-		state, msg := u.run(ctx, o, taken)
+		state, msg, err := u.run(ctx, o, taken)
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		end := u.now()
+		if errors.Is(err, ErrNotYet) {
+			// The release is not complete yet: auto tries this version again later.
+			delete(u.tried, o.Version)
+			if u.notYet == nil {
+				u.notYet = map[string]time.Time{}
+			}
+			u.notYet[o.Version] = end.Add(notYetAgain)
+		}
 		u.st.State, u.st.Message, u.st.Time = state, msg, &end
 		if state == Failed {
 			u.Log.Warn("update failed", "target", o.Version, "error", msg)
@@ -268,20 +287,25 @@ func (u *Updater) from() string {
 	return u.Current
 }
 
-func (u *Updater) run(ctx context.Context, o Order, request string) (state, msg string) {
+func (u *Updater) run(ctx context.Context, o Order, request string) (state, msg string, err error) {
 	from := u.from() // "" for a local build: nothing to compare with
 	sha, err := u.Check(ctx, from, o.Version)
 	if err != nil {
-		return Failed, err.Error()
+		return Failed, err.Error(), err
 	}
 	if sha == "" {
-		return Current, "already on " + o.Version
+		return Current, "already on " + o.Version, nil
 	}
-	if err := u.Apply(ctx, Job{Version: o.Version, Commit: sha, Request: request}); err != nil {
-		return Failed, err.Error()
+	err = u.Apply(ctx, Job{Version: o.Version, Commit: sha, Request: request})
+	switch {
+	case errors.Is(err, ErrHandedOver):
+		// A Windows node: its helper finishes the update after this process ended.
+		return Running, err.Error(), nil
+	case err != nil:
+		return Failed, err.Error(), err
 	}
 	// The helper ended well and this process is still here: Compose saw nothing to recreate.
-	return Current, "updated to " + o.Version + "; the container was already up to date"
+	return Current, "updated to " + o.Version + "; the container was already up to date", nil
 }
 
 // Wait waits for a running update (tests).

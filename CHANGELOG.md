@@ -4,6 +4,17 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Windows nodes update from the overview:** the Update button, `POST
+  /api/v1/hosts/{name}/update`, "Update all" and `auto` now work for Windows nodes too. The node
+  downloads `arsch.exe` of the overview's release, checks its SHA-256 and version, and a helper
+  puts it in place, starts it and goes back to the old program if the new one does not start.
+  Running jobs keep running. Set `"update": {}` in the node's configuration and update it once
+  more by hand with `install`; the overview must run a release (docs/updates.md "Windows nodes").
+
 ## 0.14.0 – 2026-12-14
 
 ### Added
