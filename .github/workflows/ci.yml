@@ -103,7 +103,8 @@ jobs:
       - name: Build arsch.exe
         run: go build -o arsch.exe .
       - name: Tests of the Windows parts
-        run: go test ./internal/runtime ./internal/capacity ./internal/config -run "Process|Runner|Unzip|Windows|Job|Memory|Disk|Offer"
+        # The rest of the tests drive the Docker CLI or a Linux /proc and run on Linux only.
+        run: go test ./internal/config ./internal/runtime ./internal/capacity -run "^(TestProcess.*|TestRunnerDist.*|TestUnzip.*|TestWindows.*|TestEachNodeOffersTheKindsItCanStart|TestValidConfigGetsDefaults|TestDiskGuardIsOnWithItsDefaults)$"
       - name: Example Windows configuration
         run: ./arsch.exe -config examples/host-windows.json -check
 

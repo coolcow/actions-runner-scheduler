@@ -11,7 +11,7 @@ func TestDiskGuardIsOnWithItsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := h.Guard()
-	if g == nil || g.MinFree != "10%" || g.TargetFree != "20%" || g.Path != "/var/lib/arsch" {
+	if g == nil || g.MinFree != "10%" || g.TargetFree != "20%" || g.Path != StateDir {
 		t.Fatalf("guard %+v", g)
 	}
 	lo, hi := g.Thresholds()

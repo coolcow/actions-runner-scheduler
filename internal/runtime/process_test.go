@@ -197,7 +197,7 @@ func TestProcessRunnerLivesInItsOwnDirectory(t *testing.T) {
 		t.Fatalf("limits %+v", sys.limits)
 	}
 	dir := filepath.Join(p.Dir, "jobs", "win-a")
-	if !strings.HasPrefix(sys.argv[0], dir) {
+	if script := sys.argv[len(sys.argv)-1]; !strings.HasPrefix(script, dir) || !strings.Contains(script, "run.") {
 		t.Fatalf("argv %v", sys.argv)
 	}
 	running, err := p.Running(ctx)
