@@ -22,7 +22,7 @@ func TestWindowsJobObjectStartsAndStopsTheTree(t *testing.T) {
 	if !sys.alive(id) {
 		t.Fatal("not alive after the start")
 	}
-	if sys.alive(procID{PID: id.PID, Created: id.Created + 1}) {
+	if sys.alive(ProcID{PID: id.PID, Created: id.Created + 1}) {
 		t.Fatal("another process with the same pid counts as the runner")
 	}
 	if err := sys.kill(id); err != nil {

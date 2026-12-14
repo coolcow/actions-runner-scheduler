@@ -104,9 +104,31 @@ jobs:
         run: go build -o arsch.exe .
       - name: Tests of the Windows parts
         # The rest of the tests drive the Docker CLI or a Linux /proc and run on Linux only.
-        run: go test ./internal/config ./internal/runtime ./internal/capacity -run "^(TestProcess.*|TestRunnerDist.*|TestUnzip.*|TestWindows.*|TestEachNodeOffersTheKindsItCanStart|TestValidConfigGetsDefaults|TestDiskGuardIsOnWithItsDefaults)$"
+        run: go test . ./internal/config ./internal/runtime ./internal/capacity -run "^(TestProcess.*|TestRunnerDist.*|TestUnzip.*|TestWindows.*|TestEachNodeOffersTheKindsItCanStart|TestValidConfigGetsDefaults|TestDiskGuardIsOnWithItsDefaults|TestInstall.*|TestUninstall.*)$"
       - name: Example Windows configuration
         run: ./arsch.exe -config examples/host-windows.json -check
+      # For the runner's own user, as a person would: everything goes into C:\arsch, the Startup
+      # folder and HKCU, and uninstall takes all of it away again.
+      - name: Install and uninstall
+        shell: pwsh
+        env:
+          RUNNER_SCHEDULER_REPORT_TOKEN: not-a-real-token
+        run: |
+          ./arsch.exe install -config examples/host-windows.json -no-start
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\arsch.cmd'
+          $app = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\arsch'
+          foreach ($p in 'C:\arsch\arsch.exe', 'C:\arsch\host.json', $startup, $app) {
+            if (-not (Test-Path $p)) { throw "missing after install: $p" }
+          }
+          if ((Get-ItemProperty HKCU:\Environment).RUNNER_SCHEDULER_REPORT_TOKEN -ne $env:RUNNER_SCHEDULER_REPORT_TOKEN) { throw "token not kept" }
+          C:\arsch\arsch.exe uninstall
+          if ($LASTEXITCODE -ne 0) { throw "uninstall failed" }
+          Start-Sleep -Seconds 10
+          foreach ($p in 'C:\arsch', $startup, $app) {
+            if (Test-Path $p) { throw "left after uninstall: $p" }
+          }
+          if ((Get-ItemProperty HKCU:\Environment).RUNNER_SCHEDULER_REPORT_TOKEN) { throw "token left" }
 
   images:
     name: Images build and start${{ matrix.arch == 'arm64' && ' on arm64' || '' }}

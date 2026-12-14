@@ -158,14 +158,14 @@ type fakeSys struct {
 	limits procLimits
 }
 
-func (f *fakeSys) start(dir string, argv, env []string, limits procLimits, _ io.Writer) (procID, error) {
+func (f *fakeSys) start(dir string, argv, env []string, limits procLimits, _ io.Writer) (ProcID, error) {
 	f.next++
 	f.live[f.next] = true
 	f.argv, f.env, f.limits = argv, env, limits
-	return procID{PID: f.next, Created: 42}, nil
+	return ProcID{PID: f.next, Created: 42}, nil
 }
-func (f *fakeSys) alive(id procID) bool { return f.live[id.PID] && id.Created == 42 }
-func (f *fakeSys) kill(id procID) error { delete(f.live, id.PID); return nil }
+func (f *fakeSys) alive(id ProcID) bool { return f.live[id.PID] && id.Created == 42 }
+func (f *fakeSys) kill(id ProcID) error { delete(f.live, id.PID); return nil }
 
 func TestProcessRunnerLivesInItsOwnDirectory(t *testing.T) {
 	var downloads atomic.Int32

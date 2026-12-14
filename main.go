@@ -60,6 +60,22 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && (os.Args[1] == "install" || os.Args[1] == "uninstall") {
+		// A Windows node installs itself for the current user (install.go, docs/windows.md).
+		var err error
+		if os.Args[1] == "install" {
+			err = runInstall(config.StateDir, os.Args[2:], osInstall{}, os.Stdin, os.Stdout)
+		} else {
+			err = runUninstall(config.StateDir, os.Args[2:], osInstall{}, os.Stdout)
+		}
+		if err != nil {
+			if !errors.Is(err, flag.ErrHelp) {
+				fmt.Fprintln(os.Stderr, err)
+			}
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		// The helper container of an update (update.go), started by the scheduler itself.
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -485,6 +501,10 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			}
 		}
 		return nil
+	}
+	if windowsNode {
+		// Tells arsch.exe install and uninstall that the node runs.
+		defer markRunning(config.StateDir)()
 	}
 	log.Info("signing in to GitHub " + auth.describe())
 

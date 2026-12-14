@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	goruntime "runtime"
 	"strconv"
@@ -77,10 +78,10 @@ var jobs = struct {
 	byPID map[int]syscall.Handle
 }{byPID: map[int]syscall.Handle{}}
 
-func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io.Writer) (procID, error) {
+func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io.Writer) (ProcID, error) {
 	job, err := newJob(limits)
 	if err != nil {
-		return procID{}, err
+		return ProcID{}, err
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, log, log
@@ -88,14 +89,14 @@ func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow | createNewProcessGroup, HideWindow: true}
 	if err := cmd.Start(); err != nil {
 		syscall.CloseHandle(job)
-		return procID{}, err
+		return ProcID{}, err
 	}
 	pid := cmd.Process.Pid
 	h, err := syscall.OpenProcess(processSetQuota|processTerminate|processQueryLimitedInfo, false, uint32(pid))
 	if err != nil {
 		_ = cmd.Process.Kill()
 		syscall.CloseHandle(job)
-		return procID{}, fmt.Errorf("open process %d: %w", pid, err)
+		return ProcID{}, fmt.Errorf("open process %d: %w", pid, err)
 	}
 	defer syscall.CloseHandle(h)
 	// The runner only reads its configuration in this moment; its job's processes come later,
@@ -104,13 +105,13 @@ func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io
 	if r, _, err := assignProcessToJobObject.Call(uintptr(job), uintptr(h)); r == 0 {
 		_ = cmd.Process.Kill()
 		syscall.CloseHandle(job)
-		return procID{}, fmt.Errorf("job object: %w", err)
+		return ProcID{}, fmt.Errorf("job object: %w", err)
 	}
 	created, err := creationTime(h)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		syscall.CloseHandle(job)
-		return procID{}, err
+		return ProcID{}, err
 	}
 	jobs.Lock()
 	jobs.byPID[pid] = job
@@ -125,7 +126,7 @@ func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io
 		syscall.CloseHandle(job)
 		jobs.Unlock()
 	}()
-	return procID{PID: pid, Created: created}, nil
+	return ProcID{PID: pid, Created: created}, nil
 }
 
 func newJob(limits procLimits) (syscall.Handle, error) {
@@ -164,7 +165,7 @@ func creationTime(h syscall.Handle) (int64, error) {
 	return created.Nanoseconds(), nil
 }
 
-func (osProcSys) alive(id procID) bool {
+func (osProcSys) alive(id ProcID) bool {
 	h, err := syscall.OpenProcess(processQueryLimitedInfo, false, uint32(id.PID))
 	if err != nil {
 		return false
@@ -178,7 +179,7 @@ func (osProcSys) alive(id procID) bool {
 	return err == nil && created == id.Created
 }
 
-func (s osProcSys) kill(id procID) error {
+func (s osProcSys) kill(id ProcID) error {
 	// The lock spans the call, so the handle cannot be closed and given to another runner's
 	// job object in between.
 	jobs.Lock()
@@ -206,4 +207,12 @@ func (s osProcSys) kill(id procID) error {
 		time.Sleep(200 * time.Millisecond)
 	}
 	return fmt.Errorf("process %d still runs", id.PID)
+}
+
+func selfID() ProcID {
+	id := ProcID{PID: os.Getpid()}
+	if h, err := syscall.GetCurrentProcess(); err == nil {
+		id.Created, _ = creationTime(h)
+	}
+	return id
 }
