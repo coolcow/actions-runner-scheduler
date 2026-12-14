@@ -175,3 +175,36 @@ func TestRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestMatches(t *testing.T) {
+	for _, c := range []struct {
+		pattern, ref string
+		want         bool
+	}{
+		{"*:local", "my-runner:local", true},
+		{"*:local", "registry.example:5000/team/img:local", true},
+		{"*:local", "my-runner:localx", false},
+		{"ghcr.io/example-org/*", "ghcr.io/example-org/tool:1", true},
+		{"ghcr.io/example-org/*", "ghcr.io/other/tool:1", false},
+		{"*tool*", "ghcr.io/example-org/tool:1", true},
+		{"a*b*c", "abc", true},
+		{"a*b*c", "acb", false},
+	} {
+		if got := Matches(c.pattern, c.ref); got != c.want {
+			t.Errorf("Matches(%q, %q) = %v", c.pattern, c.ref, got)
+		}
+	}
+}
+
+func TestKeepPatternsKeepLocalBuilds(t *testing.T) {
+	free := 5 * gB
+	d := &fakeDocker{images: []Image{
+		{Ref: "tool:local", Repository: "tool"}, {Ref: "old:1", Repository: "old"},
+	}, imageSize: map[string]int64{"tool:local": 50 * gB, "old:1": gB}}
+	g := newGuard(&free, d)
+	g.Keep = []string{"*:local"}
+	g.Check(context.Background())
+	if slices.Contains(d.calls, "rm tool:local") || !slices.Contains(d.calls, "rm old:1") {
+		t.Fatalf("calls %v", d.calls)
+	}
+}
