@@ -14,7 +14,7 @@ in December 2026).
 
 - **A separate cache server** (falcondev-oss/github-actions-cache-server, runscaler's
   receiver): dropped. One more container with its own database, configuration and disk to
-  watch, for a homelab that wants one service per node. The scheduler already knows which
+  watch, for a setup that wants one service per node. The scheduler already knows which
   runners should use the cache and when the disk is full.
 - **A runner image of our own** with the patch built in: dropped. Every class would have to
   switch images, and the image would lag behind GitHub's. The patch at start works with the

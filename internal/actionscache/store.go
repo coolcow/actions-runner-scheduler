@@ -34,7 +34,8 @@ type Entry struct {
 // upload is an archive being saved: its blocks, until the job commits them and finalizes.
 type upload struct {
 	Entry
-	blocks    map[string]int64 // block id → size, written but not committed
+	blocks    map[string]block // block id → its file, written but not committed
+	files     int              // block files handed out so far
 	writing   int              // blocks being written now
 	committed bool
 	last      time.Time
@@ -45,8 +46,8 @@ func (u *upload) bytes() int64 {
 		return u.Size
 	}
 	var n int64
-	for _, s := range u.blocks {
-		n += s
+	for _, b := range u.blocks {
+		n += b.size
 	}
 	return n
 }
@@ -76,7 +77,7 @@ const uploadIdle = time.Hour
 //
 //	index.json          the entries
 //	entries/<id>/<n>    the parts of an entry, in order
-//	uploads/<id>/<hex>  the blocks of an upload in progress
+//	uploads/<id>/b<n>   the blocks of an upload in progress, numbered as they arrive
 //
 // An entry's parts are the blocks of its upload, renamed in the committed order, so committing
 // copies nothing and never needs the room twice.
@@ -207,7 +208,7 @@ func (s *Store) Reserve(p Principal, key, version string) (int64, error) {
 	}
 	now := s.Now()
 	u := &upload{Entry: Entry{ID: newID(), Repo: p.Repo, Scope: scope, Key: key, Version: version, Created: now, Used: now},
-		blocks: map[string]int64{}, last: now}
+		blocks: map[string]block{}, last: now}
 	if err := os.MkdirAll(s.uploadDir(u.ID), 0o700); err != nil {
 		return 0, err
 	}
@@ -265,9 +266,15 @@ func (s *Store) dropUploadLocked(u *upload) {
 	_ = os.RemoveAll(s.uploadDir(u.ID))
 }
 
-// blockFile is the file name of a block id: hex, so any id is a safe name ("" is the whole
-// archive).
-func blockFile(id string) string { return fmt.Sprintf("b%x", id) }
+// block is a written block: its file in the upload's directory and its size.
+type block struct {
+	file int
+	size int64
+}
+
+// blockFile is the file name of a block: numbered in the order they arrive, so nothing a
+// client sends ends up in a path.
+func blockFile(n int) string { return fmt.Sprintf("b%06d", n) }
 
 // maxBlockID keeps block ids short, as Azure does (64 bytes before base64).
 const maxBlockID = 128
@@ -285,17 +292,22 @@ func (s *Store) WriteBlock(id int64, blockID string, r io.Reader, n int64) error
 		return ErrNotFound
 	}
 	// A retried block replaces the first try.
-	delete(u.blocks, blockID)
+	if old, ok := u.blocks[blockID]; ok {
+		_ = os.Remove(filepath.Join(s.uploadDir(id), blockFile(old.file)))
+		delete(u.blocks, blockID)
+	}
 	if err := s.makeRoomLocked(n); err != nil {
 		s.mu.Unlock()
 		return err
 	}
 	s.pending += n
 	u.writing++
+	u.files++
+	file := u.files
 	u.last = s.Now()
 	s.mu.Unlock()
 
-	name := filepath.Join(s.uploadDir(id), blockFile(blockID))
+	name := filepath.Join(s.uploadDir(id), blockFile(file))
 	written, err := writeFile(name, r, n)
 
 	s.mu.Lock()
@@ -313,7 +325,11 @@ func (s *Store) WriteBlock(id int64, blockID string, r io.Reader, n int64) error
 		}
 		return err
 	}
-	u.blocks[blockID] = n
+	if old, ok := u.blocks[blockID]; ok {
+		// The same block, sent twice at once: the last one to arrive stays.
+		_ = os.Remove(filepath.Join(s.uploadDir(id), blockFile(old.file)))
+	}
+	u.blocks[blockID] = block{file: file, size: n}
 	u.last = s.Now()
 	if blockID == "" {
 		return s.commitLocked(u, []string{""})
@@ -359,14 +375,14 @@ func (s *Store) commitLocked(u *upload, ids []string) error {
 	dir := s.uploadDir(u.ID)
 	var size int64
 	for i, b := range ids {
-		if err := os.Rename(filepath.Join(dir, blockFile(b)), filepath.Join(dir, partName(i))); err != nil {
+		if err := os.Rename(filepath.Join(dir, blockFile(u.blocks[b].file)), filepath.Join(dir, partName(i))); err != nil {
 			return err
 		}
-		size += u.blocks[b]
+		size += u.blocks[b].size
 	}
-	for b := range u.blocks {
+	for b, blk := range u.blocks {
 		if !seen[b] {
-			_ = os.Remove(filepath.Join(dir, blockFile(b)))
+			_ = os.Remove(filepath.Join(dir, blockFile(blk.file)))
 		}
 	}
 	u.blocks = nil
