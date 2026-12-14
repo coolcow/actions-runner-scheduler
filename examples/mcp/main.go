@@ -119,9 +119,20 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if token == "" {
 		return fail("over stdio the API token comes from RUNNER_SCHEDULER_API_TOKEN, which is empty (-listen serves HTTP instead)")
 	}
+	// The greeting runs beside the stream and is waited for before run returns, so nothing
+	// writes to stderr after the caller took it back.
+	ctx, cancel := context.WithCancel(ctx)
+	greeted := make(chan struct{})
+	defer func() {
+		cancel()
+		<-greeted
+	}()
 	go func() {
+		defer close(greeted)
 		// Said early, where the user of the client finds it; the tools say it again when called.
-		if i, err := s.who(ctx, token); err != nil {
+		if i, err := s.who(ctx, token); ctx.Err() != nil {
+			return
+		} else if err != nil {
 			log.Warn("the overview does not answer for the token in RUNNER_SCHEDULER_API_TOKEN", "api", api.base, "error", err)
 		} else {
 			log.Info("serving MCP over stdio", "api", api.base, "client", i.Client.Name, "level", i.Client.Level, "version", version)
