@@ -96,6 +96,36 @@ runner_scheduler_actions_cache_evictions{host="build-1"} 9
 # HELP runner_scheduler_actions_cache_refused Saves the host's Actions cache refused for want of room, since the scheduler started.
 # TYPE runner_scheduler_actions_cache_refused gauge
 runner_scheduler_actions_cache_refused{host="build-1"} 0
+# HELP runner_scheduler_image_cache_up 1 while the host's image cache works; 0 when the jobs' Docker daemons pull from Docker Hub.
+# TYPE runner_scheduler_image_cache_up gauge
+runner_scheduler_image_cache_up{host="build-1"} 1
+# HELP runner_scheduler_image_cache_max_bytes The most the host's image cache keeps on disk.
+# TYPE runner_scheduler_image_cache_max_bytes gauge
+runner_scheduler_image_cache_max_bytes{host="build-1"} 30000000000
+# HELP runner_scheduler_image_cache_used_bytes What the host's image cache holds now, downloads included.
+# TYPE runner_scheduler_image_cache_used_bytes gauge
+runner_scheduler_image_cache_used_bytes{host="build-1"} 4200000000
+# HELP runner_scheduler_image_cache_disk_free_bytes Free space on the disk of the host's image cache.
+# TYPE runner_scheduler_image_cache_disk_free_bytes gauge
+runner_scheduler_image_cache_disk_free_bytes{host="build-1"} 118000000000
+# HELP runner_scheduler_image_cache_items Layers and manifests in the host's image cache.
+# TYPE runner_scheduler_image_cache_items gauge
+runner_scheduler_image_cache_items{host="build-1"} 96
+# HELP runner_scheduler_image_cache_hits Pulls the host's image cache served, since the scheduler started.
+# TYPE runner_scheduler_image_cache_hits gauge
+runner_scheduler_image_cache_hits{host="build-1"} 880
+# HELP runner_scheduler_image_cache_misses Pulls the host's image cache fetched from Docker Hub, since the scheduler started.
+# TYPE runner_scheduler_image_cache_misses gauge
+runner_scheduler_image_cache_misses{host="build-1"} 74
+# HELP runner_scheduler_image_cache_served_bytes Bytes jobs got from the host's image cache instead of Docker Hub, since the scheduler started.
+# TYPE runner_scheduler_image_cache_served_bytes gauge
+runner_scheduler_image_cache_served_bytes{host="build-1"} 51000000000
+# HELP runner_scheduler_image_cache_evictions Layers the host's image cache removed for room or age, since the scheduler started.
+# TYPE runner_scheduler_image_cache_evictions gauge
+runner_scheduler_image_cache_evictions{host="build-1"} 2
+# HELP runner_scheduler_image_cache_refused Layers the host's image cache passed on without keeping for want of room, since the scheduler started.
+# TYPE runner_scheduler_image_cache_refused gauge
+runner_scheduler_image_cache_refused{host="build-1"} 0
 # HELP runner_scheduler_class_priority Priority in force, overrides included (1 is the highest).
 # TYPE runner_scheduler_class_priority gauge
 runner_scheduler_class_priority{host="build-1",class="release-build",repo="example-org/app"} 1

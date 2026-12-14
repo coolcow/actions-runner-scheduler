@@ -69,7 +69,11 @@ type Host struct {
 	// node instead of at GitHub (docs/actions-cache.md). It belongs to the node (LocalKeys):
 	// the coordinator cannot turn it on or point the runners elsewhere.
 	ActionsCache *ActionsCache `json:"actionsCache,omitempty"`
-	Classes      []Class       `json:"classes"`
+	// ImageCache, when set, keeps the Docker Hub images that the Docker daemons of its jobs
+	// (runner.docker) pull on this node (docs/configuration.md "Image cache"). It belongs to
+	// the node (LocalKeys), like ActionsCache.
+	ImageCache *ImageCache `json:"imageCache,omitempty"`
+	Classes    []Class     `json:"classes"`
 	// Central, when set, takes everything but this node's own settings from the coordinator,
 	// reached through the overview of Report (central.go, docs/coordinator.md "Configure in one place").
 	// In host.json it is "coordinator"; "central", its first name, is still read.
@@ -324,6 +328,9 @@ func (h *Host) fill() {
 	if a := h.ActionsCache; a != nil {
 		a.defaults()
 	}
+	if a := h.ImageCache; a != nil {
+		a.defaults()
+	}
 	classDefaults(h.Classes)
 }
 
@@ -392,6 +399,9 @@ func (h *Host) validate() error {
 	}
 	if a := h.ActionsCache; a != nil {
 		errs = append(errs, a.validate()...)
+	}
+	if a := h.ImageCache; a != nil {
+		errs = append(errs, a.validate(h.ActionsCache)...)
 	}
 	if h.Schedule != nil {
 		if err := h.Schedule.prepare(); err != nil {

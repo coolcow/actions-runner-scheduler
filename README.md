@@ -76,6 +76,9 @@ It is not
 - **An Actions cache on the node,** optional: `actions/cache` and the setup actions save and
   restore on the node's disk instead of at GitHub, per repository and branch as at GitHub, and
   never beyond the size you give it ([Actions cache](docs/actions-cache.md)).
+- **An image cache on the node,** optional: the Docker daemons of the jobs pull Docker Hub's
+  images through the node, so the next job gets them from the disk, within the size you give it
+  ([Image cache](docs/configuration.md#image-cache)).
 - **A single node** needs only its own service, and the overview can run next to it.
 - **Updates from the page:** the Update button tells a node in the answer to its report, and
   the node pulls the new version itself ([Updates](docs/updates.md)).

@@ -11,6 +11,7 @@ import (
 
 	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/imagecache"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -60,6 +61,8 @@ func fixtureHosts() []view.Host {
 		Used:     plan.Budget{CPU: 4, MemoryMB: 6144},
 		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 7_340_032_000, FreeBytes: &cacheFree, MinFreeBytes: 5e9,
 			Entries: 37, Repositories: 2, Hits: 412, Misses: 58, Saves: 61, Evictions: 9},
+		ImageCache: &imagecache.Stats{MaxBytes: 30e9, UsedBytes: 4_200_000_000, FreeBytes: &cacheFree, MinFreeBytes: 5e9,
+			Items: 96, Hits: 880, Misses: 74, Saves: 70, Evictions: 2, ServedBytes: 51_000_000_000},
 		Classes: []manager.ClassStatus{
 			{Name: "release-build", Repo: "example-org/app", Weight: 4, Priority: 1, ConfiguredPriority: &five, Exclusive: true, ActionsCache: true,
 				Overrides: []string{"release"}, Assigned: 1, Runners: 1, Busy: 1,

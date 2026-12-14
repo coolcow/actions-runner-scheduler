@@ -129,6 +129,10 @@ _Avoid_: node weight, node priority (**Weight** and **Priority** mean other thin
 A **Node**'s own store for `actions/cache` and the setup actions' caches, used by the **Classes** that ask for it; it keeps repositories and branches apart as GitHub does and has a fixed size.
 _Avoid_: local cache, cache server, runner cache (a named volume is something else)
 
+**Image cache**:
+A **Node**'s own registry mirror for Docker Hub, which the Docker daemons of its jobs (`runner.docker`) pull through; it keeps only public images, by digest, and has a fixed size.
+_Avoid_: registry, pull-through cache (in prose), image store
+
 **Shared class**:
 A **Class** defined once for all **Nodes**, in the **Coordinator** or in a catalog file.
 

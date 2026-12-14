@@ -4,6 +4,18 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Image cache for Docker in a job:** `"imageCache": {"maxGB": 30}` in a node's `host.json`
+  makes the scheduler a Docker Hub mirror for the Docker daemons of classes with
+  `runner.docker`, so the next job gets its images from the node instead of pulling them
+  again. Only public images are kept; what it cannot serve, the daemon pulls from Docker Hub as
+  before. It never grows past `maxGB`, keeps `minFreeGB` (default 5) free on its disk and drops
+  what nobody pulled for `maxAgeDays` (default 14). The node's page, the REST API (`imageCache`
+  in a host's state) and the metrics (`runner_scheduler_image_cache_*`) show it.
+
 ## 0.11.1 – 2026-12-14
 
 ### Fixed

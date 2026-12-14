@@ -20,6 +20,7 @@ import (
 	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/imagecache"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
 	"github.com/coolcow/arsch/internal/update"
@@ -149,6 +150,8 @@ type Manager struct {
 	StopGrace    time.Duration
 	// CacheStats, when set, is the state of the node's Actions cache for the status.
 	CacheStats func() actionscache.Stats
+	// ImageCacheStats, when set, is the state of the node's image cache for the status.
+	ImageCacheStats func() imagecache.Stats
 	// Release, when set, is asked before an idle runner is removed, so a runner that took a job
 	// in the same moment is never stopped. Set it before Run.
 	Release Release
@@ -860,8 +863,11 @@ type Status struct {
 	Used     plan.Budget  `json:"used"`
 	// ActionsCache is the node's own Actions cache, nil when it has none (docs/actions-cache.md).
 	ActionsCache *actionscache.Stats `json:"actionsCache,omitempty"`
-	Classes      []ClassStatus       `json:"classes"`
-	Skipped      map[string]string   `json:"skipped,omitempty"`
+	// ImageCache is the node's own image cache for the Docker daemons of its jobs, nil when it
+	// has none (docs/configuration.md "Image cache").
+	ImageCache *imagecache.Stats `json:"imageCache,omitempty"`
+	Classes    []ClassStatus     `json:"classes"`
+	Skipped    map[string]string `json:"skipped,omitempty"`
 	// Overrides are the priority overrides in force now (package override).
 	Overrides []override.Override `json:"overrides,omitempty"`
 }
@@ -992,6 +998,10 @@ func (m *Manager) status() Status {
 	if m.CacheStats != nil {
 		cs := m.CacheStats()
 		st.ActionsCache = &cs
+	}
+	if m.ImageCacheStats != nil {
+		is := m.ImageCacheStats()
+		st.ImageCache = &is
 	}
 	if m.external != nil {
 		e := m.external.peak

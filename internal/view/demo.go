@@ -13,6 +13,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/imagecache"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -138,6 +139,8 @@ func (d *Demo) Overview() Overview {
 		Used:      plan.Budget{CPU: 6, MemoryMB: 7680},
 		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 12_400_000_000, FreeBytes: &demoDiskFree, MinFreeBytes: 5e9,
 			Entries: 46, Repositories: 2, Hits: 318, Misses: 41, Saves: 52, Evictions: 7},
+		ImageCache: &imagecache.Stats{MaxBytes: 30e9, UsedBytes: 8_700_000_000, FreeBytes: &demoDiskFree, MinFreeBytes: 5e9,
+			Items: 214, Hits: 1630, Misses: 122, Saves: 118, Evictions: 3, ServedBytes: 96_300_000_000},
 		Classes: []manager.ClassStatus{
 			{Name: "web-e2e", Repo: web, Weight: 3, Hardening: "standard", Priority: 4, Coordinated: true, ActionsCache: true, Assigned: 1, Runners: 1, Busy: 1, RunnerList: []manager.RunnerStatus{
 				runner(now, "web-e2e-build-1-k3x9", 11*time.Minute+run, job(web, "e2e / chromium", 42601337)),

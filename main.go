@@ -451,6 +451,13 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			fmt.Printf("actions cache  up to %g GB in %s, keeps %g GB free on the disk, entries unused for %d days go\n",
 				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
 		}
+		if a := host.ImageCache; a != nil {
+			fmt.Printf("image cache    up to %g GB in %s, keeps %g GB free on the disk, layers unused for %d days go\n",
+				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
+			if !slices.ContainsFunc(offered, func(c config.Class) bool { return c.Runner.Docker != nil }) {
+				fmt.Printf("note     no class has runner.docker: the image cache serves only the Docker daemons of such classes\n")
+			}
+		}
 		for _, cl := range offered {
 			if cl.ActionsCache && host.ActionsCache == nil {
 				fmt.Printf("note     %-20s asks for the actions cache, but this node has none (actionsCache in host.json): GitHub's cache\n", cl.Name)
@@ -509,9 +516,18 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		defer nc.stop()
 		docker.Cache, cache = nc.runners, &nc
 	}
+	var mirror *nodeMirror
+	if a := host.ImageCache; a != nil {
+		nm := startImageCache(ctx, a, docker, log.With("part", "image-cache"))
+		defer nm.stop()
+		docker.Mirror, mirror = nm.daemons, &nm
+	}
 	mgr := manager.New(host, c, docker, jit, log)
 	if cache != nil {
 		mgr.CacheStats = cache.stats
+	}
+	if mirror != nil {
+		mgr.ImageCacheStats = mirror.stats
 	}
 	mgr.Release = release
 	if coord != nil {
@@ -532,8 +548,11 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	go watchDaemons(ctx, docker, log.With("part", "docker"))
 	if host.StatusAddr != "" {
 		var status http.Handler = mgr
-		if cache != nil {
+		switch {
+		case cache != nil:
 			status = notFromRunners(cache.net, mgr)
+		case mirror != nil:
+			status = notFromRunners(mirror.net, mgr)
 		}
 		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
