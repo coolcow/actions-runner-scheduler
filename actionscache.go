@@ -24,7 +24,10 @@ type nodeCache struct {
 	// net is where the scheduler meets the runners.
 	net   runtime.CacheNet
 	stats func() actionscache.Stats
-	stop  func()
+	// shrink gives up the least recently used entries, for the disk guard; nil when the cache
+	// does not work.
+	shrink func(int64) int64
+	stop   func()
 }
 
 // notFromRunners refuses what the runners send to the scheduler through the cache's network
@@ -103,7 +106,7 @@ func startActionsCache(ctx context.Context, a *config.ActionsCache, d runtime.Do
 	}()
 	st := store.Stats()
 	log.Info("actions cache on", "dir", a.Dir, "maxGB", a.MaxGB, "usedBytes", st.UsedBytes, "entries", st.Entries, "url", c.URL)
-	return nodeCache{runners: &c, net: cn, stats: store.Stats, stop: func() {
+	return nodeCache{runners: &c, net: cn, stats: store.Stats, shrink: store.Shrink, stop: func() {
 		cancel()
 		// Calls in flight get the few seconds the scheduler has to stop (compose.yml).
 		sctx, done := context.WithTimeout(context.Background(), 5*time.Second)

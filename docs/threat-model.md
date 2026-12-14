@@ -381,14 +381,19 @@ fail too.
 
 Configuration ([Disk space](deployment.md#disk-space)):
 - A size limit on every container log (the examples set one; `daemon.json` sets it for runners).
-- A limit for the build cache (`builder.gc` in `daemon.json`) and a daily cleanup of unused
-  images (`examples/deploy/maintenance/docker-cleanup.sh`).
+- A limit for the build cache (`builder.gc` in `daemon.json`).
 - Docker's data on a partition of its own, so that a full Docker does not fill the system.
 
 The software: the Docker daemon of a class with `runner.docker` keeps its images and build cache
 in anonymous volumes that are deleted with it when the job ends; every minute the scheduler
 removes daemons whose runner is gone, with their volumes. While a job runs, nothing limits what
 it writes, there or in its runner container.
+
+The software: the node's [disk guard](disk-guard.md), on by default, measures the disk of
+Docker's data every minute and below `minFree` removes leftovers, build cache, unused images
+and Actions cache archives, in that order, until `targetFree` is free. It never removes volumes,
+running containers or the images of the node's classes, so what fills the disk from there or
+from outside Docker stays a matter of the configuration above.
 
 The software: the node's [Actions cache](actions-cache.md) needs a size (`maxGB`), never
 grows past it, keeps `minFreeGB` free on its disk and gives way when the disk fills for other

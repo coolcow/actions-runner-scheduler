@@ -129,6 +129,10 @@ _Avoid_: node weight, node priority (**Weight** and **Priority** mean other thin
 A **Node**'s own store for `actions/cache` and the setup actions' caches, used by the **Classes** that ask for it; it keeps repositories and branches apart as GitHub does and has a fixed size.
 _Avoid_: local cache, cache server, runner cache (a named volume is something else)
 
+**Disk guard**:
+The part of a **Node** that measures the free space of Docker's disk every minute and, below a threshold, cleans up in steps (leftovers, build cache, unused images, the **Actions cache**) until a target is free again.
+_Avoid_: cleanup job, garbage collector (Docker's `builder.gc` is something else)
+
 **Shared class**:
 A **Class** defined once for all **Nodes**, in the **Coordinator** or in a catalog file.
 

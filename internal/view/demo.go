@@ -13,6 +13,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/diskguard"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -138,6 +139,11 @@ func (d *Demo) Overview() Overview {
 		Used:      plan.Budget{CPU: 6, MemoryMB: 7680},
 		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 12_400_000_000, FreeBytes: &demoDiskFree, MinFreeBytes: 5e9,
 			Entries: 46, Repositories: 2, Hits: 318, Misses: 41, Saves: 52, Evictions: 7},
+		Disk: &diskguard.Stats{Path: config.DefaultDiskPath, TotalBytes: 500e9, FreeBytes: demoDiskFree, MinFreeBytes: 50e9, TargetFreeBytes: 100e9,
+			Cleanups: 2, FreedBytes: 96_400_000_000, Last: &diskguard.Cleanup{Start: now.Add(-31 * time.Hour), End: now.Add(-31*time.Hour + 52*time.Second),
+				FreeBefore: 48_700_000_000, FreeAfter: 101_300_000_000, Reached: true, Steps: []diskguard.Step{
+					{Name: diskguard.StepLeftovers, FreedBytes: 3_900_000_000}, {Name: diskguard.StepBuildCache, FreedBytes: 26_100_000_000},
+					{Name: diskguard.StepImages, FreedBytes: 22_600_000_000, Removed: 9}}}},
 		Classes: []manager.ClassStatus{
 			{Name: "web-e2e", Repo: web, Weight: 3, Hardening: "standard", Priority: 4, Coordinated: true, ActionsCache: true, Assigned: 1, Runners: 1, Busy: 1, RunnerList: []manager.RunnerStatus{
 				runner(now, "web-e2e-build-1-k3x9", 11*time.Minute+run, job(web, "e2e / chromium", 42601337)),
@@ -184,6 +190,11 @@ func (d *Demo) Overview() Overview {
 		Speed:     &capacity.Speed{Score: 96.1, MeasuredAt: now.Add(-50 * time.Minute)},
 		Budget:    plan.Budget{CPU: 3, MemoryMB: 2560},
 		Used:      plan.Budget{CPU: 2, MemoryMB: 1536},
+		Disk: &diskguard.Stats{Path: config.DefaultDiskPath, TotalBytes: 120e9, FreeBytes: 9_800_000_000, MinFreeBytes: 12e9, TargetFreeBytes: 24e9,
+			Cleanups: 1, FreedBytes: 6_100_000_000, Last: &diskguard.Cleanup{Start: now.Add(-6 * time.Minute), End: now.Add(-5 * time.Minute),
+				FreeBefore: 3_700_000_000, FreeAfter: 9_800_000_000, Steps: []diskguard.Step{
+					{Name: diskguard.StepLeftovers, FreedBytes: 1_200_000_000}, {Name: diskguard.StepBuildCache, FreedBytes: 2_300_000_000},
+					{Name: diskguard.StepImages, FreedBytes: 2_600_000_000, Removed: 4}}}},
 		Classes: []manager.ClassStatus{
 			{Name: "deploy", Repo: web, Weight: 1, Hardening: "standard", Priority: 1, Assigned: 0,
 				Offline: &manager.Offline{Since: now.Add(-7 * time.Minute), Reason: "GitHub rejected the token (expired, revoked or wrong)"}},

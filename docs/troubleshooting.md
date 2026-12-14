@@ -53,6 +53,8 @@ the same reasons.
 | "the coordinator does not answer" on a class | a coordinated node cannot reach the coordinator | check the coordinator and the node's `report.url` |
 | a job is queued at GitHub, no class shows it | no scale set matches its labels or runner group | compare `runs-on` with the labels of the class |
 | a node is "no report" | a permanent node, or one with running jobs, went silent | check the node and its `report.url` and token |
+| "Disk low" on a node | less than `diskGuard.minFree` is free on Docker's disk; the guard cleans up | if it stays, its last cleanup could not free enough: look for large volumes, logs or files outside Docker ([Disk guard](disk-guard.md)) |
+| "disk not measured" in the log | the guard's `path` does not exist in the scheduler's container | keep the `state` volume of `compose.yml`, or set `diskGuard.path` |
 | a node is amber with "update" | its scheduler differs from the page's | [Updates](updates.md) |
 
 ## Limitations
