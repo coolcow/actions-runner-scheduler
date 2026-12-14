@@ -41,6 +41,8 @@ type coordinated struct {
 	failing bool
 	// push hears of changes of the configuration and the overrides; nil: none.
 	push *pushed
+	// offered are the classes the last poll offered.
+	offered []string
 }
 
 // safetyNet is how often a node reads its configuration and the overrides on its own while the
@@ -189,12 +191,16 @@ func (c *coordinated) poll(ctx context.Context, leaving bool) (dispatch.Answer, 
 			Preference: c.host.PreferenceOf(cl.Name),
 		})
 	}
+	c.offered = c.offered[:0]
+	for _, o := range p.Classes {
+		c.offered = append(c.offered, o.Name)
+	}
 	var a dispatch.Answer
 	err := c.post(ctx, dispatch.PollPath, p, &a)
 	return a, err
 }
 
-// run polls until ctx ends, then signs off so the coordinator hands the waiting jobs on at once.
+// run polls until ctx ends. signOff follows once the starts under way are done.
 func (c *coordinated) run(ctx context.Context) {
 	wait := time.Second
 	for ctx.Err() == nil {
@@ -227,6 +233,12 @@ func (c *coordinated) run(ctx context.Context) {
 		}
 		c.apply(ctx, a)
 	}
+}
+
+// signOff tells the coordinator that the node leaves, so it hands the waiting jobs on at once.
+// It comes after the starts under way are done (manager.Run returned): the coordinator registers
+// no runner of a node that left, and such a start would fail and make its class back off.
+func (c *coordinated) signOff(ctx context.Context) {
 	bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	if _, err := c.poll(bye, true); err != nil {
@@ -239,6 +251,14 @@ func (c *coordinated) apply(ctx context.Context, a dispatch.Answer) {
 	if a.Epoch != c.epoch {
 		// The coordinator started anew: its numbers do too.
 		c.epoch, c.ack = a.Epoch, 0
+	}
+	// A class offered but not in the answer is one the coordinator neither takes nor refuses
+	// yet: this node's configuration is behind, and the node starts anew with the new one in a
+	// moment. Until then it is not taken; without a reason it raises no attention.
+	for _, name := range c.offered {
+		if _, ok := a.Classes[name]; !ok && a.Versions != nil {
+			c.mgr.Disconnected(name, "")
+		}
 	}
 	for name, st := range a.Classes {
 		if _, ok := c.classes[name]; !ok {

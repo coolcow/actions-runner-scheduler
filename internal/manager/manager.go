@@ -657,7 +657,7 @@ func (m *Manager) planStates() []plan.ClassState {
 		if since.IsZero() {
 			since = s.demandSince
 		}
-		if !m.warmAllowed(s) {
+		if !m.warmAllowed(s) || !m.mayRegister(s) {
 			pc.Warm = 0
 		}
 		leaving := 0
@@ -850,6 +850,15 @@ const ReasonWarm = "warm"
 // jobs (its schedule) and the class does not back off after failed starts. The caller holds m.mu.
 func (m *Manager) warmAllowed(s *classState) bool {
 	return s.cfg.Warm > 0 && m.host.Schedule.Open(m.now()) && !m.now().Before(s.retryAt)
+}
+
+// mayRegister reports whether a new warm runner of the class can be registered now. A
+// coordinated class registers its runners through the coordinator, which refuses them until it
+// took the class from this node (Manager.Connected): right after the node started, before its
+// first answer, or while the coordinator refuses the class. Such a start would fail and make the
+// class back off; warm runners that run stay. The caller holds m.mu.
+func (m *Manager) mayRegister(s *classState) bool {
+	return !m.Coordinated[s.cfg.Name] || s.offline == nil
 }
 
 // keepWarm is how many idle runners the class keeps now; the caller holds m.mu.
