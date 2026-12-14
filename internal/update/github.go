@@ -31,11 +31,17 @@ func (g *GitHub) api() string {
 }
 
 func (g *GitHub) get(ctx context.Context, path string, timeout time.Duration) (*http.Response, error) {
+	return g.request(ctx, path, "application/vnd.github+json", timeout)
+}
+
+// request GETs path of the API with the given Accept header. A release asset with
+// application/octet-stream redirects to its storage; the client does not take the token there.
+func (g *GitHub) request(ctx context.Context, path, accept string, timeout time.Duration) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.api()+path, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	token := g.Token
 	if token == "" && g.TokenFunc != nil {

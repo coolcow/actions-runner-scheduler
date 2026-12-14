@@ -24,5 +24,6 @@ func (osInstall) start(string) error                     { return errInstallWind
 func (osInstall) alive(runtime.ProcID) bool              { return false }
 func (osInstall) runners(string) (int, error)            { return 0, errInstallWindowsOnly }
 func (osInstall) removeAfterExit(string, []string) error { return errInstallWindowsOnly }
+func (osInstall) spawn(string, []string, string) error   { return errInstallWindowsOnly }
 
 func (osInstall) noEcho() func() { return func() {} }

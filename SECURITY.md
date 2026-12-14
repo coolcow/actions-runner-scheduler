@@ -107,6 +107,14 @@ the registry that delivers the image. So:
 - If you run your own fork, set `update.repo` and `update.image` to it. The defaults point to
   this project.
 
+A Windows node replaces its `arsch.exe` instead, from the release the overview names: it checks
+the version at GitHub as in 1., keeps the program only if its SHA-256 is the one in the release's
+`SHA256SUMS` and the program says it is that version, and goes back to the previous program when
+the new one does not stay up (as in 3.). Like the images, the program and its checksums come from
+the same GitHub release; whoever can publish a release there can run code on such a node with
+the rights of its user. The provenance is checked by hand: `gh attestation verify
+arsch-windows-amd64.exe --repo <owner>/<repo>`.
+
 The overview's updater (`selfUpdate` in `view.json`) runs the same checks for the overview, the
 coordinator, the MCP server and itself: it takes the version from GitHub (the latest release, or
 with `"follow": "main"` the newest commit on `main` whose checks all passed), never one older

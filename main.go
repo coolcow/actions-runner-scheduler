@@ -7,6 +7,8 @@
 //	arsch -view view.json [-demo]   # overview page of all hosts and its REST API (docs/api.md)
 //	arsch prio list|set|clear       # time-limited priority overrides (prio.go)
 //	arsch update …                  # helper container of an update (update.go)
+//	arsch update-exe …              # helper of a Windows node's update (exeupdate.go)
+//	arsch version                   # print the build
 //	arsch -updater http://view:8080 # the overview's own updater (updater.go)
 //
 // The token comes from the environment variable named in the configuration (tokenEnv). Stopping
@@ -72,6 +74,21 @@ func main() {
 			if !errors.Is(err, flag.ErrHelp) {
 				fmt.Fprintln(os.Stderr, err)
 			}
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		// The build, for the update of a Windows node (exeupdate.go), which asks the new program.
+		fmt.Println(version.Get())
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "update-exe" {
+		// The helper of a Windows node's update (exeupdate.go), started by the node itself.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		if err := runExeHelper(ctx, os.Args[2:], osInstall{}); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return
@@ -424,13 +441,25 @@ var errCatalogChanged = errors.New("the catalog changed")
 // the same process: the scale sets are set up again, and the runners that work are adopted
 // again and keep running.
 func run(path, root string, check bool, log *slog.Logger) error {
+	if windowsNode && !check {
+		// The node file tells arsch.exe install and uninstall, and the helper of an update, that
+		// the node runs: written once per process, at once, and one node per directory.
+		if other := nodeRunning(osInstall{}, config.StateDir); other != "" {
+			return fmt.Errorf("a node runs already in %s (process %s): close its window first", config.StateDir, other)
+		}
+		defer markRunning(config.StateDir)()
+	}
 	for {
 		err := runOnce(path, root, check, log)
-		if !errors.Is(err, errCatalogChanged) {
+		if !errors.Is(err, errCatalogChanged) || quitting.Load() {
 			return err
 		}
 	}
 }
+
+// quitting is set when the node ends for its update (exeupdate.go): a restart for a changed
+// catalog that happens at the same time must not keep it running.
+var quitting atomic.Bool
 
 func runOnce(path, root string, check bool, log *slog.Logger) error {
 	own, err := os.ReadFile(path)
@@ -518,10 +547,6 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			}
 		}
 		return nil
-	}
-	if windowsNode {
-		// Tells arsch.exe install and uninstall that the node runs.
-		defer markRunning(config.StateDir)()
 	}
 	log.Info("signing in to GitHub " + auth.describe())
 
@@ -686,7 +711,12 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		rep := &manager.Reporter{URL: r.URL, Token: token, Interval: time.Duration(r.IntervalSeconds) * time.Second,
 			Log: log.With("part", "report")}
 		if u := host.Update; u != nil && windowsNode {
-			log.Warn("update is ignored: a Windows node is updated by replacing arsch.exe (docs/windows.md)")
+			// Ending the node is how its update goes on: the helper starts the new program.
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			quit := func() { quitting.Store(true); cancel() }
+			rep.Updater = newExeUpdater(ctx, u, auth, path, quit, log.With("part", "update"))
 		} else if u != nil {
 			rep.Updater = newUpdater(ctx, u, auth, docker, log.With("part", "update"))
 		}

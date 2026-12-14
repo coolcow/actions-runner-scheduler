@@ -19,6 +19,8 @@ type fakeInstall struct {
 	live         bool
 	runnersLeft  int
 	later        []string
+	spawned      []string
+	spawnErr     error
 }
 
 func (f *fakeInstall) executable() (string, error) { return f.exe, nil }
@@ -38,6 +40,10 @@ func (f *fakeInstall) start(file string) error      { f.started = file; return n
 func (f *fakeInstall) alive(runtime.ProcID) bool    { return f.live }
 func (f *fakeInstall) runners(string) (int, error)  { return f.runnersLeft, nil }
 func (f *fakeInstall) noEcho() func()               { return func() {} }
+func (f *fakeInstall) spawn(exe string, args []string, _ string) error {
+	f.spawned = append([]string{exe}, args...)
+	return f.spawnErr
+}
 func (f *fakeInstall) removeAfterExit(_ string, files []string) error {
 	f.later = files
 	return nil

@@ -2,6 +2,7 @@
   "name": "win-1",
   "report": { "url": "https://runners.example.com/api/report" },
   "githubApp": { "viaOverview": true },
+  "update": { "auto": false },
   "reserveCpus": 2,
   "reserveMemoryMB": 4096,
   "schedule": { "windows": [{ "days": ["mon", "tue", "wed", "thu", "fri"], "from": "19:00", "to": "07:00" }, { "days": ["sat", "sun"], "from": "00:00", "to": "00:00" }] },
