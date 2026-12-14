@@ -4,6 +4,17 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- **No false alarms after a configuration change:** when a class leaves a node's configuration,
+  the node still offers it for the moment until it starts anew. The coordinator no longer
+  refuses it during that moment (two minutes at most), a coordinated class starts no warm runner
+  before the coordinator took it, and a node signs off only after the starts under way are done.
+  Before, the page showed "Refused" and a "Backoff" of another class for a change that was on
+  its way.
+
 ## 0.15.0 – 2026-12-14
 
 ### Added

@@ -144,6 +144,9 @@ type machine struct {
 	// at once only for versions the machine was not told yet, so a machine that cannot read
 	// them does not poll without pause.
 	told Versions
+	// behindSince is since when the machine's configuration is behind the coordinator's (zero
+	// while it is not): it reads the new one and starts anew with it in a moment.
+	behindSince time.Time
 }
 
 // New creates a coordinator. Listeners of the classes run with ctx; when it ends, they end.
@@ -245,7 +248,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 	m.seen = c.now()
 	m.fresh = len(m.news) == 0
 	m.speed = p.Speed
-	c.offer(m, p.Classes, p.Leaving)
+	c.offer(m, p.Classes, p.Leaving, c.lagging(m, vs, p.Versions))
 	c.settle()
 	if len(m.news) == 0 && wait > 0 && !p.Leaving && !behind {
 		ch := m.wake
@@ -289,8 +292,32 @@ func (c *Coordinator) restart(m *machine, start string) {
 	}
 }
 
-// offer takes the classes a machine offers now.
-func (c *Coordinator) offer(m *machine, offers []Offer, leaving bool) {
+// configGrace is how long a machine whose configuration is behind the coordinator's may still
+// offer the classes of its old one without being refused: it hears of the new one with the
+// answer and starts anew with it within seconds. Refusing meanwhile only raised attention for
+// a change that was on its way (a class taken out of the configuration).
+const configGrace = 2 * time.Minute
+
+// lagging says whether the machine's configuration is behind the coordinator's since less than
+// configGrace. vs are the coordinator's versions, known the machine's; either may be nil. The
+// caller holds c.mu.
+func (c *Coordinator) lagging(m *machine, vs, known *Versions) bool {
+	if vs == nil || known == nil || vs.Config == "" || known.Config == "" || vs.Config == known.Config {
+		m.behindSince = time.Time{}
+		return false
+	}
+	now := c.now()
+	if m.behindSince.IsZero() {
+		m.behindSince = now
+	}
+	return now.Sub(m.behindSince) < configGrace
+}
+
+// offer takes the classes a machine offers now. While lagging (its configuration is behind,
+// Coordinator.lagging), a class its configuration in the coordinator lacks or that differs from
+// the coordinated one is left out without being refused: the machine drops or fixes it when it
+// starts anew with the new configuration.
+func (c *Coordinator) offer(m *machine, offers []Offer, leaving, lagging bool) {
 	old, before := m.offers, m.refused
 	m.offers, m.refused = map[string]Offer{}, map[string]string{}
 	if leaving {
@@ -304,6 +331,10 @@ func (c *Coordinator) offer(m *machine, offers []Offer, leaving bool) {
 	for _, o := range offers {
 		key := o.Key()
 		if known && !allowed[key] {
+			if lagging {
+				c.keepRefused(m, o.Name, before)
+				continue
+			}
 			m.refused[o.Name] = "the machine's configuration in the coordinator has no such class"
 			c.refusedEntry(m, o.Class, before)
 			continue
@@ -326,6 +357,10 @@ func (c *Coordinator) offer(m *machine, offers []Offer, leaving bool) {
 			go c.gh.Listen(lctx, o.Class, &handle{c: c, key: key})
 		}
 		if why := differs(cl.spec, o.Class); why != "" {
+			if lagging {
+				c.keepRefused(m, o.Name, before)
+				continue
+			}
 			if _, had := old[key]; had || m.refused[o.Name] == "" {
 				c.log.Warn("class refused: it differs from the same class of another machine", "host", m.name, "class", o.Name, "differs", why)
 			}
@@ -922,6 +957,14 @@ func (c *Coordinator) Snapshot() Snapshot {
 		s.Machines = append(s.Machines, ms)
 	}
 	return s
+}
+
+// keepRefused leaves a class out while the machine is lagging: a refusal it had stays as it
+// was, so it neither ends nor starts anew in the journal.
+func (c *Coordinator) keepRefused(m *machine, name string, before map[string]string) {
+	if why, ok := before[name]; ok {
+		m.refused[name] = why
+	}
 }
 
 // refusedEntry records that the coordinator refuses a class of a node, once while it does.

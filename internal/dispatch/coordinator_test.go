@@ -483,3 +483,40 @@ func TestPollsCarryTheVersionsAndAChangeWakesThem(t *testing.T) {
 		t.Fatalf("a poll without versions returned after %v", took)
 	}
 }
+
+// A node whose configuration is behind the coordinator's still offers the classes of the old
+// one for a moment: it reads the new one and starts anew within seconds. A class the new one
+// no longer has is not refused (and is no attention for the overview) during configGrace; a
+// node that stays behind longer is refused as before.
+func TestNodeBehindItsConfigurationIsNotRefusedForAMoment(t *testing.T) {
+	c, _, now := newTest(t)
+	c.Allowed = func(string) (map[string]bool, bool) { return map[string]bool{check.Key(): true}, true }
+	c.Versions = func(string) Versions { return Versions{Config: "c2"} }
+	refused := func() int {
+		n := 0
+		for _, e := range c.Journal(0).Entries {
+			if e.Kind == EntryRefused {
+				n++
+			}
+		}
+		return n
+	}
+	poll := func(host, config string) Answer {
+		return c.Poll(context.Background(), host, Poll{Start: "s1", Versions: &Versions{Config: config},
+			Classes: []Offer{{Class: check, Room: 1}, {Class: e2e, Room: 1}}}, 0)
+	}
+	a := poll("a", "c1")
+	if _, ok := a.Classes["e2e"]; ok || refused() != 0 {
+		t.Fatalf("refused while behind: %+v, %d entries", a.Classes, refused())
+	}
+	if _, ok := a.Classes["check"]; !ok {
+		t.Fatalf("check not taken: %+v", a.Classes)
+	}
+	*now = now.Add(configGrace + time.Second)
+	if a := poll("a", "c1"); !strings.Contains(a.Classes["e2e"].Offline, "configuration") || refused() != 1 {
+		t.Fatalf("still behind after the grace: %+v, %d entries", a.Classes, refused())
+	}
+	if a := poll("b", "c2"); !strings.Contains(a.Classes["e2e"].Offline, "configuration") || refused() != 2 {
+		t.Fatalf("up to date: %+v, %d entries", a.Classes, refused())
+	}
+}

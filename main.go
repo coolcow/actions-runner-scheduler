@@ -773,6 +773,9 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	err = mgr.Run(ctx, 30*time.Second)
 	wg.Wait()
+	if coord != nil {
+		coord.signOff(ctx)
+	}
 	if changed.Load() {
 		return errCatalogChanged
 	}

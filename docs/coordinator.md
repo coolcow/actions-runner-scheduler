@@ -126,7 +126,11 @@ scheduling (a changed configuration restarts it; running jobs keep running). Rem
 other nodes with the same labels work side by side: GitHub offers each job to the coordinator's
 scale set or to a node's own one, whichever reports room. All nodes that offer a class to
 the coordinator must give it the same labels and runner group; one that differs is refused for that
-class, and the page shows why. A node's old scale set stays registered at GitHub without a
+class, and the page shows why. A node whose configuration just changed may still offer a class
+the new one no longer has, for the few seconds until it starts anew with it: for two minutes the
+coordinator neither takes nor refuses such a class, and the node starts no warm runner of a class
+the coordinator has not taken, so a change raises no attention on the page. A node that stays
+behind longer is refused as usual. A node's old scale set stays registered at GitHub without a
 listener and gets no jobs; `-prune` removes it once you stay with the coordinator.
 
 ### Faster nodes first

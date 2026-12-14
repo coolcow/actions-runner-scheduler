@@ -344,3 +344,58 @@ func TestTheUpdaterMayOnlyReadItsRepository(t *testing.T) {
 		t.Fatal("without selfUpdate a node called updater is a node like any other")
 	}
 }
+
+// A node whose configuration is behind the coordinator's (a class was just taken out of it)
+// still offers the old classes until it starts anew with the new one. The coordinator neither
+// takes nor refuses the class meanwhile, and the node starts no runner of it, so nothing fails
+// and nothing raises attention.
+func TestNodeBehindItsConfigurationRaisesNoAlarm(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	gh := &coordFake{listeners: map[string]dispatch.Listener{}}
+	coord := dispatch.New(ctx, gh, log)
+	app := dispatch.Class{Name: "e2e", Repo: "https://github.com/example-org/app"}
+	coord.Allowed = func(string) (map[string]bool, bool) { return map[string]bool{app.Key(): true}, true }
+	coord.Versions = func(string) dispatch.Versions { return dispatch.Versions{Config: "new"} }
+	srv := httptest.NewServer(&dispatch.Handler{C: coord, Log: log, Wait: 200 * time.Millisecond,
+		Auth: func(*http.Request) (string, int) { return "a", http.StatusOK }})
+	defer srv.Close()
+
+	raw := `{"name":"a","coordinated":true,"report":{"url":"` + srv.URL + `/api/report"},"classes":[
+	 {"name":"e2e","repo":"https://github.com/example-org/app","labels":["e2e"],"weight":1,"memoryMB":512,"priority":3,"warm":1,"runner":{"image":"i","command":["/run.sh"]}},
+	 {"name":"gone","repo":"https://github.com/example-org/app","labels":["gone"],"weight":1,"memoryMB":512,"priority":3,"warm":1,"runner":{"image":"i","command":["/run.sh"]}}]}`
+	host, err := config.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl, err := newCoordinated(host, "token-of-a", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl.push = newPushed()
+	cl.push.knownConfig = func() string { return "old" }
+	docker := &dockerFake{running: map[string][]string{}}
+	mgr := manager.New(host, capacity.Capacity{CPUs: 4, MemoryMB: 4096}, docker, cl.jit, log)
+	mgr.Release = cl.release
+	mgr.Coordinated = map[string]bool{"e2e": true, "gone": true}
+	cl.mgr = mgr
+	go cl.run(ctx)
+	go func() { _ = mgr.Run(ctx, 50*time.Millisecond) }()
+
+	eventually(t, "a warm runner of e2e", func() bool { return docker.count() == 1 && strings.HasPrefix(docker.names()[0], "e2e-") })
+	time.Sleep(300 * time.Millisecond)
+	if n := docker.count(); n != 1 {
+		t.Fatalf("runners %v: none of the class on its way out", docker.names())
+	}
+	for _, e := range coord.Journal(0).Entries {
+		if e.Kind == dispatch.EntryRefused {
+			t.Fatalf("refused: %+v", e)
+		}
+	}
+	for _, e := range mgr.State().Events {
+		if e.Kind == manager.EventBackoff {
+			t.Fatalf("backoff: %+v", e)
+		}
+	}
+}

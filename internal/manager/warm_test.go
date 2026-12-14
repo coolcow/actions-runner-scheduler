@@ -157,3 +157,26 @@ func TestIdleRunnersTakeNoJobWhileAnotherClassRunsExclusively(t *testing.T) {
 		}
 	}
 }
+
+// A coordinated class keeps warm runners only once the coordinator took it: before the node's
+// first answer (it just started) or while the coordinator refuses the class, the coordinator
+// would refuse the runner's registration, and the failed start would make the class back off.
+func TestCoordinatedClassWarmsOnlyOnceTheCoordinatorTookIt(t *testing.T) {
+	m, rt, _ := newTestHost(t, warmHostJSON)
+	m.Coordinated = map[string]bool{"check": true}
+	ctx := context.Background()
+	m.schedule(ctx)
+	if rt.count("check") != 0 {
+		t.Fatalf("running %v before the coordinator took the class", rt.running)
+	}
+	m.Connected("check")
+	m.schedule(ctx)
+	if rt.count("check") != 2 {
+		t.Fatalf("running %v, want two warm check runners", rt.running)
+	}
+	m.Disconnected("check", "the machine's configuration in the coordinator has no such class")
+	m.schedule(ctx)
+	if c := classStatus(t, m, "check"); c.Failures != 0 {
+		t.Fatalf("status %+v", c)
+	}
+}
