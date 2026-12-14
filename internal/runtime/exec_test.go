@@ -135,7 +135,7 @@ func TestUsageReadsStatsAndTheCgroupFiles(t *testing.T) {
 	d, _, _ := fakeDocker(t, `case "$1" in
   stats) printf 'check-build-1-ab12\t150.5%%\t1GiB / 2GiB\n';;
   exec) case "$*" in
-      *memory.events) printf 'low 0\nhigh 0\nmax 7\n';;
+      *memory.events) printf 'low 0\nhigh 0\nmax 7\noom_kill 2\n';;
       *cpu.max) echo "200000 100000";;
     esac;;
 esac`)
@@ -143,7 +143,7 @@ esac`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Usage{CPUPercent: 150.5, MemoryMB: 1024, MemoryLimitMB: 2048, MemoryMaxEvents: 7, CPUs: 2}
+	want := Usage{CPUPercent: 150.5, MemoryMB: 1024, MemoryLimitMB: 2048, MemoryMaxEvents: 7, OOMKills: 2, CPUs: 2}
 	if got["check-build-1-ab12"] != want {
 		t.Fatalf("usage %+v, want %+v", got["check-build-1-ab12"], want)
 	}

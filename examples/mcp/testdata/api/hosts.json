@@ -91,6 +91,7 @@
             "name": "app-check",
             "repo": "example-org/app",
             "weight": 2,
+            "memoryMB": 1536,
             "priority": 5,
             "assigned": 2,
             "runners": 0,
@@ -112,6 +113,49 @@
               "need": {
                 "cpu": 2,
                 "memoryMB": 3072
+              }
+            },
+            "jobStats": {
+              "jobs": 214,
+              "since": "2026-10-31T12:00:00Z",
+              "failed": 6,
+              "waitSeconds": {
+                "p50": 8,
+                "p90": 95,
+                "p95": 160,
+                "max": 1240
+              },
+              "durationSeconds": {
+                "p50": 312,
+                "p90": 540,
+                "p95": 610,
+                "max": 1105
+              },
+              "measured": 209,
+              "cpuMean": {
+                "p50": 0.7,
+                "p90": 1.2,
+                "p95": 1.4,
+                "max": 1.9
+              },
+              "cpuMax": {
+                "p50": 1.6,
+                "p90": 1.9,
+                "p95": 2,
+                "max": 2
+              },
+              "memoryMB": {
+                "p50": 640,
+                "p90": 980,
+                "p95": 1100,
+                "max": 1460
+              },
+              "oomJobs": 1,
+              "suggestion": {
+                "weight": 2,
+                "weightWhy": "the runners use their whole limit of 2 cores; burst would let them use idle cores",
+                "memoryMB": 1536,
+                "memoryWhy": "1 of 214 jobs ran out of memory"
               }
             }
           },

@@ -1,5 +1,7 @@
 package manager
 
+import "github.com/coolcow/arsch/internal/jobstats"
+
 // Usage is what one runner uses right now, against its limits.
 type Usage struct {
 	// CPUPercent is in percent of one core (150 = one and a half cores); CPUs is the quota.
@@ -14,11 +16,15 @@ type Usage struct {
 	// Throttled says the counter rose since the previous measurement: the runner works at its
 	// memory limit right now and runs slower than it could.
 	Throttled bool `json:"throttled,omitempty"`
+	// OOMKills counts the processes the kernel killed in the container for lack of memory since
+	// it started; -1 when unknown. It goes into the job statistics only.
+	OOMKills int64 `json:"-"`
 }
 
 // ObserveUsage records the latest measurement of the runner containers by name. Throttled, and
 // CPUs when the container's quota could not be read, are filled in here; runners without a
-// measurement keep none.
+// measurement keep none. A runner that runs a job adds the measurement to its job's statistics,
+// together with its Docker daemon's (by DaemonName), as the class's memory covers both.
 func (m *Manager) ObserveUsage(byName map[string]Usage) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -38,8 +44,45 @@ func (m *Manager) ObserveUsage(byName map[string]Usage) {
 			}
 			u.Throttled = r.usage != nil && r.usage.MemoryMaxEvents >= 0 && u.MemoryMaxEvents > r.usage.MemoryMaxEvents
 			r.usage = &u
+			if !r.busy || r.adopted || r.job == nil {
+				continue
+			}
+			cpu, mem, limit, oom := u.CPUPercent/100, u.MemoryMB, u.MemoryLimitMB, u.OOMKills
+			if s.cfg.Runner.Docker != nil && m.DaemonName != nil {
+				if d, ok := byName[m.DaemonName(name)]; ok {
+					cpu, mem, oom = cpu+d.CPUPercent/100, mem+d.MemoryMB, max(oom, 0)+max(d.OOMKills, 0)
+					if limit > 0 && d.MemoryLimitMB > 0 {
+						limit += d.MemoryLimitMB
+					}
+				}
+			}
+			if r.meter == nil {
+				r.meter = &jobstats.Meter{}
+			}
+			r.meter.Add(cpu, mem, limit, oom)
 		}
 	}
+}
+
+// MeasureNames lists the containers to measure: every runner that was started, and the Docker daemon of each
+// runner whose class has one (DaemonName).
+func (m *Manager) MeasureNames() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var names []string
+	for _, n := range m.order {
+		s := m.classes[n]
+		for name, r := range s.runners {
+			if r.ready.IsZero() {
+				continue // its containers do not run yet
+			}
+			names = append(names, name)
+			if s.cfg.Runner.Docker != nil && m.DaemonName != nil {
+				names = append(names, m.DaemonName(name))
+			}
+		}
+	}
+	return names
 }
 
 // RunnerNames lists the names of all runners the manager knows.

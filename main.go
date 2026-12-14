@@ -514,6 +514,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		mgr.CacheStats = cache.stats
 	}
 	mgr.Release = release
+	mgr.Jobs, mgr.DaemonName = openJobStats(log), runtime.DaemonName
 	if coord != nil {
 		coord.mgr = mgr
 		mgr.Coordinated = map[string]bool{}
@@ -604,18 +605,19 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	return err
 }
 
-// watchUsage measures what every runner container uses every 15 seconds, for the status page.
+// watchUsage measures what every runner container uses every 15 seconds, for the status page
+// and the job statistics.
 func watchUsage(ctx context.Context, mgr *manager.Manager, log *slog.Logger) {
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
 	for {
-		usage, err := runtime.Docker{}.Usage(ctx, mgr.RunnerNames())
+		usage, err := runtime.Docker{}.Usage(ctx, mgr.MeasureNames())
 		if err != nil {
 			log.Debug("runner usage not measured", "error", err)
 		} else {
 			byName := make(map[string]manager.Usage, len(usage))
 			for n, u := range usage {
-				byName[n] = manager.Usage{CPUPercent: u.CPUPercent, MemoryMB: u.MemoryMB, MemoryLimitMB: u.MemoryLimitMB, MemoryMaxEvents: u.MemoryMaxEvents, CPUs: u.CPUs}
+				byName[n] = manager.Usage{CPUPercent: u.CPUPercent, MemoryMB: u.MemoryMB, MemoryLimitMB: u.MemoryLimitMB, MemoryMaxEvents: u.MemoryMaxEvents, OOMKills: u.OOMKills, CPUs: u.CPUs}
 			}
 			mgr.ObserveUsage(byName)
 		}

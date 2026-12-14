@@ -13,6 +13,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -213,6 +214,7 @@ func (d *Demo) Overview() Overview {
 		Budget:   plan.Budget{CPU: 4, MemoryMB: 8192},
 	}}
 	demoUsage(build1, build2)
+	demoJobStats(now, build1, build2)
 	demoApply(build1, overrides)
 	demoApply(build2, overrides)
 	return Overview{Time: now, RefreshSeconds: 10, Demo: true, Hosts: []Host{
@@ -294,6 +296,67 @@ func demoUsage(states ...*manager.State) {
 				}
 				r.Usage = &u
 			}
+		}
+	}
+}
+
+// demoProfile is how the jobs of a demo class behave: how many, their mean and peak CPU in
+// cores, memory in MB, minutes they run and how many ran out of memory.
+type demoProfile struct {
+	jobs           int
+	cpu, peak      float64
+	memMB, minutes float64
+	oom            int
+}
+
+var demoProfiles = map[string]demoProfile{
+	"web-e2e":   {jobs: 180, cpu: 1.4, peak: 3, memMB: 1500, minutes: 22},
+	"web-check": {jobs: 640, cpu: 0.6, peak: 0.95, memMB: 860, minutes: 6},
+	"docs":      {jobs: 95, cpu: 0.45, peak: 0.9, memMB: 480, minutes: 14},
+	"web-build": {jobs: 7, cpu: 1.7, peak: 2, memMB: 1700, minutes: 11},
+	"web-smoke": {jobs: 210, cpu: 0.8, peak: 1, memMB: 950, minutes: 4, oom: 3},
+	"api-ci":    {jobs: 120, cpu: 1.5, peak: 2, memMB: 1650, minutes: 17},
+}
+
+// demoJobStats makes up the kept jobs of the demo classes, the same on every call, and sums them
+// up as a node does.
+func demoJobStats(now time.Time, states ...*manager.State) {
+	for si, st := range states {
+		for i := range st.Classes {
+			c := &st.Classes[i]
+			c.MemoryMB = 2048
+			if c.Name == "docs" || c.Name == "web-e2e" {
+				c.MemoryMB = 3072
+			}
+			p, ok := demoProfiles[c.Name]
+			if !ok {
+				continue
+			}
+			var recs []jobstats.Record
+			x := uint32(2463534242 + si*7919 + i*104729)
+			rnd := func() float64 {
+				x ^= x << 13
+				x ^= x >> 17
+				x ^= x << 5
+				return float64(x%10000) / 10000
+			}
+			for j := range p.jobs {
+				start := now.Add(-time.Duration(j+1) * 30 * 24 * time.Hour / time.Duration(p.jobs+1))
+				f := 0.6 + 0.8*rnd()
+				r := jobstats.Record{Class: c.Name, Queued: start.Add(-time.Duration(rnd()*rnd()*600) * time.Second), Started: start,
+					Ended: start.Add(time.Duration(p.minutes*f*60) * time.Second), Result: "succeeded", Samples: 8,
+					CPUMean: p.cpu * f, CPUMax: max(p.cpu*f, min(p.peak, p.peak*(0.7+0.4*rnd()))), MemoryMaxMB: int(p.memMB * (0.5 + 0.6*rnd()))}
+				if j%23 == 5 {
+					r.Result = "failed"
+				}
+				if j < p.oom {
+					r.OOMKills = 1
+				}
+				recs = append(recs, r)
+			}
+			sum := jobstats.Summarize(recs)[c.Name]
+			sum.Suggestion = jobstats.Suggest(sum, jobstats.Configured{Weight: c.Weight, MemoryMB: c.MemoryMB})
+			c.JobStats = &sum
 		}
 	}
 }

@@ -487,6 +487,9 @@ type Usage struct {
 	MemoryMB        int
 	MemoryLimitMB   int
 	MemoryMaxEvents int64
+	// OOMKills is the "oom_kill" counter of memory.events: processes the kernel killed for lack
+	// of memory; -1 when it could not be read.
+	OOMKills int64
 	// CPUs is the container's CPU quota in cores from cpu.max (0 = unknown or unlimited).
 	CPUs float64
 }
@@ -504,10 +507,11 @@ func (d Docker) Usage(ctx context.Context, names []string) (map[string]Usage, er
 	}
 	usage := ParseUsage(string(out))
 	for name, u := range usage {
-		u.MemoryMaxEvents = -1
+		u.MemoryMaxEvents, u.OOMKills = -1, -1
 		ev, err := d.output(ctx, execTimeout, "exec", name, "cat", "/sys/fs/cgroup/memory.events")
 		if err == nil {
 			u.MemoryMaxEvents = ParseMaxEvents(string(ev))
+			u.OOMKills = ParseEvent(string(ev), "oom_kill")
 		}
 		if q, err := d.output(ctx, execTimeout, "exec", name, "cat", "/sys/fs/cgroup/cpu.max"); err == nil {
 			u.CPUs = ParseCPUMax(string(q))
@@ -548,9 +552,12 @@ func ParseCPUMax(s string) float64 {
 }
 
 // ParseMaxEvents returns the "max" counter of a cgroup v2 memory.events file, -1 without one.
-func ParseMaxEvents(events string) int64 {
+func ParseMaxEvents(events string) int64 { return ParseEvent(events, "max") }
+
+// ParseEvent returns one counter of a cgroup v2 memory.events file, -1 without it.
+func ParseEvent(events, key string) int64 {
 	for _, line := range strings.Split(events, "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "max "); ok {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), key+" "); ok {
 			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
 				return n
 			}
