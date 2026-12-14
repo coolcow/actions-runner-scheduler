@@ -154,9 +154,12 @@ func (g *Guard) Check(ctx context.Context) *Cleanup {
 	g.mu.Lock()
 	g.stats.Path = g.Path
 	if err != nil {
+		again := g.stats.Error == err.Error()
 		g.stats.Error = err.Error()
 		g.mu.Unlock()
-		g.Log.Warn("disk not measured", "path", g.Path, "error", err)
+		if !again { // once, not every minute
+			g.Log.Warn("disk not measured: the disk guard does nothing until it can", "path", g.Path, "error", err)
+		}
 		return nil
 	}
 	lo, hi := g.thresholds(total)
