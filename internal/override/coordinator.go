@@ -1,6 +1,7 @@
 package override
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,10 @@ const HostPath = "/api/host/overrides"
 // repository at GitHub). For the node that means none.
 var ErrNotKept = errors.New("the overview keeps no overrides")
 
+// NotKeptCode is the error code with which the overview says so (HTTP 404). Any other answer
+// that is not the file, such as a 404 of a proxy, keeps the last overrides.
+const NotKeptCode = "not_kept"
+
 // Coordinator is the override file the coordinator keeps, as a node reads it through its
 // overview. Use it through a pointer.
 type Coordinator struct {
@@ -26,7 +31,8 @@ type Coordinator struct {
 	Client *http.Client
 }
 
-// Get reads the file; the version is unused. An overview without overrides answers ErrNotKept.
+// Get reads the file; the version is unused. An overview that says it keeps no overrides
+// answers ErrNotKept.
 func (c *Coordinator) Get(ctx context.Context) ([]byte, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL, nil)
 	if err != nil {
@@ -46,7 +52,7 @@ func (c *Coordinator) Get(ctx context.Context) ([]byte, string, error) {
 	switch {
 	case err != nil:
 		return nil, "", err
-	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusNotImplemented:
+	case resp.StatusCode == http.StatusNotFound && bytes.Contains(raw, []byte(`"`+NotKeptCode+`"`)):
 		return nil, "", ErrNotKept
 	case resp.StatusCode != http.StatusOK:
 		return nil, "", fmt.Errorf("GET %s: HTTP %d", c.URL, resp.StatusCode)

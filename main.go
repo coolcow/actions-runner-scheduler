@@ -345,6 +345,14 @@ func overview(cfg *view.Config, demo bool, meta view.Meta, env func(string) stri
 	handler := view.Handler(src, report, updates, meta)
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
+	if !cfg.OverridesAtCoordinator() || demo {
+		// Says to the nodes that there are none here, so they do not keep old ones.
+		mux.HandleFunc(override.HostPath, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"` + override.NotKeptCode + `","message":"this overview keeps no overrides"}}` + "\n"))
+		})
+	}
 	if c := cfg.Central; c != nil && !demo {
 		fwd, err := forwardTo(c.URL, secret, log.With("part", "coordinator"))
 		if err != nil {

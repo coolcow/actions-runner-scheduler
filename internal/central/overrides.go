@@ -64,8 +64,8 @@ func (f *OverrideFile) Put(_ context.Context, content []byte, sha, message strin
 		return override.ErrConflict
 	}
 	by := strings.Join(strings.Fields(message), " ")
-	if len(by) > 300 {
-		by = by[:300]
+	if r := []rune(by); len(r) > 300 {
+		by = string(r[:300])
 	}
 	return f.s.write(f.path(), "overrides", bytes.TrimSpace(content), by)
 }

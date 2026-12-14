@@ -22,6 +22,7 @@ func TestANodeReadsTheOverridesOfTheCoordinator(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 		case !keeps.Load():
 			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"not_kept","message":"no"}}`))
 		default:
 			_, _ = w.Write([]byte(`{"overrides":[{"id":"x","hosts":["box"],"pause":true,"until":"2099-01-01T00:00:00Z","by":"a","why":"b"}]}`))
 		}
@@ -34,6 +35,10 @@ func TestANodeReadsTheOverridesOfTheCoordinator(t *testing.T) {
 	}
 	if _, _, err := (&Coordinator{URL: srv.URL + HostPath, Token: "forged"}).Get(context.Background()); err == nil || errors.Is(err, ErrNotKept) {
 		t.Fatalf("a refused token: %v", err)
+	}
+	// A plain 404, from a proxy or an older overview, is a failed read: the last overrides stay.
+	if _, _, err := (&Coordinator{URL: srv.URL + "/elsewhere", Token: "box.token"}).Get(context.Background()); err == nil || errors.Is(err, ErrNotKept) {
+		t.Fatalf("a 404 without the code: %v", err)
 	}
 
 	// Watch applies them, and none once the overview keeps none.

@@ -494,7 +494,7 @@ func TestTheCoordinatorKeepsTheOverrides(t *testing.T) {
 	}
 	// An overview without a coordinator answers 404: for its nodes, no overrides.
 	h, _ = serve(t, `{}`, false, env)
-	if rec := request(h, "GET", "/api/host/overrides", view.HostToken("secret", "laptop")); rec.Code != http.StatusNotFound {
-		t.Fatalf("an overview without coordinator: %d", rec.Code)
+	if rec := request(h, "GET", "/api/host/overrides", view.HostToken("secret", "laptop")); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), override.NotKeptCode) {
+		t.Fatalf("an overview without coordinator: %d %s", rec.Code, rec.Body)
 	}
 }
