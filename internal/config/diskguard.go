@@ -43,7 +43,8 @@ func (g *DiskGuard) defaults() {
 		g.TargetFree = DefaultDiskTargetFree
 	}
 	if g.Path == "" {
-		g.Path = DefaultDiskPath
+		// StateDir: /var/lib/arsch (DefaultDiskPath), on a Windows node an absolute path there.
+		g.Path = StateDir
 	}
 }
 

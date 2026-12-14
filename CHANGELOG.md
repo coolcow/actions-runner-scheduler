@@ -4,6 +4,16 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Windows nodes:** `arsch.exe` on Windows starts the runners of classes with
+  `"runner": {"kind": "process"}` as processes: the official runner, downloaded and checked
+  once, copied into a fresh directory per job, capped in memory and CPU by a job object, and
+  deleted when it ends. Such a class is host access and never runs a public repository's jobs.
+  Existing classes are untouched; a Linux node skips process classes (docs/windows.md).
+
 ## 0.12.0 – 2026-12-14
 
 ### Added

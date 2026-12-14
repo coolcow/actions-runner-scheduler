@@ -16,8 +16,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/coolcow/arsch/internal/capacity"
 )
 
 // Item is one layer, config or manifest the cache keeps, by its digest.
@@ -472,11 +473,8 @@ func (s *Store) Stats() Stats {
 
 // freeBytes is what an unprivileged process may still write on the disk of dir.
 func freeBytes(dir string) (int64, error) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(dir, &st); err != nil {
-		return 0, err
-	}
-	return int64(st.Bavail) * int64(st.Bsize), nil //nolint:unconvert // the field types differ between platforms
+	free, _, err := capacity.DiskSpace(dir)
+	return free, err
 }
 
 var _ io.Writer = (*Writer)(nil)

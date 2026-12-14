@@ -36,6 +36,8 @@ step_lint() {
   fi
   each_module go mod tidy -diff
   each_module go vet ./...
+  # A Windows node is built from the same code (docs/windows.md): it must type-check there too.
+  GOOS=windows go vet ./...
   each_module go run "$STATICCHECK" ./...
   hosted_runners_only
 }
@@ -46,7 +48,7 @@ step_lint() {
 hosted_runners_only() {
   local bad
   bad="$(grep -nE '^[[:space:]]*(runs-on|runner):' .github/workflows/*.yml |
-    grep -vE '(runs-on|runner):[[:space:]]*(ubuntu-latest|ubuntu-24\.04|ubuntu-24\.04-arm|\$\{\{ matrix\.runner \}\})[[:space:]]*$' || true)"
+    grep -vE '(runs-on|runner):[[:space:]]*(ubuntu-latest|ubuntu-24\.04|ubuntu-24\.04-arm|windows-latest|\$\{\{ matrix\.runner \}\})[[:space:]]*$' || true)"
   if [ -n "$bad" ]; then
     echo "check: workflows must run on GitHub-hosted runners only:" >&2
     echo "$bad" >&2

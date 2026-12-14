@@ -4,9 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
-	"syscall"
 	"time"
 
+	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/diskguard"
 	"github.com/coolcow/arsch/internal/runtime"
@@ -63,14 +63,7 @@ func watchDisk(ctx context.Context, g *diskguard.Guard) {
 
 // diskSpace is what an unprivileged process may still write on the disk of path, and the
 // disk's size.
-func diskSpace(path string) (free, total int64, err error) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(path, &st); err != nil {
-		return 0, 0, err
-	}
-	bs := int64(st.Bsize) //nolint:unconvert // the field types differ between platforms
-	return int64(st.Bavail) * bs, int64(st.Blocks) * bs, nil
-}
+func diskSpace(path string) (free, total int64, err error) { return capacity.DiskSpace(path) }
 
 // describeDiskGuard is what -check says about the guard: its thresholds and the disk now.
 func describeDiskGuard(g *config.DiskGuard) string {

@@ -88,6 +88,26 @@ jobs:
           test "$(go env GOARCH)" = arm64
           scripts/check.sh test
 
+  windows:
+    name: Windows node
+    # A Windows node runs the runners of process classes as processes in job objects
+    # (docs/windows.md); this runs the parts that differ on a real Windows machine. GitHub-hosted
+    # like every job (free for public repositories).
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build arsch.exe
+        run: go build -o arsch.exe .
+      - name: Tests of the Windows parts
+        # The rest of the tests drive the Docker CLI or a Linux /proc and run on Linux only.
+        run: go test ./internal/config ./internal/runtime ./internal/capacity -run "^(TestProcess.*|TestRunnerDist.*|TestUnzip.*|TestWindows.*|TestEachNodeOffersTheKindsItCanStart|TestValidConfigGetsDefaults|TestDiskGuardIsOnWithItsDefaults)$"
+      - name: Example Windows configuration
+        run: ./arsch.exe -config examples/host-windows.json -check
+
   images:
     name: Images build and start${{ matrix.arch == 'arm64' && ' on arm64' || '' }}
     # Needs Docker; GitHub-hosted like every job. Once on amd64 and once on

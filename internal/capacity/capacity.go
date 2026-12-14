@@ -25,6 +25,16 @@ type Capacity struct {
 	// coordinator goes by the measured Speed.
 	CPUModel string `json:"cpuModel,omitempty"`
 	CPUMHz   int    `json:"cpuMHz,omitempty"`
+	// GOOS is the node's operating system (runtime.GOOS); empty counts as linux.
+	GOOS string `json:"-"`
+}
+
+// OS is the node's operating system, as runtime.GOOS names it.
+func (c Capacity) OS() string {
+	if c.GOOS == "" {
+		return "linux"
+	}
+	return c.GOOS
 }
 
 // Has reports whether the host offers a feature named in Class.Requires.
@@ -46,10 +56,13 @@ func (c Capacity) Has(feature string) bool {
 // /proc/meminfo and /sys/class/drm still show the host, and runtime.NumCPU honours a cpuset.
 func Detect(root string) Capacity {
 	model, mhz := cpuModel(root)
-	return Capacity{CPUs: runtime.NumCPU(), MemoryMB: memoryMB(root), GPUs: gpus(root), CPUModel: model, CPUMHz: mhz}
+	return Capacity{CPUs: runtime.NumCPU(), MemoryMB: memoryMB(root), GPUs: gpus(root), CPUModel: model, CPUMHz: mhz, GOOS: runtime.GOOS}
 }
 
 func memoryMB(root string) int {
+	if mb := systemMemoryMB(); mb > 0 {
+		return mb
+	}
 	f, err := os.Open(filepath.Join(root, "proc/meminfo"))
 	if err != nil {
 		return 0

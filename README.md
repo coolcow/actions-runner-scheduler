@@ -82,6 +82,8 @@ It is not
 - **A disk guard on every node:** when the disk of Docker's data runs low, the node cleans up
   in steps, leftovers first and its caches last, until there is room again. Running
   jobs, volumes and the classes' images stay; no cron job needed ([Disk guard](docs/disk-guard.md)).
+- **Windows nodes,** optional and for your own private repositories: the official runner as a
+  process in a fresh directory per job, capped in memory and CPU ([Windows nodes](docs/windows.md)).
 - **A single node** needs only its own service, and the overview can run next to it.
 - **Updates from the page:** the Update button tells a node in the answer to its report, and
   the node pulls the new version itself ([Updates](docs/updates.md)).
@@ -148,6 +150,7 @@ overview, with its own `host.json`, is in [docs/configuration.md](docs/configura
 | [docs/actions-cache.md](docs/actions-cache.md) | keeping `actions/cache` on the node, with a size limit |
 | [docs/job-statistics.md](docs/job-statistics.md) | what each class's jobs wait, run and use, and what to reserve for them |
 | [docs/disk-guard.md](docs/disk-guard.md) | how a node keeps its disk from filling up |
+| [docs/windows.md](docs/windows.md) | Windows nodes: runners as processes, what a job can reach |
 | [docs/api.md](docs/api.md) | the REST API, its tokens and the Prometheus metrics |
 | [docs/updates.md](docs/updates.md) | updating nodes, the overview and the coordinator without stopping a job |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | pitfalls, why a job waits, known limits |

@@ -462,14 +462,16 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			fmt.Printf("actions cache  up to %g GB in %s, keeps %g GB free on the disk, entries unused for %d days go\n",
 				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
 		}
-		if a := host.ImageCache; a != nil {
+		if a := host.ImageCache; a != nil && !windowsNode {
 			fmt.Printf("image cache    up to %g GB in %s, keeps %g GB free on the disk, layers unused for %d days go\n",
 				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
 			if !slices.ContainsFunc(offered, func(c config.Class) bool { return c.Runner.Docker != nil }) {
 				fmt.Printf("note     no class has runner.docker: the image cache serves only the Docker daemons of such classes\n")
 			}
 		}
-		if g := host.Guard(); g != nil {
+		if windowsNode {
+			fmt.Println("disk guard     off on Windows: each runner's directory goes when the runner ends (docs/windows.md)")
+		} else if g := host.Guard(); g != nil {
 			fmt.Print(describeDiskGuard(g))
 		} else {
 			fmt.Println("disk guard     off: keep a cleanup of Docker's disk of your own (docs/disk-guard.md)")
@@ -526,14 +528,23 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		}
 	}
 	docker := runtime.Docker{}
+	var rt manager.Runtime = docker
+	if windowsNode {
+		// A Windows node starts the runners of process classes, in a fresh directory per
+		// runner that goes when it ends (docs/windows.md); the Docker parts stay off.
+		rt = runtime.NewProcess(config.StateDir)
+		if host.ActionsCache != nil {
+			log.Warn("actionsCache is ignored: a Windows node has no Actions cache of its own yet")
+		}
+	}
 	var cache *nodeCache
-	if a := host.ActionsCache; a != nil {
+	if a := host.ActionsCache; a != nil && !windowsNode {
 		nc := startActionsCache(ctx, a, docker, log.With("part", "actions-cache"))
 		defer nc.stop()
 		docker.Cache, cache = nc.runners, &nc
 	}
 	var mirror *nodeMirror
-	if a := host.ImageCache; a != nil {
+	if a := host.ImageCache; a != nil && !windowsNode {
 		actionsIP := ""
 		if cache != nil && cache.runners != nil {
 			actionsIP = cache.net.IP
@@ -542,7 +553,10 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		defer nm.stop()
 		docker.Mirror, mirror = nm.daemons, &nm
 	}
-	mgr := manager.New(host, c, docker, jit, log)
+	if !windowsNode {
+		rt = docker
+	}
+	mgr := manager.New(host, c, rt, jit, log)
 	if cache != nil {
 		mgr.CacheStats = cache.stats
 	}
@@ -570,7 +584,9 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			return freed
 		}
 	}
-	if guard := newDiskGuard(host, docker, shrink, log.With("part", "disk")); guard != nil {
+	if windowsNode {
+		log.Info("disk guard off: it cleans up Docker's disk; a Windows node removes each runner's directory when the runner ends")
+	} else if guard := newDiskGuard(host, docker, shrink, log.With("part", "disk")); guard != nil {
 		mgr.DiskStats = guard.Stats
 		go watchDisk(ctx, guard)
 	} else {
@@ -585,15 +601,19 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			mgr.Coordinated[n] = true
 		}
 	}
-	if half, err := docker.RemoveCreated(ctx); err != nil {
-		log.Warn("containers that were created and never started not cleaned up", "error", err)
-	} else if len(half) > 0 {
-		log.Info("removed containers that were created and never started", "containers", half)
+	if !windowsNode {
+		if half, err := docker.RemoveCreated(ctx); err != nil {
+			log.Warn("containers that were created and never started not cleaned up", "error", err)
+		} else if len(half) > 0 {
+			log.Info("removed containers that were created and never started", "containers", half)
+		}
 	}
 	if err := mgr.Adopt(ctx); err != nil {
 		return fmt.Errorf("adopt running runners: %w", err)
 	}
-	go watchDaemons(ctx, docker, log.With("part", "docker"))
+	if !windowsNode {
+		go watchDaemons(ctx, docker, log.With("part", "docker"))
+	}
 	if host.StatusAddr != "" {
 		// Runners on the caches' networks reach the caches, not the status port.
 		var status http.Handler = mgr
@@ -623,7 +643,9 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		}
 		rep := &manager.Reporter{URL: r.URL, Token: token, Interval: time.Duration(r.IntervalSeconds) * time.Second,
 			Log: log.With("part", "report")}
-		if u := host.Update; u != nil {
+		if u := host.Update; u != nil && windowsNode {
+			log.Warn("update is ignored: a Windows node is updated by replacing arsch.exe (docs/windows.md)")
+		} else if u != nil {
 			rep.Updater = newUpdater(ctx, u, auth, docker, log.With("part", "update"))
 		}
 		wg.Add(1)
@@ -639,9 +661,13 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		go override.Watch(ctx, src, time.Duration(o.IntervalSeconds)*time.Second, mgr.SetOverrides, log.With("part", "overrides"))
 	}
 
-	go watchUsage(ctx, mgr, log.With("part", "usage"))
+	if !windowsNode {
+		go watchUsage(ctx, mgr, log.With("part", "usage"))
+	}
 	go newSpeedWatch(mgr, root, c.CPUs, log.With("part", "speed")).run(ctx)
-	if e := host.ExternalLoad; e != nil {
+	if e := host.ExternalLoad; e != nil && windowsNode {
+		log.Warn("externalLoad is ignored: it measures Docker containers, which a Windows node does not run")
+	} else if e != nil {
 		go watchExternal(ctx, mgr, e, log.With("part", "external"))
 	}
 
