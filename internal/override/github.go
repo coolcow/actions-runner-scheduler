@@ -185,10 +185,9 @@ func (s *Source) String() string {
 
 // Watch reads the file every interval and hands each successfully read file to apply. A failed
 // read keeps the last file (its overrides still end on time) and is logged once until it works.
-// A source that keeps no overrides (ErrNotKept) means none.
-func Watch(ctx context.Context, src Reader, interval time.Duration, apply func(File), log *slog.Logger) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
+// A source that keeps no overrides (ErrNotKept) means none. interval gives the time until the
+// next read; wake, when not nil, asks for a read at once (the coordinator said they changed).
+func Watch(ctx context.Context, src Reader, interval func() time.Duration, wake <-chan struct{}, apply func(File), log *slog.Logger) {
 	failing, invalid, first, notKept := false, "", true, false
 	for {
 		raw, _, err := src.Get(ctx)
@@ -226,10 +225,17 @@ func Watch(ctx context.Context, src Reader, interval time.Duration, apply func(F
 				apply(f)
 			}
 		}
+		t := time.NewTimer(interval())
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
-		case <-tick.C:
+		case <-wake:
+		case <-t.C:
 		}
+		t.Stop()
 	}
 }
+
+// Every is a fixed interval for Watch.
+func Every(d time.Duration) func() time.Duration { return func() time.Duration { return d } }

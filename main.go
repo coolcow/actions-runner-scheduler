@@ -525,6 +525,11 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	log.Info("signing in to GitHub " + auth.describe())
 
+	// push hears of changes from the coordinator, when the node polls one (coordinated).
+	push := newPushed()
+	if centrally != nil {
+		push.knownConfig = centrally.current
+	}
 	var changed atomic.Bool
 	if catalog != nil || centrally != nil {
 		var cancel context.CancelFunc
@@ -538,7 +543,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			go catalog.watch(ctx, time.Duration(host.Catalog.IntervalSeconds)*time.Second, restart)
 		}
 		if centrally != nil {
-			go centrally.watch(ctx, time.Duration(host.Central.IntervalSeconds)*time.Second, restart)
+			go centrally.watch(ctx, push.every(time.Duration(host.Central.IntervalSeconds)*time.Second), push.config, restart)
 		}
 	}
 
@@ -632,7 +637,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	mgr.Release = release
 	mgr.Jobs, mgr.DaemonName = openJobStats(log), runtime.DaemonName
 	if coord != nil {
-		coord.mgr = mgr
+		coord.mgr, coord.push = mgr, push
 		mgr.Coordinated = map[string]bool{}
 		for n := range coord.classes {
 			mgr.Coordinated[n] = true
@@ -695,7 +700,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	if o := host.Overrides; o != nil {
 		token, tokenFunc := auth.reader(o.TokenEnv, o.Repo)
 		src := &override.Source{Repo: o.Repo, Branch: o.Branch, Path: o.Path, Token: token, TokenFunc: tokenFunc}
-		go override.Watch(ctx, src, time.Duration(o.IntervalSeconds)*time.Second, mgr.SetOverrides, log.With("part", "overrides"))
+		go override.Watch(ctx, src, override.Every(time.Duration(o.IntervalSeconds)*time.Second), nil, mgr.SetOverrides, log.With("part", "overrides"))
 	} else if r := host.Report; r != nil {
 		// Without a repository of its own, a node follows the overrides the coordinator keeps.
 		u, err := overviewURL(r.URL, override.HostPath)
@@ -703,7 +708,8 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			return err
 		}
 		src := &override.Coordinator{URL: u, Token: os.Getenv(r.TokenEnv)}
-		go override.Watch(ctx, src, time.Minute, mgr.SetOverrides, log.With("part", "overrides"))
+		push.knownOverrides = src.Version
+		go override.Watch(ctx, src, push.every(time.Minute), push.overrides, mgr.SetOverrides, log.With("part", "overrides"))
 	}
 
 	if !windowsNode {

@@ -89,6 +89,9 @@ type Coordinator struct {
 	// classes there, so a stolen report token cannot claim the jobs of other repositories. Set
 	// it before the first poll.
 	Allowed func(host string) (keys map[string]bool, known bool)
+	// Versions, when set, gives the versions of a machine's configuration and of the overrides
+	// that each answer carries (Answer.Versions); call Wake when one changes.
+	Versions func(host string) Versions
 }
 
 type class struct {
@@ -197,8 +200,33 @@ func (c *Coordinator) machine(name string) *machine {
 	return m
 }
 
+// Wake answers every waiting poll at once, with the versions now (Versions): the configuration
+// or the overrides changed.
+func (c *Coordinator) Wake() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, m := range c.machines {
+		select {
+		case m.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// versions are the coordinator's versions for host, nil without Versions. Called without c.mu:
+// the store behind it has its own lock.
+func (c *Coordinator) versions(host string) *Versions {
+	if c.Versions == nil {
+		return nil
+	}
+	v := c.Versions(host)
+	return &v
+}
+
 // Poll takes a machine's poll and returns the news for it, waiting up to wait for some.
 func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.Duration) Answer {
+	vs := c.versions(host)
+	behind := vs != nil && p.Versions != nil && vs.Behind(*p.Versions)
 	c.mu.Lock()
 	m := c.machine(host)
 	if p.Start != m.start {
@@ -215,7 +243,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 	m.speed = p.Speed
 	c.offer(m, p.Classes, p.Leaving)
 	c.settle()
-	if len(m.news) == 0 && wait > 0 && !p.Leaving {
+	if len(m.news) == 0 && wait > 0 && !p.Leaving && !behind {
 		ch := m.wake
 		c.mu.Unlock()
 		t := time.NewTimer(wait)
@@ -225,11 +253,12 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 		case <-ctx.Done():
 		}
 		t.Stop()
+		vs = c.versions(host)
 		c.mu.Lock()
 		// A poll that waited long counts as a sign of life too.
 		m.seen = c.now()
 	}
-	a := Answer{Epoch: c.epoch, News: slices.Clone(m.news), Classes: map[string]ClassState{}}
+	a := Answer{Epoch: c.epoch, News: slices.Clone(m.news), Classes: map[string]ClassState{}, Versions: vs}
 	for _, o := range m.offers {
 		a.Classes[o.Name] = ClassState{Offline: c.classes[o.Key()].offline}
 	}

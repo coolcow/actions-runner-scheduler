@@ -59,8 +59,13 @@ becomes:
 ```
 
 Everything else (budget, reserve, schedule, overrides, updates, classes) the node reads from
-the coordinator at `/api/host/config` with its report token, every minute, and restarts its
-scheduling with a changed configuration; running jobs keep running. It keeps the last one in
+the coordinator at `/api/host/config` with its report token, and restarts its
+scheduling with a changed configuration; running jobs keep running. A coordinated node hears of
+a change at once: each of its polls for jobs tells the coordinator the versions of its
+configuration and of the overrides, and the answer comes at once when they differ or when
+they change. After a disruption the first poll catches up. It reads them on its own only every
+ten minutes then, in case a notice got lost; a node that is not coordinated reads them every
+minute. It keeps the last configuration in
 the volume `state`, so it starts even while the coordinator is down. A node whose `host.json`
 still has its classes hands it to the coordinator on its first contact, which keeps it from
 then on: add `coordinator` to a working `host.json` and nothing else changes. Nodes without

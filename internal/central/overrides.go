@@ -2,6 +2,7 @@ package central
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,6 +34,16 @@ func version(raw []byte) string {
 }
 
 func (f *OverrideFile) path() string { return filepath.Join(f.s.Dir, overridesFile) }
+
+// Version names the state of the file the nodes read (the ETag at override.HostPath): "0" while
+// there is none.
+func (f *OverrideFile) Version() string {
+	_, v, err := f.Get(context.Background())
+	if err != nil {
+		return ""
+	}
+	return cmp.Or(v, "0")
+}
 
 // Get returns the file and its version; without a file, nothing and "".
 func (f *OverrideFile) Get(context.Context) ([]byte, string, error) {

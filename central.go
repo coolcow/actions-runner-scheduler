@@ -160,6 +160,20 @@ func centralService(ctx context.Context, cfg *view.Config, env func(string) stri
 		clog := log.With("part", "coordinator")
 		coord := dispatch.New(ctx, &coordGitHub{app: app, log: clog}, clog)
 		coord.Allowed = allowedClasses(store, cfg.Central.OwnConfigNodes, clog)
+		// Every answer tells the node the versions of its configuration and of the overrides, and
+		// a change answers the waiting polls at once: the nodes need not poll for them.
+		keeps := cfg.OverridesAtCoordinator()
+		coord.Versions = func(host string) dispatch.Versions {
+			var v dispatch.Versions
+			if _, _, version, err := store.Effective(host); err == nil {
+				v.Config = version
+			}
+			if keeps {
+				v.Overrides = store.Overrides().Version()
+			}
+			return v
+		}
+		store.OnChange = coord.Wake
 		go coord.Run(ctx)
 		h := &dispatch.Handler{C: coord, Auth: machines.Authenticate, Log: clog}
 		for _, p := range []string{dispatch.PollPath, dispatch.RunnerPath, dispatch.ReleasePath} {
