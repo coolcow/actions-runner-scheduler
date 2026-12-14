@@ -1,6 +1,11 @@
 # Claude on issues and pull requests: it answers a comment that mentions @claude, but only from
-# the owner of this repository, so code and text from anyone else never start it. It runs on a GitHub-hosted runner, never on self-hosted ones. Set it up once
-# with `claude /install-github-app` (it stores CLAUDE_CODE_OAUTH_TOKEN as a repository secret).
+# the owner of this repository, so code and text from anyone else never start it, and it reads
+# only comments of the owner and its own. It runs on a GitHub-hosted runner, never on
+# self-hosted ones. Set it up once with `claude /install-github-app` (it stores
+# CLAUDE_CODE_OAUTH_TOKEN as a repository secret).
+#
+# It may open a pull request (`gh pr create`), so that a pull request prepared on a branch of this
+# repository is opened by the Claude app and the owner can review and merge it.
 name: Claude
 
 on:
@@ -34,3 +39,5 @@ jobs:
       - uses: anthropics/claude-code-action@e64b670fe3349ddab6c8e02eb5d8fa3abfa981ae # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          include_comments_by_actor: "coolcow,claude[bot]"
+          claude_args: --allowedTools "Bash(gh pr create:*),Bash(gh pr view:*)"
