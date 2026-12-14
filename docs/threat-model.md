@@ -129,9 +129,28 @@ same volume, for example a release build that picks up a tampered dependency.
 Configuration:
 - One cache volume per repository and trust level; never share a cache between a class for
   pull requests and a class that builds releases or holds deployment secrets.
-- Prefer GitHub's cache (`actions/cache`), which is scoped by branch, to a volume on the
-  node.
+- Prefer `actions/cache`, which is scoped by branch, to a volume on the node: at GitHub, or
+  in the node's own [Actions cache](actions-cache.md).
 - Give every cache volume a size limit or a cleanup job ([Disk space](deployment.md#disk-space)).
+
+The node's Actions cache (`actionsCache`) keeps GitHub's rules instead of sharing a volume:
+- The repository and the branches come only from the job's runtime token, whose signature the
+  scheduler checks against GitHub's published keys. A job reads only its own repository's
+  archives, writes only into its own branch or pull request, and reads the branches GitHub
+  lets it read (the default branch). A pull request cannot write into the cache of `main`, so
+  a release build on `main` restores only what `main` saved.
+- A job that may write to a branch can still put a tampered archive into that branch's cache,
+  exactly as at GitHub. Keep the cache off for classes of repositories whose contributors you
+  do not trust.
+- The cache listens only on the scheduler's address on the Docker network `arsch-cache`, which
+  only the scheduler and the runners of classes with `actionsCache` join; nothing is published
+  on the node. The scheduler's status port refuses requests that come in over that network,
+  so those runners reach the cache and nothing else of the scheduler. Upload and
+  download addresses carry the node's signature; a download address expires after an hour.
+- The runner patch that keeps `ACTIONS_RESULTS_URL` changes one variable name in the runner
+  inside the job's own container; nothing on the node changes.
+- What a job's runtime token may do beyond the cache (artifacts, for example) goes on to GitHub
+  unchanged; the scheduler neither keeps nor logs the token.
 
 ### T5 Secrets that leak out of a job
 
@@ -257,7 +276,9 @@ Configuration:
 
 *Who:* anyone on the network of a node.
 *Gain:* nothing from the scheduler: it opens no port to the outside. Its status port
-(`statusAddr`) is published on `127.0.0.1` only and shows the node's state, no secret.
+(`statusAddr`) is published on `127.0.0.1` only and shows the node's state, no secret. The
+[Actions cache](actions-cache.md) answers only on the Docker network `arsch-cache`, not on the
+node's own addresses, and wants a job's signed runtime token.
 
 Configuration: keep it that way; publish the status port elsewhere only behind a firewall.
 
@@ -368,6 +389,10 @@ The software: the Docker daemon of a class with `runner.docker` keeps its images
 in anonymous volumes that are deleted with it when the job ends; every minute the scheduler
 removes daemons whose runner is gone, with their volumes. While a job runs, nothing limits what
 it writes, there or in its runner container.
+
+The software: the node's [Actions cache](actions-cache.md) needs a size (`maxGB`), never
+grows past it, keeps `minFreeGB` free on its disk and gives way when the disk fills for other
+reasons.
 
 ### T20 The coordinator is down
 

@@ -1600,6 +1600,10 @@
             "$ref": "#/components/schemas/Budget",
             "description": "What the runners of the host reserve now: the limits of all its runners together, not what they measure."
           },
+          "actionsCache": {
+            "$ref": "#/components/schemas/ActionsCache",
+            "description": "The node's own Actions cache. Absent when the node has none."
+          },
           "classes": {
             "type": "array",
             "items": {
@@ -1696,6 +1700,81 @@
           }
         }
       },
+      "ActionsCache": {
+        "type": "object",
+        "description": "A node's own Actions cache: where actions/cache and the setup actions of its classes with `actionsCache` save and restore, instead of at GitHub. It keeps every repository apart and never grows past its limit.",
+        "required": [
+          "maxBytes",
+          "usedBytes",
+          "minFreeBytes",
+          "entries",
+          "repositories",
+          "hits",
+          "misses",
+          "saves",
+          "evictions",
+          "refused"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most the cache keeps on disk, uploads in progress included."
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cache holds now."
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is free on the cache's disk. Absent when unknown."
+          },
+          "minFreeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cache always leaves free on its disk; it removes entries to keep it."
+          },
+          "entries": {
+            "type": "integer",
+            "description": "Saved archives."
+          },
+          "repositories": {
+            "type": "integer",
+            "description": "Repositories with at least one archive."
+          },
+          "hits": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Restores that found an archive, since the scheduler started."
+          },
+          "misses": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Restores that found none, since the scheduler started."
+          },
+          "saves": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Archives saved, since the scheduler started."
+          },
+          "evictions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Archives removed to make room or for their age, since the scheduler started."
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Saves refused for want of room, since the scheduler started."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the cache does not work; the runners then use GitHub's. Absent while it works."
+          }
+        }
+      },
       "Budget": {
         "type": "object",
         "description": "An amount of CPU and memory.",
@@ -1776,6 +1855,10 @@
           "coordinated": {
             "type": "boolean",
             "description": "The class takes its jobs from the coordinator instead of listening to GitHub itself."
+          },
+          "actionsCache": {
+            "type": "boolean",
+            "description": "The class's runners keep their Actions cache on the node instead of at GitHub."
           },
           "overrides": {
             "type": "array",

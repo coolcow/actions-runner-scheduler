@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
@@ -211,6 +212,7 @@ var schemaOf = map[reflect.Type]string{
 	reflect.TypeFor[manager.State]():         "HostState",
 	reflect.TypeFor[capacity.Capacity]():     "Capacity",
 	reflect.TypeFor[capacity.Speed]():        "Speed",
+	reflect.TypeFor[actionscache.Stats]():    "ActionsCache",
 	reflect.TypeFor[plan.Budget]():           "Budget",
 	reflect.TypeFor[manager.ClassStatus]():   "Class",
 	reflect.TypeFor[manager.Offline]():       "Offline",

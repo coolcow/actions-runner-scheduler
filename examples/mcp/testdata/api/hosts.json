@@ -34,6 +34,19 @@
           "cpu": 4,
           "memoryMB": 6144
         },
+        "actionsCache": {
+          "maxBytes": 20000000000,
+          "usedBytes": 7340032000,
+          "freeBytes": 118000000000,
+          "minFreeBytes": 5000000000,
+          "entries": 37,
+          "repositories": 2,
+          "hits": 412,
+          "misses": 58,
+          "saves": 61,
+          "evictions": 9,
+          "refused": 0
+        },
         "classes": [
           {
             "name": "release-build",
@@ -42,6 +55,7 @@
             "priority": 1,
             "configuredPriority": 5,
             "exclusive": true,
+            "actionsCache": true,
             "overrides": [
               "release"
             ],

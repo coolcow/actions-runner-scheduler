@@ -66,6 +66,36 @@ runner_scheduler_host_speed{host="build-1"} 182.4
 # HELP runner_scheduler_host_overrides Priority overrides in force on the host.
 # TYPE runner_scheduler_host_overrides gauge
 runner_scheduler_host_overrides{host="build-1"} 1
+# HELP runner_scheduler_actions_cache_up 1 while the host's Actions cache works; 0 when its runners fall back to GitHub's.
+# TYPE runner_scheduler_actions_cache_up gauge
+runner_scheduler_actions_cache_up{host="build-1"} 1
+# HELP runner_scheduler_actions_cache_max_bytes The most the host's Actions cache keeps on disk.
+# TYPE runner_scheduler_actions_cache_max_bytes gauge
+runner_scheduler_actions_cache_max_bytes{host="build-1"} 20000000000
+# HELP runner_scheduler_actions_cache_used_bytes What the host's Actions cache holds now, uploads included.
+# TYPE runner_scheduler_actions_cache_used_bytes gauge
+runner_scheduler_actions_cache_used_bytes{host="build-1"} 7340032000
+# HELP runner_scheduler_actions_cache_disk_free_bytes Free space on the disk of the host's Actions cache.
+# TYPE runner_scheduler_actions_cache_disk_free_bytes gauge
+runner_scheduler_actions_cache_disk_free_bytes{host="build-1"} 118000000000
+# HELP runner_scheduler_actions_cache_entries Archives in the host's Actions cache.
+# TYPE runner_scheduler_actions_cache_entries gauge
+runner_scheduler_actions_cache_entries{host="build-1"} 37
+# HELP runner_scheduler_actions_cache_hits Restores from the host's Actions cache that found an archive, since the scheduler started.
+# TYPE runner_scheduler_actions_cache_hits gauge
+runner_scheduler_actions_cache_hits{host="build-1"} 412
+# HELP runner_scheduler_actions_cache_misses Restores from the host's Actions cache that found none, since the scheduler started.
+# TYPE runner_scheduler_actions_cache_misses gauge
+runner_scheduler_actions_cache_misses{host="build-1"} 58
+# HELP runner_scheduler_actions_cache_saves Archives saved in the host's Actions cache, since the scheduler started.
+# TYPE runner_scheduler_actions_cache_saves gauge
+runner_scheduler_actions_cache_saves{host="build-1"} 61
+# HELP runner_scheduler_actions_cache_evictions Archives the host's Actions cache removed for room or age, since the scheduler started.
+# TYPE runner_scheduler_actions_cache_evictions gauge
+runner_scheduler_actions_cache_evictions{host="build-1"} 9
+# HELP runner_scheduler_actions_cache_refused Saves the host's Actions cache refused for want of room, since the scheduler started.
+# TYPE runner_scheduler_actions_cache_refused gauge
+runner_scheduler_actions_cache_refused{host="build-1"} 0
 # HELP runner_scheduler_class_priority Priority in force, overrides included (1 is the highest).
 # TYPE runner_scheduler_class_priority gauge
 runner_scheduler_class_priority{host="build-1",class="release-build",repo="example-org/app"} 1

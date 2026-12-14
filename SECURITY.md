@@ -183,7 +183,11 @@ prints where it found something, never what.
   origin of another web page. Every client has its own request rate, bodies are limited in
   size, and every change is logged with the client's name and is one commit in the override
   file's history.
-- Every HTTP server has timeouts, and every call of the Docker CLI has a time limit.
+- Every HTTP server has timeouts, and every call of the Docker CLI has a time limit. The
+  node's Actions cache limits header time and idle connections, not the length of an upload.
+- The node's Actions cache takes the repository and the branches of a call only from the job's
+  runtime token, after checking GitHub's signature, and answers only on a Docker network of
+  its own ([threat model T4](docs/threat-model.md#t4-poisoned-caches-and-shared-volumes)).
 - The MCP server never follows a redirect with a token and never repeats the URL of the
   overview or the cause of a network error to its callers.
 

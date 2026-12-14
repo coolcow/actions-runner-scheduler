@@ -125,6 +125,10 @@ _Avoid_: performance, benchmark score
 A factor on a **Node**, or on one **Class** of it, that multiplies its **Speed** when the **Coordinator** picks among the nodes that would start a job at once. 0 makes the node a reserve.
 _Avoid_: node weight, node priority (**Weight** and **Priority** mean other things)
 
+**Actions cache**:
+A **Node**'s own store for `actions/cache` and the setup actions' caches, used by the **Classes** that ask for it; it keeps repositories and branches apart as GitHub does and has a fixed size.
+_Avoid_: local cache, cache server, runner cache (a named volume is something else)
+
 **Shared class**:
 A **Class** defined once for all **Nodes**, in the **Coordinator** or in a catalog file.
 

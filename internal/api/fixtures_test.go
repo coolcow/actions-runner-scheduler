@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
@@ -45,6 +46,7 @@ func fixtureHosts() []view.Host {
 	at := func(d time.Duration) time.Time { return clock.Add(d) }
 	ptr := func(t time.Time) *time.Time { return &t }
 	one, five := 1, 5
+	cacheFree := int64(118e9)
 	release := override.Override{ID: "release", Classes: []string{"release-build"}, Priority: &one, Exclusive: true,
 		Until: at(3 * time.Hour), By: "release manager", Why: "release 2.4 goes out today"}
 	job := &manager.Job{Repo: "example-org/app", Name: "build / linux", RunID: 4711, Event: "push", QueuedAt: at(-13 * time.Minute)}
@@ -56,8 +58,10 @@ func fixtureHosts() []view.Host {
 		Budget:   plan.Budget{CPU: 6, MemoryMB: 9800},
 		External: &plan.Budget{CPU: 1, MemoryMB: 1900},
 		Used:     plan.Budget{CPU: 4, MemoryMB: 6144},
+		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 7_340_032_000, FreeBytes: &cacheFree, MinFreeBytes: 5e9,
+			Entries: 37, Repositories: 2, Hits: 412, Misses: 58, Saves: 61, Evictions: 9},
 		Classes: []manager.ClassStatus{
-			{Name: "release-build", Repo: "example-org/app", Weight: 4, Priority: 1, ConfiguredPriority: &five, Exclusive: true,
+			{Name: "release-build", Repo: "example-org/app", Weight: 4, Priority: 1, ConfiguredPriority: &five, Exclusive: true, ActionsCache: true,
 				Overrides: []string{"release"}, Assigned: 1, Runners: 1, Busy: 1,
 				RunnerList: []manager.RunnerStatus{{Name: "release-build-build-1-7f3a", Started: at(-12 * time.Minute), Busy: true,
 					BusySince: ptr(at(-11 * time.Minute)), Job: job,

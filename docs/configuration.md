@@ -141,6 +141,7 @@ error, so a typo does not pass silently.
 | `schedule` | when the node takes new jobs: `timeZone` (IANA, default local) and `windows` with `days` (`mon` … `sun`, empty = every day), `from`, `to` (`HH:MM`; past midnight when `from` is later, the whole day when equal). Outside them it tells GitHub that it has no room, so other nodes get the jobs; jobs it already took still run |
 | `runnerGroup` | runner group (default `default`) |
 | `preference` | with the coordinator: how much to prefer this node among those that would start a job at once, on top of its measured speed. `factor` (default 1; 0 = only when no other node starts it), `classes` (a factor per class name). See [Faster nodes first](coordinator.md#faster-nodes-first) |
+| `actionsCache` | keep the Actions cache of classes with `actionsCache` on this node ([Actions cache](actions-cache.md)): `maxGB` (required), `minFreeGB` (default 5), `maxAgeDays` (default 14), `dir`. Stays in the node's own `host.json` with the coordinator |
 | `coordinated` | take the jobs from the coordinator instead of listening to GitHub ([One coordinator for all nodes](coordinator.md#one-coordinator-for-all-nodes)); `classes[].coordinated` overrides it per class |
 | `githubApp` | sign in as a GitHub App ([GitHub App](#github-app)): `clientId`, `privateKeyFile` (path in the container), `installationId` (optional) |
 | `tokenEnv` | without `githubApp`: environment variable with the token (default `GITHUB_RUNNER_ACCESS_TOKEN`) |
@@ -154,6 +155,7 @@ error, so a typo does not pass silently.
 | `classes[].priority`, `max`, `agingMinutes`, `exclusive` | priority (smaller first), maximum runners, aging step, exclusive mode |
 | `classes[].warm` | idle runners the node keeps started for the class, so a job starts at once (0 to 20, default 0). They count against the budget and `max`, and give way to any waiting job ([warm runners](how-it-works.md#warm-runners)) |
 | `classes[].allowPublicRepository` | `true` lets the class run jobs of a **public** repository. Without it the scheduler asks GitHub (without a token) whether the repository is public, at most once an hour, and refuses a public one: anyone could run code on the node through a pull request. Do not set it unless you have read [SECURITY.md](../SECURITY.md#self-hosted-runners-and-public-repositories) |
+| `classes[].actionsCache` | `true`: the runners keep `actions/cache` and the setup actions' caches on the node, where it has an `actionsCache`; elsewhere GitHub's as before ([Actions cache](actions-cache.md)) |
 | `classes[].requires` | node features the class needs, e.g. `gpu`, `gpu:nvidia`, `gpu:wsl` |
 | `classes[].runner` | `image`, `command` (starts the runner with `ACTIONS_RUNNER_INPUT_JITCONFIG`), `user`, `env`, `volumes`, `devices`, `gpus` (`docker run --gpus`), `memory`, `cpus`, `burst` (CPU shares by weight instead of a hard quota: the runner may use idle cores, the planner still counts only its weight), `extraArgs` (more `docker run` flags; the last one wins, so `["--pids-limit", "-1"]` lifts the default limit of 8192 processes), `hardening` (below) |
 | `classes[].runner.docker` | a Docker daemon of its own for every runner, gone with the job ([Docker in a job](#docker-in-a-job)): `mode` (`rootless`, the default, or `privileged`), `image` (default Docker's official `docker:dind-rootless` or `docker:dind`), `memoryMB` and `cpus` (the daemon's share of the class's `memoryMB` and CPU, default half of each) |
@@ -171,6 +173,8 @@ Notes:
   and `["/actions-runner/run.sh"]` in `myoung34/github-runner`. An image that runs as root needs
   `"env": {"RUNNER_ALLOW_RUNASROOT": "1"}`.
 - Named Docker volumes in `volumes` give ephemeral runners a cache (e.g. the Go build cache).
+  `actionsCache` is the safer way for most caches: it keeps GitHub's rules per repository and
+  branch and has a size limit ([Actions cache](actions-cache.md)).
 - A runner that cannot be registered or started, or that exits within its first minute without
   taking a job, is a failed start: the class waits 30 s before the next one, doubling after each
   further failure up to 10 minutes. The status shows it as `backoff`.

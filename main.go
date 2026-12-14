@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -446,6 +447,18 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		for name, why := range skipped {
 			fmt.Printf("skipped  %-20s %s\n", name, why)
 		}
+		if a := host.ActionsCache; a != nil {
+			fmt.Printf("actions cache  up to %g GB in %s, keeps %g GB free on the disk, entries unused for %d days go\n",
+				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
+		}
+		for _, cl := range offered {
+			if cl.ActionsCache && host.ActionsCache == nil {
+				fmt.Printf("note     %-20s asks for the actions cache, but this node has none (actionsCache in host.json): GitHub's cache\n", cl.Name)
+			}
+			if host.UsesActionsCache(cl) && slices.ContainsFunc(cl.Runner.ExtraArgs, func(a string) bool { return strings.HasPrefix(a, "--net") }) {
+				fmt.Printf("note     %-20s picks its own network and cannot reach the actions cache: GitHub's cache\n", cl.Name)
+			}
+		}
 		return nil
 	}
 	log.Info("signing in to GitHub " + auth.describe())
@@ -490,7 +503,16 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		}
 	}
 	docker := runtime.Docker{}
+	var cache *nodeCache
+	if a := host.ActionsCache; a != nil {
+		nc := startActionsCache(ctx, a, docker, log.With("part", "actions-cache"))
+		defer nc.stop()
+		docker.Cache, cache = nc.runners, &nc
+	}
 	mgr := manager.New(host, c, docker, jit, log)
+	if cache != nil {
+		mgr.CacheStats = cache.stats
+	}
 	mgr.Release = release
 	if coord != nil {
 		coord.mgr = mgr
@@ -509,7 +531,11 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	go watchDaemons(ctx, docker, log.With("part", "docker"))
 	if host.StatusAddr != "" {
-		srv := &http.Server{Addr: host.StatusAddr, Handler: mgr, ReadHeaderTimeout: 5 * time.Second,
+		var status http.Handler = mgr
+		if cache != nil {
+			status = notFromRunners(cache.ip, mgr)
+		}
+		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 		go func() {
 			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

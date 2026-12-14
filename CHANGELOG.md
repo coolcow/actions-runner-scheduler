@@ -22,6 +22,16 @@ What changed for people who run the scheduler. The format follows
   class needs no host access; `"mode": "privileged"` (for kind, k3d) does. `weight` and `memoryMB` cover
   runner and daemon together ([Docker in a job](docs/configuration.md#docker-in-a-job)). Classes
   that mount `/var/run/docker.sock` can switch to it.
+- **Actions cache on the node:** `actionsCache` in a node's `host.json` (`maxGB` required) and
+  `"actionsCache": true` on a class keep `actions/cache` and the setup actions' caches on the
+  node's disk instead of at GitHub. The cache keeps every repository and branch apart by the
+  job's signed token, never grows past `maxGB`, leaves `minFreeGB` (default 5) free on its
+  disk and drops archives nobody restored for `maxAgeDays` (default 14). The scheduler puts
+  such runners on the Docker network `arsch-cache` and starts them through a one-line patch of
+  the runner (docs/actions-cache.md). Nothing to do for nodes without it. The page shows the
+  cache on the node cards and the node's page, the API `actionsCache`, `/metrics`
+  `runner_scheduler_actions_cache_*`. Update all nodes before a class from the coordinator
+  gets `actionsCache`: older nodes refuse a configuration with it.
 
 ### Changed
 

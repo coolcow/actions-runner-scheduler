@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,7 +53,12 @@ const (
 )
 
 // Docker runs the docker CLI. Binary defaults to "docker"; tests point it at a fake.
-type Docker struct{ Binary string }
+type Docker struct {
+	Binary string
+	// Cache, when set, is the node's Actions cache, which the runners of classes with
+	// actionsCache use (WithCache).
+	Cache *Cache
+}
 
 func (d Docker) bin() string {
 	if d.Binary == "" {
@@ -174,9 +180,9 @@ func containerArgs(class config.Class, name string) []string {
 // daemon does, so RemoveOrphanDaemons never takes the daemon of a start under way.
 func (d Docker) Start(ctx context.Context, class config.Class, name, jitConfig string) error {
 	if class.Runner.Docker == nil {
-		return d.runWithJIT(ctx, name, jitConfig, RunArgs(class, name))
+		return d.runWithJIT(ctx, name, jitConfig, d.withCache(RunArgs(class, name), class))
 	}
-	if err := d.runWithJIT(ctx, name, jitConfig, append([]string{"create"}, containerArgs(class, name)...)); err != nil {
+	if err := d.runWithJIT(ctx, name, jitConfig, d.withCache(append([]string{"create"}, containerArgs(class, name)...), class)); err != nil {
 		return err
 	}
 	err := d.startDaemon(ctx, class, name)
@@ -254,7 +260,12 @@ func DaemonArgs(class config.Class, runner string) []string {
 // does not come up is removed, and the error carries the last lines of its log.
 func (d Docker) startDaemon(ctx context.Context, class config.Class, runner string) error {
 	daemon := DaemonName(runner)
-	cmd, cancel := d.command(ctx, 0, DaemonArgs(class, runner)...)
+	args := DaemonArgs(class, runner)
+	if d.usesCache(class) {
+		// The runner shares the daemon's network, so that is where the cache must be reachable.
+		args = slices.Insert(args, 2, "--network", d.Cache.Network)
+	}
+	cmd, cancel := d.command(ctx, 0, args...)
 	out, err := cmd.CombinedOutput()
 	cancel()
 	if err != nil {

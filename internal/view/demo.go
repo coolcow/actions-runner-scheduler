@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fmt"
+	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/config"
@@ -126,6 +127,7 @@ func (d *Demo) Overview() Overview {
 	}
 	overrideOn := manager.Event{Time: now.Add(-25 * time.Minute), Kind: manager.EventOverride, Class: "api-ci", Reason: "api-later", Result: "on"}
 
+	demoDiskFree := int64(143e9)
 	build1 := &manager.State{Time: now, Status: manager.Status{
 		Host: "build-1", Lifetime: config.LifetimePermanent, Version: version, SchedulerVersion: d.Meta.SchedulerVersion,
 		Accepting: true,
@@ -134,12 +136,14 @@ func (d *Demo) Overview() Overview {
 		Budget:    plan.Budget{CPU: 6, MemoryMB: 9800},
 		External:  &plan.Budget{CPU: 1, MemoryMB: 1900},
 		Used:      plan.Budget{CPU: 6, MemoryMB: 7680},
+		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 12_400_000_000, FreeBytes: &demoDiskFree, MinFreeBytes: 5e9,
+			Entries: 46, Repositories: 2, Hits: 318, Misses: 41, Saves: 52, Evictions: 7},
 		Classes: []manager.ClassStatus{
-			{Name: "web-e2e", Repo: web, Weight: 3, Hardening: "standard", Priority: 4, Coordinated: true, Assigned: 1, Runners: 1, Busy: 1, RunnerList: []manager.RunnerStatus{
+			{Name: "web-e2e", Repo: web, Weight: 3, Hardening: "standard", Priority: 4, Coordinated: true, ActionsCache: true, Assigned: 1, Runners: 1, Busy: 1, RunnerList: []manager.RunnerStatus{
 				runner(now, "web-e2e-build-1-k3x9", 11*time.Minute+run, job(web, "e2e / chromium", 42601337)),
 			}},
 			{Name: "web-build", Repo: web, Weight: 2, Priority: 4, Warm: 1, Assigned: 0, Hardening: "standard (sudo allowed)", Docker: "rootless"},
-			{Name: "web-check", Repo: web, Weight: 1, Hardening: "standard", Priority: 6, Coordinated: true, Assigned: 4, Runners: 1, Busy: 1, Waiting: 3,
+			{Name: "web-check", Repo: web, Weight: 1, Hardening: "standard", Priority: 6, Coordinated: true, ActionsCache: true, Assigned: 4, Runners: 1, Busy: 1, Waiting: 3,
 				WaitingSince: ago(now, 4*time.Minute+run/2),
 				Hold: &plan.Hold{Name: "web-check", Waiting: 3, Effective: 6, Reason: plan.ReasonBudget,
 					Free: plan.Budget{CPU: 0, MemoryMB: 2120}, Need: plan.Budget{CPU: 1, MemoryMB: 1024}},
