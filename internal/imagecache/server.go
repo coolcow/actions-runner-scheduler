@@ -164,7 +164,7 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request, name, ref stri
 			}
 			d, ok := s.store.Resolve(name, ref)
 			if !ok {
-				s.log.Warn("image cache: Docker Hub not reachable for a tag", "repository", name, "tag", ref, "error", upstreamError(resp, err))
+				s.log.Warn("image cache: Docker Hub not reachable for a tag", "repository", logSafe(name), "tag", logSafe(ref), "error", upstreamError(resp, err))
 				regError(w, http.StatusBadGateway, "UNAVAILABLE", "Docker Hub not reachable")
 				return
 			}
@@ -205,7 +205,7 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request, name, ref stri
 	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if mt != "" {
 		if err := s.store.Put(digest, mt, body); err != nil && !errors.Is(err, ErrFull) {
-			s.log.Warn("image cache: manifest not kept", "repository", name, "digest", digest, "error", err)
+			s.log.Warn("image cache: manifest not kept", "repository", logSafe(name), "digest", logSafe(digest), "error", err)
 		}
 	}
 	w.Header().Set("Content-Type", mt)
@@ -260,7 +260,7 @@ func (s *Server) blob(w http.ResponseWriter, r *http.Request, name, digest strin
 		if cw, err = s.store.Begin(resp.ContentLength); err != nil {
 			cw = nil
 			if !errors.Is(err, ErrFull) && !errors.Is(err, ErrSize) {
-				s.log.Warn("image cache: layer not kept", "digest", digest, "error", err)
+				s.log.Warn("image cache: layer not kept", "digest", logSafe(digest), "error", err)
 			}
 		}
 	}
@@ -275,11 +275,11 @@ func (s *Server) blob(w http.ResponseWriter, r *http.Request, name, digest strin
 	_, err = io.Copy(io.MultiWriter(cw, &lenient{w: w}), body)
 	if err != nil {
 		cw.Abort()
-		s.log.Warn("image cache: download of a layer broke off", "digest", digest, "error", err)
+		s.log.Warn("image cache: download of a layer broke off", "digest", logSafe(digest), "error", err)
 		return
 	}
 	if err := cw.Commit(digest, ""); err != nil {
-		s.log.Warn("image cache: layer not kept", "digest", digest, "error", err)
+		s.log.Warn("image cache: layer not kept", "digest", logSafe(digest), "error", err)
 	}
 }
 
@@ -353,6 +353,12 @@ func failStatus(resp *http.Response, err error) int {
 		return http.StatusBadGateway
 	}
 	return http.StatusNotFound
+}
+
+// logSafe keeps a value from a request on one line of the log. The names, tags and digests
+// are checked against their patterns before, so this changes nothing but makes it plain.
+func logSafe(v string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(v, "\n", ""), "\r", "")
 }
 
 func upstreamError(resp *http.Response, err error) string {

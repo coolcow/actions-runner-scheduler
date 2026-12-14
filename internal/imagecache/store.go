@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -140,7 +141,19 @@ func (s *Store) path(parts ...string) string {
 	return filepath.Join(append([]string{s.dir}, parts...)...)
 }
 
-func (s *Store) blob(digest string) string { return s.path("blobs", digest[len("sha256:"):]) }
+// blob is the file of digest. A digest that is not a sha256 one, or that would leave the
+// directory, gets a name that never exists.
+func (s *Store) blob(digest string) string {
+	dir := s.path("blobs")
+	if !ValidDigest(digest) {
+		return filepath.Join(dir, "invalid")
+	}
+	p := filepath.Clean(filepath.Join(dir, strings.TrimPrefix(digest, "sha256:")))
+	if !strings.HasPrefix(p, dir+string(filepath.Separator)) {
+		return filepath.Join(dir, "invalid")
+	}
+	return p
+}
 
 func (s *Store) usedLocked() int64 {
 	n := s.pending
