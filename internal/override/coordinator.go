@@ -73,6 +73,9 @@ func (c *Coordinator) Get(ctx context.Context) ([]byte, string, error) {
 	case resp.StatusCode == http.StatusNotModified:
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		if c.last == nil {
+			return nil, "", fmt.Errorf("GET %s: HTTP 304 without an earlier answer", c.URL)
+		}
 		return c.last, "", nil
 	case resp.StatusCode == http.StatusNotFound && bytes.Contains(raw, []byte(`"`+NotKeptCode+`"`)):
 		c.mu.Lock()

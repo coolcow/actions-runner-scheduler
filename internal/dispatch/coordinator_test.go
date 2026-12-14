@@ -457,6 +457,11 @@ func TestPollsCarryTheVersionsAndAChangeWakesThem(t *testing.T) {
 	if took > time.Second || a.Versions == nil || *a.Versions != now {
 		t.Fatalf("behind: %v %+v", took, a.Versions)
 	}
+	// A node still behind after it was told (its read failed) waits as usual: no poll
+	// without pause.
+	if _, took := poll(Versions{Config: "c0", Overrides: "o1"}, 100*time.Millisecond); took < 90*time.Millisecond {
+		t.Fatalf("told and still behind, answered after %v", took)
+	}
 	// Up to date: the poll waits, until a change wakes it.
 	got := make(chan Answer)
 	go func() { a, _ := poll(now, 5*time.Second); got <- a }()

@@ -140,6 +140,10 @@ type machine struct {
 	// runners maps the runners whose configuration the machine fetched to their Class.Key.
 	runners map[string]string
 	wake    chan struct{}
+	// told are the versions the last answer carried (Coordinator.Versions): a poll is answered
+	// at once only for versions the machine was not told yet, so a machine that cannot read
+	// them does not poll without pause.
+	told Versions
 }
 
 // New creates a coordinator. Listeners of the classes run with ctx; when it ends, they end.
@@ -226,7 +230,6 @@ func (c *Coordinator) versions(host string) *Versions {
 // Poll takes a machine's poll and returns the news for it, waiting up to wait for some.
 func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.Duration) Answer {
 	vs := c.versions(host)
-	behind := vs != nil && p.Versions != nil && vs.Behind(*p.Versions)
 	c.mu.Lock()
 	m := c.machine(host)
 	if p.Start != m.start {
@@ -235,6 +238,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 		}
 		c.restart(m, p.Start)
 	}
+	behind := vs != nil && p.Versions != nil && vs.Behind(*p.Versions) && *vs != m.told
 	if p.Epoch == c.epoch {
 		m.news = slices.DeleteFunc(m.news, func(n News) bool { return n.Seq <= p.Ack })
 	}
@@ -259,6 +263,9 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 		m.seen = c.now()
 	}
 	a := Answer{Epoch: c.epoch, News: slices.Clone(m.news), Classes: map[string]ClassState{}, Versions: vs}
+	if vs != nil {
+		m.told = *vs
+	}
 	for _, o := range m.offers {
 		a.Classes[o.Name] = ClassState{Offline: c.classes[o.Key()].offline}
 	}
@@ -271,7 +278,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 
 // restart forgets what the machine was told: it starts over, so its waiting jobs are told again.
 func (c *Coordinator) restart(m *machine, start string) {
-	m.start = start
+	m.start, m.told = start, Versions{}
 	m.news, m.pending, m.sent, m.fresh = nil, map[string]*News{}, map[string][2]int{}, false
 	for key, cl := range c.classes {
 		for _, j := range cl.jobs {
