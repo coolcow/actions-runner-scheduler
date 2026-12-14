@@ -15,6 +15,10 @@ What changed for people who run the scheduler. The format follows
   these new messages after the update; `"mute": ["wait", "offline", "start", "oom"]` keeps the
   old behaviour. Out-of-memory kills need the node updated too: it logs them as the new event
   `oom` and reports `oomKills` in a runner's usage (docs/overview.md, "Alerts").
+- **Moving workflows over:** `arsch -migrate owner/repo,…` lists the `runs-on` of a repository's
+  workflows; with `-map from=to` it shows which jobs move to a class's labels, and with
+  `-open-pr` it opens one pull request per repository. Public repositories are skipped
+  ([Moving workflows over](docs/configuration.md#moving-workflows-over)).
 
 ## 0.11.1 – 2026-12-14
 

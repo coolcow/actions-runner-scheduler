@@ -122,6 +122,9 @@ jobs:
     runs-on: [self-hosted, linux, check]
 ```
 
+Many repositories to move? `arsch -migrate` lists their `runs-on` and opens the pull requests
+([Moving workflows over](docs/configuration.md#moving-workflows-over)).
+
 [docs/deployment.md](docs/deployment.md) walks through it step by step, adds several nodes, a
 reverse proxy with login and a checklist before anyone else can reach the page. A node without
 overview, with its own `host.json`, is in [docs/configuration.md](docs/configuration.md#a-node-on-its-own).
@@ -185,29 +188,39 @@ hostile code. [SECURITY.md](SECURITY.md) has the details.
 | [Actions Runner Controller](https://github.com/actions/actions-runner-controller) | Kubernetes | via Kubernetes | no | yes (cluster) | no |
 | [actions/scaleset](https://github.com/actions/scaleset) | library (Docker example) | no | no | no | no |
 | [GARM](https://github.com/cloudbase/garm) | clouds, LXD/Incus, Kubernetes | not described | no (pools, round robin) | yes | webhooks for pools |
-| [runscaler](https://pkg.go.dev/github.com/ysya/runscaler) | Docker, macOS VMs | no (max per scale set) | no | no | no |
-| [Zoomies](https://github.com/eyupio/zoomies) | Docker/Podman agents, several OSes | yes (elastic CPU and memory) | not described | yes | webhooks to the controller (polling fallback) |
+| [runscaler](https://github.com/ysya/runscaler) | Docker, macOS and Linux VMs (Tart) | no (limits per runner, max per scale set) | no | no (one process per host) | no |
+| [Zoomies](https://github.com/eyupio/zoomies) | Docker/Podman agents, Linux and Windows | yes (elastic CPU and memory) | yes (pool priorities with fairness) | yes | webhooks to the controller (polling fallback) |
 | **Actions Runner Scheduler** | Docker on each node | yes | **yes** | yes (self-registration) | **no** |
 
-From the projects' own documentation, November 2026; "not described" does not mean missing. What
+What each one does for a single job, where several now overlap:
+
+| | Docker per job | Warm runners | Actions cache on the node | Faster nodes first | Disk guard |
+|---|---|---|---|---|---|
+| runscaler | yes | yes (`min-runners`) | yes | single host | yes |
+| Zoomies | yes | yes (pool minimum) | not described | yes (host score) | not described |
+| **Actions Runner Scheduler** | yes (rootless, no socket) | yes (give way to waiting jobs) | yes (size limit) | yes (measured speed × preference) | no (size limits per cache only) |
+
+From the projects' own documentation, December 2026; "not described" does not mean missing. What
 this project adds as a combination:
 
-- **Priority across repositories and job kinds,** with aging, reservation and exclusive windows.
+- **Priority across repositories and job kinds,** with aging, reservation, exclusive classes,
+  time windows and room for load beside the runners.
 - **Time-limited priority overrides at run time** from a file in a repository, set by command,
   workflow, person, REST API or AI assistant.
-- **No inbound connections:** the official scale set API works with outbound long polling, so a
-  node behind NAT or a home router needs no public address and no webhook.
+- **No inbound connections and no webhooks at all:** the official scale set API works with
+  outbound long polling, so a node behind NAT or a home router needs no public address.
+- **Nodes stand on their own:** every node schedules by itself from a JSON file; the overview
+  page and the coordinator are optional, and nothing needs a database.
 - **GPU-aware classes:** a class that requires a GPU is only offered where one is.
-- **Docker per job without the node's socket:** a rootless Docker daemon of its own for every
-  runner, gone with the job, so image builds need no root on the node.
-- **Warm runners that give way:** a class can keep a few idle runners for a quick start, and
-  they leave the moment a waiting job of any class needs their room.
+- **Warm runners that give way:** idle runners leave the moment a waiting job of any class
+  needs their room.
 
-Prefer **ARC** if you already run Kubernetes, **GARM** for fleets of cloud VMs, **Zoomies** if you
-want a complete fleet product (GitHub App, web UI with configuration, several operating systems,
-backups) and can reach its controller from GitHub, and a fixed runner if you have one repository
-and one node. This project stays small: one binary per node, a JSON file, and rules you can
-read in one Go package.
+Prefer **ARC** if you already run Kubernetes, **GARM** for fleets of cloud VMs, **runscaler**
+for one Docker host or a Mac that needs macOS VMs, **Zoomies** if you want a complete fleet
+product (GitHub App, web UI with configuration, elastic CPU and memory, backups; AGPL-3.0) and
+can reach its controller from GitHub, and a fixed runner if you have one repository and one
+node. This project stays small and Apache-2.0: one binary per node, a JSON file, and rules you
+can read in one Go package.
 
 ## Development
 
@@ -228,6 +241,7 @@ go run . -view examples/view.json -demo     # overview page with demo data on :8
 | `internal/config`, `internal/capacity`, `internal/runtime` | `host.json`, measuring the node, the Docker CLI |
 | `internal/override`, `internal/update` | the override file at GitHub, updates of a node and of the overview (`updater.go`) |
 | `internal/view`, `internal/api` | the overview page and its REST API |
+| `internal/migrate` | `-migrate`: moving the `runs-on` of workflows to the labels of classes |
 | `examples/` | example configurations, and the MCP server as an example client of the API |
 | `docs/` | the documentation, from deployment to troubleshooting |
 
