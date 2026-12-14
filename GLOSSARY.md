@@ -129,6 +129,13 @@ _Avoid_: node weight, node priority (**Weight** and **Priority** mean other thin
 A **Node**'s own store for `actions/cache` and the setup actions' caches, used by the **Classes** that ask for it; it keeps repositories and branches apart as GitHub does and has a fixed size.
 _Avoid_: local cache, cache server, runner cache (a named volume is something else)
 
+**Job statistics**:
+What a **Node** keeps of its finished jobs (wait, duration, CPU and memory of the **Runner**) and sums up per **Class**, with a **Suggested reservation**.
+_Avoid_: metrics (those are the Prometheus metrics), history (the load graphs)
+
+**Suggested reservation**:
+A **Weight** and memory for a **Class** that its measured jobs point to. Only a person changes the class.
+_Avoid_: rightsizing, recommendation
 **Disk guard**:
 The part of a **Node** that measures the free space of Docker's disk every minute and, below a threshold, cleans up in steps (leftovers, build cache, unused images, the **Actions cache**) until a target is free again.
 _Avoid_: cleanup job, garbage collector (Docker's `builder.gc` is something else)

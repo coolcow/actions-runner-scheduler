@@ -21,6 +21,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/diskguard"
+	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
 	"github.com/coolcow/arsch/internal/update"
@@ -62,7 +63,20 @@ type runner struct {
 	// leaving: the runner is idle and on its way out (retire); it still counts against the
 	// budget, but no longer as idle.
 	leaving bool
+	// meter collects what it uses while it runs its job, for the job statistics.
+	meter *jobstats.Meter
 }
+
+// goneRunner is a busy runner whose container went before GitHub said that its job ended: its
+// job is kept in the statistics once the end arrives, or after goneKeep.
+type goneRunner struct {
+	r  *runner
+	at time.Time
+}
+
+// goneKeep is how long a busy runner whose container went waits for the end of its job. GitHub
+// reports the end of a job whose runner died only after some minutes.
+const goneKeep = 15 * time.Minute
 
 type classState struct {
 	cfg          config.Class
@@ -91,6 +105,8 @@ type classState struct {
 	offline *Offline
 	// hold is why the class keeps waiting jobs after the last planning round; nil when none wait.
 	hold *plan.Hold
+	// gone holds busy runners whose container went before their job's end was reported.
+	gone map[string]goneRunner
 }
 
 func (s *classState) waiting() int { return max(0, s.assigned-len(s.runners)) }
@@ -161,6 +177,12 @@ type Manager struct {
 	// GitHub. A job the coordinator takes away from such a class went to another machine for
 	// sure, so the class keeps no place for it (ReassignGrace). Set it before Run.
 	Coordinated map[string]bool
+	// Jobs, when set, keeps every finished job with what its runner used (package jobstats),
+	// and the status sums them up per class. Set it before Run.
+	Jobs *jobstats.Store
+	// DaemonName, when set, names the Docker daemon container of a runner (runner.docker), so
+	// the job statistics count it with the runner. Set it before Run.
+	DaemonName func(runner string) string
 }
 
 // maxStarts is how many runners start at the same time; more wait their turn.
@@ -341,6 +363,12 @@ func (m *Manager) apply(class string, started []JobStart, ended []JobEnd, st *sc
 			continue
 		}
 		m.record(Event{Kind: EventJobFinish, Class: class, Runner: j.Runner, Job: &job, Result: j.Result})
+		if r, ok := s.runners[j.Runner]; ok {
+			m.keep(s, r, m.now(), j.Result)
+		} else if g, ok := s.gone[j.Runner]; ok {
+			m.keep(s, g.r, g.at, j.Result)
+			delete(s.gone, j.Runner)
+		}
 		delete(s.runners, j.Runner)
 		finished = append(finished, j.Runner)
 	}
@@ -692,6 +720,12 @@ func (m *Manager) reconcile(ctx context.Context) {
 			}
 			delete(s.runners, n)
 			gone = true
+			if r.busy && r.job != nil && m.Jobs != nil {
+				if s.gone == nil {
+					s.gone = map[string]goneRunner{}
+				}
+				s.gone[n] = goneRunner{r, snapshot}
+			}
 			if r.busy || snapshot.Sub(r.ready) >= m.FailFast {
 				m.log.Info("runner container gone", "class", s.cfg.Name, "runner", n)
 				continue
@@ -699,6 +733,12 @@ func (m *Manager) reconcile(ctx context.Context) {
 			wait := m.fail(s, n, snapshot, BackoffExit)
 			m.log.Error("runner exited before it took a job; check image and command of the class",
 				"class", s.cfg.Name, "runner", n, "failures", s.failures, "retryIn", wait.String())
+		}
+		for n, g := range s.gone {
+			if snapshot.Sub(g.at) > goneKeep {
+				m.keep(s, g.r, g.at, "")
+				delete(s.gone, n)
+			}
 		}
 		// A job that was cancelled before its runner took it leaves an idle runner behind that
 		// would hold budget forever. Idle runners older than the grace time beyond the demand go;
@@ -785,6 +825,19 @@ func (m *Manager) retire(ctx context.Context, class, name string) bool {
 		log.Warn("remove idle runner", "error", err)
 	}
 	return true
+}
+
+// keep adds the job a runner ran to the job statistics, ended at end; the caller holds m.mu.
+func (m *Manager) keep(s *classState, r *runner, end time.Time, result string) {
+	if m.Jobs == nil || r.job == nil || r.busySince.IsZero() {
+		return
+	}
+	rec := jobstats.Record{Class: s.cfg.Name, Repo: r.job.Repo, Job: r.job.Name, RunID: r.job.RunID, Queued: r.job.QueuedAt,
+		Started: r.busySince, Ended: end, Result: result}
+	r.meter.Fill(&rec)
+	if err := m.Jobs.Add(rec); err != nil {
+		m.log.Warn("job statistics not kept", "error", err)
+	}
 }
 
 // ReasonWarm marks the start of warm runners in the decision log (EventStart).
@@ -879,6 +932,8 @@ type ClassStatus struct {
 	Name   string `json:"name"`
 	Repo   string `json:"repo"` // owner/repo
 	Weight int    `json:"weight"`
+	// MemoryMB is the memory reserved per runner.
+	MemoryMB int `json:"memoryMB,omitempty"`
 	// Hardening says how the runners are hardened (config.Runner.HardeningSummary).
 	Hardening string `json:"hardening,omitempty"`
 	// Docker is the mode of the runners' own Docker daemon (config.Runner.DockerSummary):
@@ -920,6 +975,9 @@ type ClassStatus struct {
 	Hold *plan.Hold `json:"hold,omitempty"`
 	// RunnerList holds the runners of the class with their jobs.
 	RunnerList []RunnerStatus `json:"runnerList,omitempty"`
+	// JobStats sums up the jobs of the class the node kept, with a suggested reservation; nil
+	// before the first job ended (docs/job-statistics.md).
+	JobStats *jobstats.Summary `json:"jobStats,omitempty"`
 }
 
 // RunnerStatus is one runner in ClassStatus.
@@ -1020,7 +1078,7 @@ func (m *Manager) status() Status {
 		s := m.classes[n]
 		m.expire(s)
 		pc, ids := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, active)
-		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, Hardening: s.cfg.Runner.HardeningSummary(), Docker: s.cfg.Runner.DockerSummary(), Priority: pc.Priority,
+		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, MemoryMB: s.cfg.MemoryMB, Hardening: s.cfg.Runner.HardeningSummary(), Docker: s.cfg.Runner.DockerSummary(), Priority: pc.Priority,
 			Exclusive: pc.Exclusive, Paused: pc.Paused, Overrides: ids, Assigned: s.assigned, Runners: len(s.runners), Waiting: s.waiting(),
 			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm, ActionsCache: s.cfg.ActionsCache && st.ActionsCache != nil && st.ActionsCache.Error == ""}
 		if s.offline != nil {
@@ -1060,6 +1118,13 @@ func (m *Manager) status() Status {
 		if !s.waitingSince.IsZero() {
 			t := s.waitingSince
 			cs.WaitingSince = &t
+		}
+		if m.Jobs != nil {
+			if sum, ok := m.Jobs.Summary(n); ok {
+				sum.Suggestion = jobstats.Suggest(sum, jobstats.Configured{Weight: s.cfg.Weight, MemoryMB: s.cfg.MemoryMB,
+					CPUs: s.cfg.Runner.CPUs, Burst: s.cfg.Runner.Burst})
+				cs.JobStats = &sum
+			}
 		}
 		st.Used.CPU += cs.Runners * cs.Weight
 		st.Used.MemoryMB += cs.Runners * s.cfg.MemoryMB

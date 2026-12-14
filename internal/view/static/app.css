@@ -52,6 +52,7 @@ button { font: inherit; }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 9px; border-radius: 99px;
   background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .pill.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+.pill.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
 .logo .lg-a { stop-color: var(--lg-a); } .logo .lg-b { stop-color: var(--lg-b); } .logo .lg-n { fill: var(--lg-n); }
 .logo .lg-bg { opacity: var(--lg-o); }
 .logo { --lg-a: #4b4fd8; --lg-b: #9a5cf0; --lg-n: #2fbf95; --lg-o: .3; }
@@ -432,3 +433,8 @@ button.lgrp { text-transform: none; letter-spacing: 0; font-size: 12.5px; text-a
 #vtabs a { white-space: nowrap; }
 table.tight td.sm2:last-child { min-width: 10em; }
 table.tight td.num { white-space: normal; }
+/* Job statistics: numbers stay on one line; the suggestion and its reasons wrap. */
+table.js td.num { white-space: nowrap; }
+table.js td.sm2:last-child { min-width: 16em; white-space: normal; }
+table.js .sug .sm { margin-top: 2px; white-space: normal; }
+@media (max-width: 860px) { table.st.js td.sm2:last-child { display: block; min-width: 0; } }

@@ -540,6 +540,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		log.Warn("disk guard off (diskGuard.off in host.json): keep a cleanup of Docker's disk of your own")
 	}
 	mgr.Release = release
+	mgr.Jobs, mgr.DaemonName = openJobStats(log), runtime.DaemonName
 	if coord != nil {
 		coord.mgr = mgr
 		mgr.Coordinated = map[string]bool{}
@@ -630,12 +631,13 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	return err
 }
 
-// watchUsage measures what every runner container uses every 15 seconds, for the status page.
+// watchUsage measures what every runner container uses every 15 seconds, for the status page
+// and the job statistics.
 func watchUsage(ctx context.Context, mgr *manager.Manager, log *slog.Logger) {
 	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
 	for {
-		usage, err := runtime.Docker{}.Usage(ctx, mgr.RunnerNames())
+		usage, err := runtime.Docker{}.Usage(ctx, mgr.MeasureNames())
 		if err != nil {
 			log.Debug("runner usage not measured", "error", err)
 		} else {

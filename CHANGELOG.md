@@ -30,6 +30,13 @@ What changed for people who run the scheduler. The format follows
   workflows; with `-map from=to` it shows which jobs move to a class's labels, and with
   `-open-pr` it opens one pull request per repository. Public repositories are skipped
   ([Moving workflows over](docs/configuration.md#moving-workflows-over)).
+- **Job statistics with suggested reservations:** every node keeps its jobs of the last 30 days
+  (at most 2000, in `/var/lib/arsch/jobs.jsonl`, below a megabyte) with how long each waited and
+  ran and the CPU and memory its runner used, and whether it ran out of memory. The job flow
+  shows them per class and node, with a suggested `weight` and `memoryMB` once 10 jobs were
+  measured; Settings › Shared classes marks classes whose measured values differ. Nothing
+  changes by itself. The REST API has them as `jobStats` on each class
+  ([docs/job-statistics.md](docs/job-statistics.md)).
 
 ## 0.11.1 – 2026-12-14
 
