@@ -14,7 +14,7 @@ it. Nothing filled in belongs in Git (`.gitignore` here keeps it out).
 | [`multi-host/view.example.json`](multi-host/view.example.json) | the `view.json` of the overview and the coordinator | — |
 | [`proxies/nginx-proxy`](proxies/nginx-proxy), [`proxies/traefik`](proxies/traefik) | a minimal reverse proxy with Let's Encrypt, if you run none yet | ports 80 and 443 |
 | [`monitoring`](monitoring) | Prometheus and Grafana for the overview's metrics: a dashboard of all nodes and alert rules | Grafana on `127.0.0.1:3000`; Prometheus not published |
-| [`maintenance`](maintenance) | `daemon.json` with log and build cache limits, a daily cleanup script, `runner-firewall.sh` that keeps runners out of the LAN | — |
+| [`maintenance`](maintenance) | `daemon.json` with log and build cache limits, a daily cleanup script for nodes whose disk guard is off, `runner-firewall.sh` that keeps runners out of the LAN | — |
 
 A proxy file is added to the compose file of the same directory:
 

@@ -317,6 +317,31 @@ function imageCard(h) {
       ic.freeBytes != null ? el("div", {}, el("div", { class: "l" }, "Disk free"), el("div", { class: "v" + (ic.freeBytes < ic.minFreeBytes ? " warn" : "") }, gbBytes(ic.freeBytes), el("small", {}, " GB")),
         el("div", { class: "s" }, "keeps " + gbBytes(ic.minFreeBytes) + " GB free")) : ""));
 }
+// The node's disk guard (docs/disk-guard.md): the disk of Docker's data and its cleanups.
+const diskLow = (dk) => dk && !dk.error && dk.freeBytes < dk.minFreeBytes;
+const stepNames = { "leftovers": "leftovers", "build-cache": "build cache", "images": "unused images", "actions-cache": "caches" };
+// diskCard: free space and the last cleanup, on the node's page.
+function diskCard(h) {
+  const dk = h.state && h.state.disk;
+  if (!dk) return "";
+  const how = el("a", { href: ownSource + "/blob/main/docs/disk-guard.md", target: "_blank", rel: "noopener" }, "how it works");
+  if (dk.error) return card("Disk of " + h.name, el("span", {}, el("span", { class: "warn" }, "Not measured: " + dk.error + ". "), how));
+  const sub = el("span", {}, "Below " + gbBytes(dk.minFreeBytes) + " GB free the node cleans up, leftovers first and its Actions cache last, until " +
+    gbBytes(dk.targetFreeBytes) + " GB are free. Running jobs, volumes and the classes' images stay. ", how);
+  const used = dk.totalBytes > 0 ? Math.min(100, Math.round((dk.totalBytes - dk.freeBytes) / dk.totalBytes * 100)) : 0;
+  const last = dk.lastCleanup;
+  return card("Disk of " + h.name, sub,
+    el("div", { class: "cachek" },
+      el("div", {}, el("div", { class: "l" }, "Free"), el("div", { class: "v" + (diskLow(dk) ? " warn" : "") }, gbBytes(dk.freeBytes), el("small", {}, " / " + gbBytes(dk.totalBytes) + " GB")),
+        el("div", { class: "bar-m", title: used + " % used" }, el("i", { style: "width:" + used + "%;background:var(" + (diskLow(dk) ? "--warn" : "--disk") + ")" })),
+        el("div", { class: "s" }, used + " % used")),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "Cleanups"), el("div", { class: "v" }, String(dk.cleanups)),
+        el("div", { class: "s" }, dk.freedBytes ? gbBytes(dk.freedBytes) + " GB freed" : "none needed yet")),
+      last ? el("div", {}, el("div", { class: "l" }, "Last cleanup"), el("div", { class: "v" + (last.reached ? "" : " warn") }, "+" + gbBytes(Math.max(0, last.freeAfter - last.freeBefore)), el("small", {}, " GB")),
+        el("div", { class: "s" + (last.reached ? "" : " warn") }, fmtWD.format(new Date(last.start)) + " · " +
+          (last.steps || []).map((x) => (stepNames[x.name] || x.name) + (x.removed ? " (" + x.removed + ")" : "")).join(", ") +
+          (last.reached ? "" : " · not enough: something else fills the disk"))) : ""));
+}
 // What the viewer opened (nodes on the overview, longer lists), kept in this browser.
 const expanded = new Set();
 try { for (const k of JSON.parse(localStorage.getItem("overview.open") || "[]")) expanded.add(k); } catch (_) { /* no storage */ }
@@ -708,6 +733,7 @@ function nodeCard(h, o, now) {
     if (ac && !ac.error) body.push(cacheBar(ac));
     const ph = hostPhase(h, now), offl = offlineClasses(h, now);
     if (offl.length) body.push(el("div", { class: "sm bad" }, classList(offl.flatMap((g) => g.names)) + ": no connection to GitHub"));
+    else if (diskLow(st.disk)) body.push(el("div", { class: "sm warn" }, "Disk low: " + gbBytes(st.disk.freeBytes) + " GB free"));
     else if (ac && ac.error) body.push(el("div", { class: "sm warn" }, "Actions cache off: jobs use GitHub's"));
     else if (ph) body.push(el("div", { class: "sm phase" }, ph));
     else if (behind(st, o)) body.push(el("div", { class: "sm warn" }, "runs " + st.version + " · needs an update"));
@@ -724,6 +750,9 @@ function attention(o, now, jobs, events) {
   for (const h of o.hosts) {
     if (h.status === "lost") add(new Date(h.lastSeen).getTime(), "Silent", "bad", el("a", { href: hostHref(h.name) }, h.name), " · " + hostLook(h, now)[1]);
     const ac = h.status === "ok" && h.state && h.state.actionsCache;
+    const dk = h.status === "ok" && h.state && h.state.disk;
+    if (diskLow(dk)) add(now, "Disk low", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + gbBytes(dk.freeBytes) + " GB free" +
+      (dk.lastCleanup && !dk.lastCleanup.reached ? " · the cleanup could not free enough" : " · cleaning up"));
     if (ac && ac.error) add(now, "Cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ac.error + " · jobs use GitHub's cache");
     const ic = h.status === "ok" && h.state && h.state.imageCache;
     if (ic && ic.error) add(now, "Image cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ic.error + " · jobs pull from Docker Hub");
@@ -793,6 +822,7 @@ function flowView(o, now, jobs, events) {
     h && h.state ? card("Classes on " + h.name, "What it runs, how much of it, and what holds jobs back.", classTable(h.state.classes || [])) : "",
     h ? cacheCard(h) : "",
     h ? imageCard(h) : "",
+    h ? diskCard(h) : "",
     card("Every job: from GitHub to a node", "One line per job over the last " + rangeLabel() + ": how long it sat in GitHub's queue, waited for room and ran, and on the right where it went and why.",
       jobLanes(mine, now - prefs.hours * 3600e3, now, "flow")),
     ...(h ? nodeLogs(h, now, events, t) : [other.length ? card("Classes and nodes at the coordinator", "Sessions with GitHub, refused classes, silent nodes.", journalTable(other.slice(0, 30))) : ""]));
@@ -1425,7 +1455,7 @@ function cfgEditor(box, path, isHost, title) {
           field(doc, "lifetime", "Lifetime", { choices: [["", "permanent: a server"], ["temporary", "temporary: comes and goes"]], onchange: changed }),
           field(doc, "update.auto", "updates itself to the overview's version", { kind: "bool", onchange: changed }),
           field(doc, "coordinated", "takes its jobs from the coordinator", { kind: "bool", onchange: () => { changed(); draw(); } })),
-        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), and its Actions and image caches.")));
+        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), its Actions and image caches and its disk guard.")));
       parts.push(preferenceCard(doc, decodeURIComponent(path.split("/").pop()), coord, changed));
       if (cfgShared.length) {
         const used = new Set((doc.catalog && doc.catalog.classes) || []);

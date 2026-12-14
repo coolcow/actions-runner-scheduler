@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Keeps a node that runs runners from filling its disk (docs/deployment.md "Disk space").
+# Only for a node whose disk guard is off ("diskGuard": {"off": true}, docs/disk-guard.md): the
+# guard does the same, and only when the disk runs low.
 # Runner containers are removed when their job ends (docker run --rm), but what jobs leave behind
 # stays: images they pulled or built, build cache, and volumes of classes that mount one.
 #

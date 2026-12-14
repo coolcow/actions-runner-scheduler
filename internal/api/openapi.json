@@ -1608,6 +1608,10 @@
             "$ref": "#/components/schemas/ImageCache",
             "description": "The node's own image cache for the Docker daemons of its jobs. Absent when the node has none."
           },
+          "disk": {
+            "$ref": "#/components/schemas/Disk",
+            "description": "The disk of Docker's data as the node's disk guard sees it. Absent when the guard is off."
+          },
           "classes": {
             "type": "array",
             "items": {
@@ -1776,6 +1780,141 @@
           "error": {
             "type": "string",
             "description": "Why the cache does not work; the runners then use GitHub's. Absent while it works."
+          }
+        }
+      },
+      "Disk": {
+        "type": "object",
+        "description": "A node's disk guard: it measures the disk of Docker's data every minute and, below `minFreeBytes`, cleans up in steps (leftovers, build cache, unused images, the node's Actions cache) until `targetFreeBytes` is free. It never removes running jobs, volumes or the images of the node's classes.",
+        "required": [
+          "path",
+          "totalBytes",
+          "freeBytes",
+          "minFreeBytes",
+          "targetFreeBytes",
+          "cleanups",
+          "freedBytes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where the free space is measured, in the scheduler's container."
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The disk's size."
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is free on the disk now."
+          },
+          "minFreeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A cleanup starts when less is free."
+          },
+          "targetFreeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A cleanup stops as soon as this is free."
+          },
+          "cleanups": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cleanups since the scheduler started."
+          },
+          "freedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cleanups freed together, since the scheduler started."
+          },
+          "lastCleanup": {
+            "$ref": "#/components/schemas/DiskCleanup",
+            "description": "The last cleanup. Absent before the first."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the disk could not be measured at the last check. Absent when it could."
+          }
+        }
+      },
+      "DiskCleanup": {
+        "type": "object",
+        "description": "One cleanup of the disk guard.",
+        "required": [
+          "start",
+          "end",
+          "freeBefore",
+          "freeAfter",
+          "reached",
+          "steps"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it began."
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it ended."
+          },
+          "freeBefore": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was free before."
+          },
+          "freeAfter": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was free after."
+          },
+          "reached": {
+            "type": "boolean",
+            "description": "The target was free again at the end. When not, something else fills the disk; the guard tries again after ten minutes, or at once when the disk fills further."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskCleanupStep"
+            },
+            "description": "The steps it took, in order; it stops after the step that reached the target."
+          }
+        }
+      },
+      "DiskCleanupStep": {
+        "type": "object",
+        "description": "One step of a cleanup.",
+        "required": [
+          "name",
+          "freedBytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "leftovers",
+              "build-cache",
+              "images",
+              "actions-cache"
+            ],
+            "description": "`leftovers`: stopped containers of runners and their Docker daemons, dangling images, build cache unused for a day. `build-cache`: all build cache. `images`: images no container uses, oldest first. `actions-cache`: the node's Actions cache, least recently used entries first."
+          },
+          "freedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the disk gained during the step."
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Images removed (step `images`)."
+          },
+          "error": {
+            "type": "string",
+            "description": "What went wrong in the step, if anything. The cleanup goes on with the next step."
           }
         }
       },

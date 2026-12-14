@@ -584,6 +584,25 @@ func (s *Store) Sweep() error {
 	return s.saveLocked()
 }
 
+// Shrink removes the least recently used entries until it freed at least n bytes or the cache
+// holds none, for the node's disk guard when the disk runs low. Uploads in progress stay. It
+// returns what it freed.
+func (s *Store) Shrink(n int64) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var freed int64
+	for freed < n {
+		victim := s.lruLocked()
+		if victim == nil {
+			break
+		}
+		freed += victim.Size
+		s.evictLocked(victim)
+	}
+	_ = s.saveLocked()
+	return freed
+}
+
 func (s *Store) saveLocked() error {
 	if !s.dirty {
 		return nil

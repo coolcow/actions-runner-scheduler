@@ -133,6 +133,10 @@ _Avoid_: local cache, cache server, runner cache (a named volume is something el
 A **Node**'s own registry mirror for Docker Hub, which the Docker daemons of its jobs (`runner.docker`) pull through; it keeps only public images, by digest, and has a fixed size.
 _Avoid_: registry, pull-through cache (in prose), image store
 
+**Disk guard**:
+The part of a **Node** that measures the free space of Docker's disk every minute and, below a threshold, cleans up in steps (leftovers, build cache, unused images, the **Actions cache**) until a target is free again.
+_Avoid_: cleanup job, garbage collector (Docker's `builder.gc` is something else)
+
 **Shared class**:
 A **Class** defined once for all **Nodes**, in the **Coordinator** or in a catalog file.
 

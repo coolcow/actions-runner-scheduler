@@ -24,7 +24,18 @@ type nodeMirror struct {
 	// net is where the scheduler meets the daemons.
 	net   runtime.CacheNet
 	stats func() imagecache.Stats
-	stop  func()
+	// shrink gives up the least recently pulled layers, for the disk guard; nil when the cache
+	// does not work.
+	shrink func(int64) int64
+	stop   func()
+}
+
+// shrinkFunc is the cache's shrink for the disk guard; nil without a working cache.
+func (m *nodeMirror) shrinkFunc() func(int64) int64 {
+	if m == nil {
+		return nil
+	}
+	return m.shrink
 }
 
 // startImageCache opens the cache's store, puts the scheduler on the image cache's network
@@ -93,7 +104,7 @@ func startImageCache(ctx context.Context, a *config.ImageCache, d runtime.Docker
 	}()
 	st := store.Stats()
 	log.Info("image cache on", "dir", a.Dir, "maxGB", a.MaxGB, "usedBytes", st.UsedBytes, "items", st.Items, "network", m.Network)
-	return nodeMirror{daemons: &m, net: cn, stats: store.Stats, stop: func() {
+	return nodeMirror{daemons: &m, net: cn, stats: store.Stats, shrink: store.Shrink, stop: func() {
 		cancel()
 		sctx, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()

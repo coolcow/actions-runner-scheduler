@@ -33,8 +33,8 @@ func (c *Central) defaults() {
 
 // LocalKeys are the settings of host.json that stay on the machine when the overview keeps the
 // configuration: who it is, where its overview is, how it signs in, where its status is served,
-// and the disk its Actions cache and image cache may fill.
-var LocalKeys = []string{"name", "report", "githubApp", "coordinator", "central", "tokenEnv", "statusAddr", "actionsCache", "imageCache"}
+// the disk its Actions cache and image cache may fill, and how its disk guard keeps that disk free.
+var LocalKeys = []string{"name", "report", "githubApp", "coordinator", "central", "tokenEnv", "statusAddr", "actionsCache", "imageCache", "diskGuard"}
 
 // HostAccess says whether the class reaches into the machine beyond an ordinary container:
 // volumes (such as the Docker socket), devices, extra arguments of docker run (such as
@@ -57,7 +57,7 @@ func (h *Host) FromOverview(doc, shared []byte) (*Host, error) {
 		return nil, err
 	}
 	c.Name, c.Report, c.GitHubApp, c.Central, c.TokenEnv = h.Name, h.Report, h.GitHubApp, h.Central, h.TokenEnv
-	c.StatusAddr, c.ActionsCache, c.ImageCache = h.StatusAddr, h.ActionsCache, h.ImageCache
+	c.StatusAddr, c.ActionsCache, c.ImageCache, c.DiskGuard = h.StatusAddr, h.ActionsCache, h.ImageCache, h.DiskGuard
 	c.noHostAccess = h.Central == nil || !h.Central.HostAccess
 	fromShared := c.Catalog != nil && c.Catalog.Repo == ""
 	var cat *Catalog

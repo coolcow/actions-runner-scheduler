@@ -126,6 +126,24 @@ runner_scheduler_image_cache_evictions{host="build-1"} 2
 # HELP runner_scheduler_image_cache_refused Layers the host's image cache passed on without keeping for want of room, since the scheduler started.
 # TYPE runner_scheduler_image_cache_refused gauge
 runner_scheduler_image_cache_refused{host="build-1"} 0
+# HELP runner_scheduler_disk_free_bytes Free space on the disk of the host's Docker data, as its disk guard measures it.
+# TYPE runner_scheduler_disk_free_bytes gauge
+runner_scheduler_disk_free_bytes{host="build-1"} 61200000000
+# HELP runner_scheduler_disk_total_bytes Size of the disk of the host's Docker data.
+# TYPE runner_scheduler_disk_total_bytes gauge
+runner_scheduler_disk_total_bytes{host="build-1"} 250000000000
+# HELP runner_scheduler_disk_min_free_bytes The disk guard cleans up when less is free.
+# TYPE runner_scheduler_disk_min_free_bytes gauge
+runner_scheduler_disk_min_free_bytes{host="build-1"} 25000000000
+# HELP runner_scheduler_disk_target_free_bytes A cleanup of the disk guard stops when this is free.
+# TYPE runner_scheduler_disk_target_free_bytes gauge
+runner_scheduler_disk_target_free_bytes{host="build-1"} 50000000000
+# HELP runner_scheduler_disk_cleanups Cleanups of the host's disk guard, since the scheduler started.
+# TYPE runner_scheduler_disk_cleanups gauge
+runner_scheduler_disk_cleanups{host="build-1"} 1
+# HELP runner_scheduler_disk_freed_bytes What the host's disk guard freed, since the scheduler started.
+# TYPE runner_scheduler_disk_freed_bytes gauge
+runner_scheduler_disk_freed_bytes{host="build-1"} 38900000000
 # HELP runner_scheduler_class_priority Priority in force, overrides included (1 is the highest).
 # TYPE runner_scheduler_class_priority gauge
 runner_scheduler_class_priority{host="build-1",class="release-build",repo="example-org/app"} 1

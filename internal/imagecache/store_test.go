@@ -179,3 +179,22 @@ func TestTheStoreSurvivesARestart(t *testing.T) {
 		t.Fatalf("lower limit: %+v", st)
 	}
 }
+
+func TestShrinkGivesUpTheLeastRecentlyPulledFirst(t *testing.T) {
+	s, now, _ := testStore(t, Limits{MaxBytes: 1000})
+	a := put(t, s, "aaaaaaaaaa")
+	*now = now.Add(time.Minute)
+	b := put(t, s, "bbbbbbbbbb")
+	if freed := s.Shrink(5); freed != 10 {
+		t.Fatalf("freed %d", freed)
+	}
+	if _, ok := s.Has(a); ok {
+		t.Fatal("a must go first")
+	}
+	if _, ok := s.Has(b); !ok {
+		t.Fatal("b must stay")
+	}
+	if freed := s.Shrink(100); freed != 10 {
+		t.Fatalf("freed %d", freed)
+	}
+}

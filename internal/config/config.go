@@ -73,7 +73,10 @@ type Host struct {
 	// (runner.docker) pull on this node (docs/configuration.md "Image cache"). It belongs to
 	// the node (LocalKeys), like ActionsCache.
 	ImageCache *ImageCache `json:"imageCache,omitempty"`
-	Classes    []Class     `json:"classes"`
+	// DiskGuard keeps the disk of Docker's data from filling up (docs/disk-guard.md); on with
+	// its defaults when absent. It belongs to the node (LocalKeys), like ActionsCache.
+	DiskGuard *DiskGuard `json:"diskGuard,omitempty"`
+	Classes   []Class    `json:"classes"`
 	// Central, when set, takes everything but this node's own settings from the coordinator,
 	// reached through the overview of Report (central.go, docs/coordinator.md "Configure in one place").
 	// In host.json it is "coordinator"; "central", its first name, is still read.
@@ -402,6 +405,9 @@ func (h *Host) validate() error {
 	}
 	if a := h.ImageCache; a != nil {
 		errs = append(errs, a.validate(h.ActionsCache)...)
+	}
+	if g := h.Guard(); g != nil {
+		errs = append(errs, g.validate()...)
 	}
 	if h.Schedule != nil {
 		if err := h.Schedule.prepare(); err != nil {

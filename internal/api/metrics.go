@@ -169,6 +169,14 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request, _ Client) {
 			m.gauge("runner_scheduler_image_cache_evictions", "Layers the host's image cache removed for room or age, since the scheduler started.", float64(c.Evictions), host...)
 			m.gauge("runner_scheduler_image_cache_refused", "Layers the host's image cache passed on without keeping for want of room, since the scheduler started.", float64(c.Refused), host...)
 		}
+		if d := st.Disk; d != nil && d.Error == "" {
+			m.gauge("runner_scheduler_disk_free_bytes", "Free space on the disk of the host's Docker data, as its disk guard measures it.", float64(d.FreeBytes), host...)
+			m.gauge("runner_scheduler_disk_total_bytes", "Size of the disk of the host's Docker data.", float64(d.TotalBytes), host...)
+			m.gauge("runner_scheduler_disk_min_free_bytes", "The disk guard cleans up when less is free.", float64(d.MinFreeBytes), host...)
+			m.gauge("runner_scheduler_disk_target_free_bytes", "A cleanup of the disk guard stops when this is free.", float64(d.TargetFreeBytes), host...)
+			m.gauge("runner_scheduler_disk_cleanups", "Cleanups of the host's disk guard, since the scheduler started.", float64(d.Cleanups), host...)
+			m.gauge("runner_scheduler_disk_freed_bytes", "What the host's disk guard freed, since the scheduler started.", float64(d.FreedBytes), host...)
+		}
 
 		for _, c := range st.Classes {
 			class := []string{"host", h.Name, "class", c.Name, "repo", c.Repo}

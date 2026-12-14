@@ -1,6 +1,6 @@
 // Package imagecache is a node's own cache of Docker Hub images for the Docker daemons of its
 // jobs (runner.docker): a pull-through registry mirror that keeps layers and manifests by their
-// digest, within a size limit (docs/configuration.md "Image cache", ADR 0018).
+// digest, within a size limit (docs/configuration.md "Image cache", ADR 0019).
 package imagecache
 
 import (
@@ -349,6 +349,24 @@ func (s *Store) Put(digest, mediaType string, content []byte) error {
 		return err
 	}
 	return w.Commit(digest, mediaType)
+}
+
+// Shrink gives up the least recently pulled items until n bytes are freed or nothing is left,
+// for the node's disk guard when Docker's disk runs low. It returns what it freed.
+func (s *Store) Shrink(n int64) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var freed int64
+	for freed < n {
+		old := s.lruLocked()
+		if old == nil {
+			break
+		}
+		freed += old.Size
+		s.evictLocked(old)
+	}
+	_ = s.saveLocked()
+	return freed
 }
 
 // Sweep removes what nobody pulled for MaxAge, gives way when the disk is short of
