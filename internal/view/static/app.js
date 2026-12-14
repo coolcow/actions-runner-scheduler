@@ -295,9 +295,32 @@ function cacheCard(h) {
       ac.freeBytes != null ? el("div", {}, el("div", { class: "l" }, "Disk free"), el("div", { class: "v" + (ac.freeBytes < ac.minFreeBytes ? " warn" : "") }, gbBytes(ac.freeBytes), el("small", {}, " GB")),
         el("div", { class: "s" }, "keeps " + gbBytes(ac.minFreeBytes) + " GB free")) : ""));
 }
+// imageCard: the node's image cache for the Docker daemons of its jobs, on the node's page.
+function imageCard(h) {
+  const ic = h.state && h.state.imageCache;
+  if (!ic) return "";
+  const uses = (h.state.classes || []).filter((c) => c.docker).map((c) => c.name);
+  const sub = el("span", {}, ic.error ? el("span", { class: "bad" }, "Off: " + ic.error + ". Jobs pull from Docker Hub.") :
+    (uses.length ? "Docker Hub images for the Docker daemons of " + classList(uses) + ". " : "No class has a Docker daemon of its own (runner.docker), so nothing pulls through it yet. ") +
+    "Never more than the limit, and at least " + gbBytes(ic.minFreeBytes) + " GB stay free on the disk; the least recently pulled layers go first. ",
+  el("a", { href: ownSource + "/blob/main/docs/configuration.md#image-cache", target: "_blank", rel: "noopener" }, "how it works"));
+  if (ic.error) return card("Image cache on " + h.name, sub);
+  const asked = ic.hits + ic.misses;
+  return card("Image cache on " + h.name, sub,
+    el("div", { class: "cachek" },
+      el("div", {}, el("div", { class: "l" }, "Held"), el("div", { class: "v" }, gbBytes(ic.usedBytes), el("small", {}, " / " + gbBytes(ic.maxBytes) + " GB")),
+        el("div", { class: "bar-m" }, el("i", { style: "width:" + (ic.maxBytes > 0 ? Math.min(100, Math.round(ic.usedBytes / ic.maxBytes * 100)) : 0) + "%;background:var(--disk)" }))),
+      el("div", {}, el("div", { class: "l" }, "Layers"), el("div", { class: "v" }, String(ic.items)), el("div", { class: "s" }, "and manifests")),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "From the node"), el("div", { class: "v" }, asked ? Math.round(ic.hits / asked * 100) + " %" : "–"),
+        el("div", { class: "s" }, asked ? gbBytes(ic.servedBytes) + " GB not downloaded" : "no pull yet")),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "Kept"), el("div", { class: "v" }, String(ic.saves)),
+        el("div", { class: "s" + (ic.refused ? " warn" : "") }, ic.evictions + " removed" + (ic.refused ? " · " + ic.refused + " not kept for room" : ""))),
+      ic.freeBytes != null ? el("div", {}, el("div", { class: "l" }, "Disk free"), el("div", { class: "v" + (ic.freeBytes < ic.minFreeBytes ? " warn" : "") }, gbBytes(ic.freeBytes), el("small", {}, " GB")),
+        el("div", { class: "s" }, "keeps " + gbBytes(ic.minFreeBytes) + " GB free")) : ""));
+}
 // The node's disk guard (docs/disk-guard.md): the disk of Docker's data and its cleanups.
 const diskLow = (dk) => dk && !dk.error && dk.freeBytes < dk.minFreeBytes;
-const stepNames = { "leftovers": "leftovers", "build-cache": "build cache", "images": "unused images", "actions-cache": "Actions cache" };
+const stepNames = { "leftovers": "leftovers", "build-cache": "build cache", "images": "unused images", "actions-cache": "caches" };
 // diskCard: free space and the last cleanup, on the node's page.
 function diskCard(h) {
   const dk = h.state && h.state.disk;
@@ -732,6 +755,8 @@ function attention(o, now, jobs, events) {
     if (diskLow(dk)) add(now, "Disk low", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + gbBytes(dk.freeBytes) + " GB free" +
       (dk.lastCleanup && !dk.lastCleanup.reached ? " · the cleanup could not free enough" : " · cleaning up"));
     if (ac && ac.error) add(now, "Cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ac.error + " · jobs use GitHub's cache");
+    const ic = h.status === "ok" && h.state && h.state.imageCache;
+    if (ic && ic.error) add(now, "Image cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ic.error + " · jobs pull from Docker Hub");
     if (h.status === "ok") for (const g of offlineClasses(h, now)) add(now - g.ms, "No GitHub", "bad", el("a", { href: hostHref(h.name) }, h.name), " · " + classList(g.names) + (g.reason ? " · " + g.reason : ""));
   }
   for (const j of jobs) if (j.state === "waiting" && now - jobBegin(j) > 5 * 60e3)
@@ -797,6 +822,8 @@ function flowView(o, now, jobs, events) {
       charts("flow", hist && (h ? hist.hosts[h.name] : sumHistory(hist)), now, false, "") || el("div", { class: "empty" }, "No history yet: it builds up from the reports.")),
     h && h.state ? card("Classes on " + h.name, "What it runs, how much of it, and what holds jobs back.", classTable(h.state.classes || [])) : "",
     h ? cacheCard(h) : "",
+    h ? imageCard(h) : "",
+    hosts.length ? jobStatsCard(hosts, several) : "",
     h ? diskCard(h) : "",
     card("Every job: from GitHub to a node", "One line per job over the last " + rangeLabel() + ": how long it sat in GitHub's queue, waited for room and ran, and on the right where it went and why.",
       jobLanes(mine, now - prefs.hours * 3600e3, now, "flow")),
@@ -1066,6 +1093,64 @@ function classTable(classes) {
         c.docker ? el("span", { class: c.docker === "privileged" ? "warn" : "small", title: c.docker === "privileged" ? "the job's Docker daemon is root on the node" : "every runner has a Docker daemon of its own" }, " · own Docker, " + c.docker) : "")),
       el("td", { class: "sm2" + (c.offline ? " bad" : "") }, c.offline ? "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "") : reason(c) || (c.busy ? "running" : "idle") + warmText(c)))))));
 }
+// ---- Job statistics: what the jobs of each class waited, ran and used, and what to reserve ----
+// (docs/job-statistics.md). Every node keeps its own jobs; the page shows them per node.
+const secs = (sp) => sp ? dur(sp.p50 * 1000) + " · " + dur(sp.p90 * 1000) : "–";
+const fmtDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+// gb2: memory as set in steps of 256 MB (1.25 GB).
+const gb2 = (mb) => (mb / 1024).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " GB";
+const cores = (v) => one(v);
+// suggestText says what a node's jobs suggest to reserve for a class, against what it reserves.
+function suggestText(c, js) {
+  const g = js.suggestion;
+  if (!g) return el("span", { class: "sm2" }, "after " + 10 + " measured jobs (" + js.measured + " so far)");
+  const parts = [], why = [];
+  const arrow = (from, to, f) => el("span", { class: to < from ? "ok" : "warn" }, f(from) + " → " + f(to));
+  if (g.weight !== c.weight) { parts.push(["CPU ", arrow(c.weight, g.weight, String)]); why.push(g.weightWhy); }
+  const mem = c.memoryMB || 0;
+  if (mem && g.memoryMB !== mem) { parts.push(["RAM ", arrow(mem, g.memoryMB, gb2)]); why.push(g.memoryWhy); }
+  if (!parts.length) return el("div", { class: "ok", title: g.weightWhy + ". " + g.memoryWhy + "." }, "✓ fits as reserved");
+  return el("div", { class: "sug" }, el("div", {}, ...parts.flatMap((p, i) => i ? [" · ", ...p] : p)), ...why.map((w) => el("div", { class: "sm" }, w)));
+}
+// jobStatsTable: one line per class and node with the jobs the node kept.
+function jobStatsTable(hosts, several) {
+  const rows = [];
+  for (const h of hosts) for (const c of h.state.classes || []) if (c.jobStats) rows.push({ node: h.name, c, js: c.jobStats });
+  if (!rows.length) return el("div", { class: "empty" }, "No job has ended here yet. Every node keeps its jobs and measures what they use.");
+  rows.sort((a, b) => a.c.name.localeCompare(b.c.name) || a.node.localeCompare(b.node));
+  return el("div", { class: "scroll" }, el("table", { class: "tight js" },
+    el("thead", {}, el("tr", {}, el("th", {}, "Class"), el("th", { class: "num" }, "Jobs"), el("th", { class: "num", title: "median · 9 of 10 jobs waited less" }, "Waited"),
+      el("th", { class: "num", title: "median · 9 of 10 jobs ran shorter" }, "Ran"), el("th", { class: "num", title: "cores used on the mean · at the peak, by 9 of 10 jobs" }, "CPU"),
+      el("th", { class: "num", title: "95 % of jobs stay below · the highest; without the page cache" }, "RAM"), el("th", {}, "Suggested"))),
+    el("tbody", {}, ...rows.map(({ node, c, js }) => el("tr", {},
+      el("td", {}, el("b", {}, c.name), el("div", { class: "sm" }, several ? node : "", several ? " · " : "", "since " + fmtDate.format(new Date(js.since)))),
+      el("td", { class: "num" }, String(js.jobs), js.failed ? el("div", { class: "sm" }, js.failed + " failed") : ""),
+      el("td", { class: "num" }, secs(js.waitSeconds)),
+      el("td", { class: "num" }, secs(js.durationSeconds)),
+      el("td", { class: "num" }, js.cpuMean ? cores(js.cpuMean.p90) + " · " + cores(js.cpuMax.p90) : "–", el("div", { class: "sm" }, "of " + c.weight + (c.weight === 1 ? " core" : " cores"))),
+      el("td", { class: "num" + (js.oomJobs ? " warn" : "") }, js.memoryMB ? gb(js.memoryMB.p95) + " · " + gb(js.memoryMB.max) : "–",
+        el("div", { class: "sm" + (js.oomJobs ? " warn" : "") }, js.oomJobs ? js.oomJobs + " ran out of memory" : c.memoryMB ? "of " + gb(c.memoryMB) : "")),
+      el("td", { class: "sm2" }, suggestText(c, js)))))));
+}
+function jobStatsCard(hosts, several) {
+  return card("Jobs and reservations · last 30 days", el("span", {}, "What the jobs of each class waited, how long they ran and what they used, " +
+    (several ? "per node" : "on this node") + ", and what to reserve per runner for them. Nothing changes by itself" +
+    (cfgOn ? ": set the class in " : ". "), cfgOn ? [el("a", { href: "#settings/classes" }, "Settings › Shared classes"), ". "] : "",
+  el("a", { href: ownSource + "/blob/main/docs/job-statistics.md", target: "_blank", rel: "noopener" }, "how it is measured")), jobStatsTable(hosts, several));
+}
+// measuredFor sums up what every node's jobs suggest for a class: the larger weight and memory,
+// as the class must fit on each of them; null before a node made a suggestion.
+function measuredFor(name) {
+  let g = null, jobs = 0;
+  for (const h of (last && last.hosts) || []) for (const c of (h.state && h.state.classes) || []) {
+    const s = c.name === name && c.jobStats && c.jobStats.suggestion;
+    if (!s) continue;
+    jobs += c.jobStats.measured;
+    g = g ? { weight: Math.max(g.weight, s.weight), memoryMB: Math.max(g.memoryMB, s.memoryMB) } : { weight: s.weight, memoryMB: s.memoryMB };
+  }
+  return g && Object.assign(g, { jobs });
+}
+const measuredPill = (now, want, f, jobs) => now === want ? "" : el("span", { class: "pill " + (want > now ? "warn" : "ok"), title: "what " + jobs + " measured jobs suggest (Job flow)" }, "→ " + f(want));
 // warmText says how many idle runners of a class wait for its next jobs.
 function warmText(c) {
   if (!c.warm) return "";
@@ -1333,9 +1418,11 @@ function classEditorList(doc, state, changed, coordinatedDefault) {
     classes.forEach((c, i) => {
       const open = state.open === i;
       const coord = c.coordinated == null ? coordinatedDefault : c.coordinated;
+      const g = c.name && measuredFor(c.name);
       const tr = el("tr", { class: open ? "open" : "" },
         el("td", {}, el("b", {}, c.name || "(new class)")), el("td", {}, (c.repo || "").replace("https://github.com/", "")),
-        el("td", {}, String(c.weight || 1) + (c.runner && c.runner.burst ? " · burst" : "")), el("td", {}, (c.memoryMB || 1024) + " MB"),
+        el("td", {}, String(c.weight || 1) + (c.runner && c.runner.burst ? " · burst" : ""), g ? [" ", measuredPill(c.weight || 1, g.weight, String, g.jobs)] : ""),
+        el("td", {}, (c.memoryMB || 1024) + " MB", g ? [" ", measuredPill(c.memoryMB || 1024, g.memoryMB, (v) => v + " MB", g.jobs)] : ""),
         el("td", {}, String(c.priority || 0)), el("td", {}, (c.max ? String(c.max) : "–") + (c.warm ? " · " + c.warm + " warm" : "")),
         el("td", {}, coordinatedDefault == null ? "" : coord ? "coordinator" : "own"));
       const b = el("button", { type: "button", class: "lnk" }, open ? "Close" : "Edit");
@@ -1449,7 +1536,7 @@ function cfgEditor(box, path, isHost, title) {
           field(doc, "lifetime", "Lifetime", { choices: [["", "permanent: a server"], ["temporary", "temporary: comes and goes"]], onchange: changed }),
           field(doc, "update.auto", "updates itself to the overview's version", { kind: "bool", onchange: changed }),
           field(doc, "coordinated", "takes its jobs from the coordinator", { kind: "bool", onchange: () => { changed(); draw(); } })),
-        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), its Actions cache and its disk guard.")));
+        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), its Actions and image caches and its disk guard.")));
       parts.push(preferenceCard(doc, decodeURIComponent(path.split("/").pop()), coord, changed));
       if (cfgShared.length) {
         const used = new Set((doc.catalog && doc.catalog.classes) || []);

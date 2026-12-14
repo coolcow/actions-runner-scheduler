@@ -14,6 +14,17 @@ What changed for people who run the scheduler. The format follows
   deleted when it ends. Such a class is host access and never runs a public repository's jobs.
   Existing classes are untouched; a Linux node skips process classes (docs/windows.md).
 
+## 0.12.0 – 2026-12-14
+
+### Added
+
+- **Image cache for Docker in a job:** `"imageCache": {"maxGB": 30}` in a node's `host.json`
+  makes the scheduler a Docker Hub mirror for the Docker daemons of classes with
+  `runner.docker`, so the next job gets its images from the node instead of pulling them
+  again. Only public images are kept; what it cannot serve, the daemon pulls from Docker Hub as
+  before. It never grows past `maxGB`, keeps `minFreeGB` (default 5) free on its disk and drops
+  what nobody pulled for `maxAgeDays` (default 14). The node's page, the REST API (`imageCache`
+  in a host's state) and the metrics (`runner_scheduler_image_cache_*`) show it.
 - **More push notifications:** `alert` in `view.json` now also tells you when jobs of a class
   wait longer than `waitMinutes` (30), a class does not reach GitHub for `offlineMinutes` (10),
   `startFailures` (3) runner starts fail in a row, or a job runs out of memory, each once when it
@@ -27,7 +38,8 @@ What changed for people who run the scheduler. The format follows
   then images no container uses (oldest first), and the node's Actions cache last. Running jobs,
   volumes, the images of the node's classes and `keepImages` stay (docs/disk-guard.md). It is
   **on without any setting**: if you keep images on a node that no container uses and that must
-  survive a full disk, name them in `diskGuard.keepImages`, or switch the guard off with
+  survive a full disk, name them in `diskGuard.keepImages` (a repository, or a pattern such as
+  `"*:local"`), or switch the guard off with
   `"diskGuard": {"off": true}`. A node that runs it no longer needs the daily
   `docker-cleanup.sh` from cron. The page warns "Disk low" and shows the node's disk and its
   last cleanup; the API has `disk` in the node's state, `/metrics` `runner_scheduler_disk_*`,
@@ -36,6 +48,13 @@ What changed for people who run the scheduler. The format follows
   workflows; with `-map from=to` it shows which jobs move to a class's labels, and with
   `-open-pr` it opens one pull request per repository. Public repositories are skipped
   ([Moving workflows over](docs/configuration.md#moving-workflows-over)).
+- **Job statistics with suggested reservations:** every node keeps its jobs of the last 30 days
+  (at most 2000, in `/var/lib/arsch/jobs.jsonl`, below a megabyte) with how long each waited and
+  ran and the CPU and memory its runner used, and whether it ran out of memory. The job flow
+  shows them per class and node, with a suggested `weight` and `memoryMB` once 10 jobs were
+  measured; Settings › Shared classes marks classes whose measured values differ. Nothing
+  changes by itself. The REST API has them as `jobStats` on each class
+  ([docs/job-statistics.md](docs/job-statistics.md)).
 
 ## 0.11.1 – 2026-12-14
 

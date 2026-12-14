@@ -25,7 +25,7 @@ const (
 	StepBuildCache = "build-cache"
 	// StepImages: images no container uses, oldest first, one by one.
 	StepImages = "images"
-	// StepActionsCache: the node's Actions cache gives up its least recently used entries.
+	// StepActionsCache: the node's caches (image cache, then Actions cache) give up their least recently used entries.
 	StepActionsCache = "actions-cache"
 )
 
@@ -105,7 +105,8 @@ type Guard struct {
 	Docker              Docker
 	// Cache is the node's Actions cache, nil when it has none.
 	Cache Shrinker
-	// Keep are image repositories that stay (the classes' images and keepImages).
+	// Keep are image repositories that stay (the classes' images and keepImages). An entry
+	// with * is a pattern on repository:tag instead, where * stands for any text ("*:local").
 	Keep []string
 	// Cooldown is how long the guard waits after a cleanup that did not reach the target
 	// before it tries again, unless the disk fills further.
@@ -232,8 +233,13 @@ func (g *Guard) removeImages(ctx context.Context, measure func(), reached func()
 		return 0, err
 	}
 	keep := map[string]bool{}
+	var patterns []string
 	for _, r := range g.Keep {
-		keep[Repository(r)] = true
+		if strings.Contains(r, "*") {
+			patterns = append(patterns, r)
+		} else {
+			keep[Repository(r)] = true
+		}
 	}
 	sort.SliceStable(images, func(i, j int) bool { return images[i].Created.Before(images[j].Created) })
 	removed := 0
@@ -242,7 +248,7 @@ func (g *Guard) removeImages(ctx context.Context, measure func(), reached func()
 		if reached() || ctx.Err() != nil {
 			break
 		}
-		if im.Repository != "" && keep[Repository(im.Repository)] {
+		if im.Repository != "" && (keep[Repository(im.Repository)] || slices.ContainsFunc(patterns, func(p string) bool { return Matches(p, im.Ref) })) {
 			continue
 		}
 		if err := g.Docker.RemoveImage(ctx, im.Ref); err != nil {
@@ -269,6 +275,26 @@ func Repository(ref string) string {
 	r = strings.TrimPrefix(r, "docker.io/")
 	r = strings.TrimPrefix(r, "index.docker.io/")
 	return strings.TrimPrefix(r, "library/")
+}
+
+// Matches says whether ref (repository:tag) fits pattern, where * stands for any text, "/"
+// and ":" included: "*:local" fits every image tagged local, "ghcr.io/example-org/*" every
+// image of that owner.
+func Matches(pattern, ref string) bool {
+	parts := strings.Split(pattern, "*")
+	if !strings.HasPrefix(ref, parts[0]) {
+		return false
+	}
+	ref = ref[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, p := range parts[1 : len(parts)-1] {
+		i := strings.Index(ref, p)
+		if i < 0 {
+			return false
+		}
+		ref = ref[i+len(p):]
+	}
+	return len(parts) > 1 && strings.HasSuffix(ref, last)
 }
 
 func first(s []string, n int) []string { return s[:min(n, len(s))] }

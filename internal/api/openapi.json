@@ -1604,6 +1604,10 @@
             "$ref": "#/components/schemas/ActionsCache",
             "description": "The node's own Actions cache. Absent when the node has none."
           },
+          "imageCache": {
+            "$ref": "#/components/schemas/ImageCache",
+            "description": "The node's own image cache for the Docker daemons of its jobs. Absent when the node has none."
+          },
           "disk": {
             "$ref": "#/components/schemas/Disk",
             "description": "The disk of Docker's data as the node's disk guard sees it. Absent when the guard is off."
@@ -1914,6 +1918,82 @@
           }
         }
       },
+      "ImageCache": {
+        "type": "object",
+        "description": "A node's own cache of Docker Hub images: a registry mirror that the Docker daemons of its jobs (`runner.docker`) pull through. It keeps only public images and never grows past its limit.",
+        "required": [
+          "maxBytes",
+          "usedBytes",
+          "minFreeBytes",
+          "items",
+          "hits",
+          "misses",
+          "saves",
+          "evictions",
+          "refused",
+          "servedBytes"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most the cache keeps on disk, downloads in progress included."
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cache holds now."
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is free on the cache's disk. Absent when unknown."
+          },
+          "minFreeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cache always leaves free on its disk; it removes layers to keep it."
+          },
+          "items": {
+            "type": "integer",
+            "description": "Layers, image configurations and manifests held."
+          },
+          "hits": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pulls of a layer or manifest the cache held, since the scheduler started."
+          },
+          "misses": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pulls of a layer or manifest it did not hold, since the scheduler started."
+          },
+          "saves": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Layers and manifests kept, since the scheduler started."
+          },
+          "evictions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Layers and manifests removed to make room or for their age, since the scheduler started."
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Downloads passed on without keeping them, for want of room, since the scheduler started."
+          },
+          "servedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the jobs got from the node instead of from Docker Hub, since the scheduler started."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the cache does not work; the daemons then pull from Docker Hub. Absent while it works."
+          }
+        }
+      },
       "Budget": {
         "type": "object",
         "description": "An amount of CPU and memory.",
@@ -1957,6 +2037,10 @@
           "weight": {
             "type": "integer",
             "description": "The CPU units one runner of the class takes from the budget."
+          },
+          "memoryMB": {
+            "type": "integer",
+            "description": "Memory reserved per runner, in MB. Absent from nodes of older versions."
           },
           "hardening": {
             "type": "string",
@@ -2058,6 +2142,10 @@
               "$ref": "#/components/schemas/Runner"
             },
             "description": "The runners of the class with their jobs."
+          },
+          "jobStats": {
+            "$ref": "#/components/schemas/JobStats",
+            "description": "The jobs of the class this node kept (at most 2000 of the last 30 days), summed up, with a suggested reservation. Absent before the first job ended."
           }
         }
       },
@@ -3036,6 +3124,119 @@
           "reason": {
             "type": "string",
             "description": "Why, in words."
+          }
+        }
+      },
+      "JobStats": {
+        "type": "object",
+        "description": "What the jobs of one class did on one node: how long they waited and ran, and what their runners used (docs/job-statistics.md).",
+        "required": [
+          "jobs",
+          "since",
+          "durationSeconds",
+          "measured"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "integer",
+            "description": "How many finished jobs the node kept."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest of them started."
+          },
+          "failed": {
+            "type": "integer",
+            "description": "How many did not succeed. Absent when none."
+          },
+          "waitSeconds": {
+            "$ref": "#/components/schemas/Spread",
+            "description": "From GitHub's queue to the runner, over the jobs whose queue time is known. Absent when none is."
+          },
+          "durationSeconds": {
+            "$ref": "#/components/schemas/Spread",
+            "description": "From the runner taking the job to its end."
+          },
+          "measured": {
+            "type": "integer",
+            "description": "How many jobs ran long enough to be measured (the runners are measured every 15 seconds); the CPU and memory figures cover them."
+          },
+          "cpuMean": {
+            "$ref": "#/components/schemas/Spread",
+            "description": "Each job's mean CPU, in cores. Absent before a job was measured."
+          },
+          "cpuMax": {
+            "$ref": "#/components/schemas/Spread",
+            "description": "Each job's highest CPU measurement, in cores. Absent before a job was measured."
+          },
+          "memoryMB": {
+            "$ref": "#/components/schemas/Spread",
+            "description": "Each job's highest memory, without the page cache the kernel can drop, in MB; with the job's Docker daemon where the class has one. Absent before a job was measured."
+          },
+          "oomJobs": {
+            "type": "integer",
+            "description": "How many jobs lost a process to the kernel for lack of memory. Absent when none."
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/Suggestion",
+            "description": "What to reserve per runner, from the jobs measured on this node. Absent before 10 jobs were measured. Nothing changes by itself."
+          }
+        }
+      },
+      "Spread": {
+        "type": "object",
+        "description": "How a value spread over the jobs.",
+        "required": [
+          "p50",
+          "p90",
+          "p95",
+          "max"
+        ],
+        "properties": {
+          "p50": {
+            "type": "number",
+            "description": "The median."
+          },
+          "p90": {
+            "type": "number",
+            "description": "The 90th percentile."
+          },
+          "p95": {
+            "type": "number",
+            "description": "The 95th percentile."
+          },
+          "max": {
+            "type": "number",
+            "description": "The highest."
+          }
+        }
+      },
+      "Suggestion": {
+        "type": "object",
+        "description": "A weight and memory to reserve per runner of a class, each with why. Where the jobs give no reason for a change, it repeats the configured value.",
+        "required": [
+          "weight",
+          "weightWhy",
+          "memoryMB",
+          "memoryWhy"
+        ],
+        "properties": {
+          "weight": {
+            "type": "integer",
+            "description": "CPU units per runner."
+          },
+          "weightWhy": {
+            "type": "string",
+            "description": "Why, in a short sentence."
+          },
+          "memoryMB": {
+            "type": "integer",
+            "description": "Memory per runner in MB, a multiple of 256."
+          },
+          "memoryWhy": {
+            "type": "string",
+            "description": "Why, in a short sentence."
           }
         }
       }

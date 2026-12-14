@@ -27,7 +27,7 @@ import (
 //
 // There is no container: a job sees the machine with the rights of the node's user. That is
 // why a process class counts as access to the machine and never runs a public repository's
-// jobs (config.Class.HostAccess, ADR 0018).
+// jobs (config.Class.HostAccess, ADR 0020).
 type Process struct {
 	// Dir holds the runner versions (Dir/runner) and the runners' directories (Dir/jobs).
 	Dir  string

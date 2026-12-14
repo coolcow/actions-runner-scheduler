@@ -188,6 +188,9 @@ prints where it found something, never what.
 - The node's Actions cache takes the repository and the branches of a call only from the job's
   runtime token, after checking GitHub's signature, and answers only on a Docker network of
   its own ([threat model T4](docs/threat-model.md#t4-poisoned-caches-and-shared-volumes)).
+- The node's image cache serves only pulls, signs in to Docker Hub anonymously and never passes
+  on a job's credentials, so it holds only public images. It keeps content under its digest and
+  checks it, and it resolves tags at Docker Hub on every pull.
 - The MCP server never follows a redirect with a token and never repeats the URL of the
   overview or the cause of a network error to its callers.
 
