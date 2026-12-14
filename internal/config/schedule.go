@@ -43,10 +43,15 @@ func clock(s string) (int, error) {
 // prepare parses the schedule; Parse calls it.
 func (s *Schedule) prepare() error {
 	var errs []error
-	loc, err := time.LoadLocation(s.TimeZone)
-	if err != nil {
-		errs = append(errs, fmt.Errorf("schedule.timeZone: %w", err))
-		loc = time.Local
+	// time.LoadLocation("") is UTC, not the host's time: an empty zone means time.Local.
+	loc := time.Local
+	if s.TimeZone != "" {
+		l, err := time.LoadLocation(s.TimeZone)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("schedule.timeZone: %w", err))
+		} else {
+			loc = l
+		}
 	}
 	s.loc = loc
 	if len(s.Windows) == 0 {

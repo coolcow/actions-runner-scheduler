@@ -59,7 +59,7 @@ type installSys interface {
 func startupScript(exe, cfg string) string {
 	return "@echo off\r\n" +
 		"rem Starts the node of the Actions Runner Scheduler (arsch.exe uninstall removes this file).\r\n" +
-		fmt.Sprintf("start \"arsch\" /min \"%s\" -config \"%s\"\r\n", exe, cfg)
+		fmt.Sprintf("start \"Actions Runner Scheduler\" /min \"%s\" -config \"%s\"\r\n", exe, cfg)
 }
 
 // runInstall installs the node into dir (config.StateDir, where the node keeps its runners).

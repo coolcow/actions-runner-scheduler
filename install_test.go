@@ -76,6 +76,9 @@ func TestInstallPutsEverythingInOneDirectoryAndUninstallTakesItAway(t *testing.T
 	if err != nil || !strings.Contains(string(script), "/min") || !strings.Contains(string(script), filepath.Join(dir, "arsch.exe")) {
 		t.Fatalf("startup script %q %v", script, err)
 	}
+	if !strings.Contains(string(script), `start "Actions Runner Scheduler" /min`) {
+		t.Fatalf("window title in %q", script)
+	}
 	if strings.Contains(string(script), "tok-123") {
 		t.Fatal("the token is in the startup script")
 	}

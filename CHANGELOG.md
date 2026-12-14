@@ -4,6 +4,16 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- **Time windows without `timeZone`** now follow the node's local time, as documented; they ran
+  in UTC before. A node in a container has UTC as its local time unless you set `TZ`, so set
+  `schedule.timeZone` if its windows should follow your clock.
+- **Windows:** the node's window is titled "Actions Runner Scheduler". Run `install` again to
+  get the new title.
+
 ## 0.13.0 – 2026-12-14
 
 ### Added

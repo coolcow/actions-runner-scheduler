@@ -59,3 +59,21 @@ func TestScheduleRejectsNonsense(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleWithoutTimeZoneUsesLocalTime(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Local
+	time.Local = paris
+	t.Cleanup(func() { time.Local = old })
+	s := schedule(t, `{"windows":[{"from":"19:00","to":"07:00"}]}`)
+	at := time.Date(2026, 12, 14, 18, 30, 0, 0, time.UTC) // 19:30 in Paris, 18:30 UTC
+	if !s.Open(at) {
+		t.Error("19:30 local time must be inside 19:00-07:00")
+	}
+	if next := s.Next(time.Date(2026, 12, 14, 12, 0, 0, 0, paris)); !next.Equal(time.Date(2026, 12, 14, 19, 0, 0, 0, paris)) {
+		t.Errorf("next opening %s, want 19:00 Paris", next)
+	}
+}
