@@ -201,7 +201,7 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
     <thead><tr><th>Tool</th><th>Runs on</th><th>Machine budget</th><th>Priority across repositories</th><th>Inbound access</th></tr></thead>
     <tbody id="cmp"></tbody>
   </table></div>
-  <p class="note">Based on each project's documentation, November 2026.</p>
+  <p class="note">Based on each project's documentation, December 2026. runscaler and Zoomies now also offer Docker per job and warm runners; <a href="https://github.com/coolcow/arsch#compared-to-existing-tools">the README</a> compares those too.</p>
 </section>
 </main>
 
@@ -270,8 +270,8 @@ dm.addEventListener('change',mark);new MutationObserver(mark).observe(root,{attr
 const M=[
  ['Actions Runner Controller','Kubernetes','via Kubernetes','no','none'],
   ['GARM','clouds, LXD/Incus, Kubernetes','not described','no','webhooks'],
- ['runscaler','Docker, macOS VMs','no','no','none'],
- ['Zoomies','Docker/Podman agents','yes','not described','webhooks'],
+ ['runscaler','Docker, macOS and Linux VMs','no','no','none'],
+ ['Zoomies','Docker/Podman agents','yes','yes (pool priorities)','webhooks'],
 ];
 $('cmp').innerHTML=M.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')+
  '<tr class="me"><td>Actions Runner Scheduler</td><td>Docker on each machine</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">none</td></tr>';
