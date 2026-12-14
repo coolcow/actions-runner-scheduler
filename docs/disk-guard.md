@@ -27,7 +27,8 @@ Never touched:
 - an image that a container uses (Docker refuses it, the guard does not force it);
 - the images of the node's classes (`runner.image`, and the image of `runner.docker`), so an
   image built on the node (`my-runner:local`) is never lost;
-- the image repositories in `keepImages`.
+- the images in `keepImages`. Images you build on the node and never push cannot be pulled
+  again: keep them with a pattern such as `"*:local"` if no class names them.
 
 Removing an image costs at most a download: the next job that needs it pulls it again.
 
@@ -51,7 +52,7 @@ Nothing to set for the defaults. To change them, in the node's `host.json`:
 |---|---|
 | `minFree` | a cleanup starts when less is free: a size (`"30GB"`, `"500MB"`, `"1TB"`) or a share of the disk (`"10%"`); default `"10%"` |
 | `targetFree` | a cleanup stops when this is free, at least `minFree`; default `"20%"` |
-| `keepImages` | image repositories without tag that the guard never removes, on top of the classes' images |
+| `keepImages` | images the guard never removes, on top of the classes' images: a repository without tag (`"ghcr.io/example-org/big-toolchain"`), or a pattern on repository:tag where `*` stands for any text (`"*:local"` keeps every image tagged `local`, such as images you build on the node yourself) |
 | `path` | where the free space is measured, in the scheduler's container; default `/var/lib/arsch` |
 | `off` | `true` switches the guard off |
 

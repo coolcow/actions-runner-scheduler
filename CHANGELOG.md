@@ -28,7 +28,8 @@ What changed for people who run the scheduler. The format follows
   then images no container uses (oldest first), and the node's Actions cache last. Running jobs,
   volumes, the images of the node's classes and `keepImages` stay (docs/disk-guard.md). It is
   **on without any setting**: if you keep images on a node that no container uses and that must
-  survive a full disk, name them in `diskGuard.keepImages`, or switch the guard off with
+  survive a full disk, name them in `diskGuard.keepImages` (a repository, or a pattern such as
+  `"*:local"`), or switch the guard off with
   `"diskGuard": {"off": true}`. A node that runs it no longer needs the daily
   `docker-cleanup.sh` from cron. The page warns "Disk low" and shows the node's disk and its
   last cleanup; the API has `disk` in the node's state, `/metrics` `runner_scheduler_disk_*`,
