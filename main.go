@@ -263,7 +263,7 @@ func runView(path string, demo bool, log *slog.Logger) error {
 		go reg.WatchJournal(ctx, cfg.Central.URL, 5*time.Second)
 	}
 	if a := cfg.Alert; a != nil && !demo {
-		al := &view.Alerter{URL: a.URL, Log: log.With("part", "alert")}
+		al := &view.Alerter{URL: a.URL, Rules: *a, Log: log.With("part", "alert")}
 		if a.TokenEnv != "" {
 			al.Token = os.Getenv(a.TokenEnv)
 		}

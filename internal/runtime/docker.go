@@ -481,15 +481,14 @@ func sizeMB(s string) float64 {
 
 // Usage is what one runner container uses right now. MemoryMaxEvents is the cgroup counter of
 // how often the container hit its memory limit and was slowed down by reclaim ("max" in
-// memory.events); -1 when it could not be read.
+// memory.events); -1 when it could not be read. OOMKills is the counter of processes the kernel
+// killed in the container because it ran out of memory ("oom_kill"); -1 when unknown.
 type Usage struct {
 	CPUPercent      float64
 	MemoryMB        int
 	MemoryLimitMB   int
 	MemoryMaxEvents int64
-	// OOMKills is the "oom_kill" counter of memory.events: processes the kernel killed for lack
-	// of memory; -1 when it could not be read.
-	OOMKills int64
+	OOMKills        int64
 	// CPUs is the container's CPU quota in cores from cpu.max (0 = unknown or unlimited).
 	CPUs float64
 }
@@ -511,7 +510,7 @@ func (d Docker) Usage(ctx context.Context, names []string) (map[string]Usage, er
 		ev, err := d.output(ctx, execTimeout, "exec", name, "cat", "/sys/fs/cgroup/memory.events")
 		if err == nil {
 			u.MemoryMaxEvents = ParseMaxEvents(string(ev))
-			u.OOMKills = ParseEvent(string(ev), "oom_kill")
+			u.OOMKills = ParseOOMKills(string(ev))
 		}
 		if q, err := d.output(ctx, execTimeout, "exec", name, "cat", "/sys/fs/cgroup/cpu.max"); err == nil {
 			u.CPUs = ParseCPUMax(string(q))
@@ -552,10 +551,13 @@ func ParseCPUMax(s string) float64 {
 }
 
 // ParseMaxEvents returns the "max" counter of a cgroup v2 memory.events file, -1 without one.
-func ParseMaxEvents(events string) int64 { return ParseEvent(events, "max") }
+func ParseMaxEvents(events string) int64 { return memoryEvent(events, "max") }
 
-// ParseEvent returns one counter of a cgroup v2 memory.events file, -1 without it.
-func ParseEvent(events, key string) int64 {
+// ParseOOMKills returns the "oom_kill" counter of a cgroup v2 memory.events file: how many
+// processes the kernel killed because the cgroup ran out of memory; -1 without one.
+func ParseOOMKills(events string) int64 { return memoryEvent(events, "oom_kill") }
+
+func memoryEvent(events, key string) int64 {
 	for _, line := range strings.Split(events, "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), key+" "); ok {
 			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {

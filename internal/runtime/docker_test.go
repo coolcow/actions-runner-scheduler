@@ -79,10 +79,16 @@ func TestParseMaxEvents(t *testing.T) {
 	if n := ParseMaxEvents("low 0\nhigh 0\nmax 11048\noom 0\noom_kill 0\n"); n != 11048 {
 		t.Fatalf("max = %d", n)
 	}
-	if n := ParseEvent("low 0\nhigh 0\nmax 11048\noom 2\noom_kill 3\n", "oom_kill"); n != 3 {
-		t.Fatalf("oom_kill %d", n)
-	}
 	if n := ParseMaxEvents("cat: no such file\n"); n != -1 {
+		t.Fatalf("missing = %d", n)
+	}
+}
+
+func TestParseOOMKills(t *testing.T) {
+	if n := ParseOOMKills("low 0\nhigh 0\nmax 11048\noom 3\noom_kill 2\n"); n != 2 {
+		t.Fatalf("oom_kill = %d", n)
+	}
+	if n := ParseOOMKills("max 1\n"); n != -1 {
 		t.Fatalf("missing = %d", n)
 	}
 }

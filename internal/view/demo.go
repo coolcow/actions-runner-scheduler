@@ -180,6 +180,7 @@ func (d *Demo) Overview() Overview {
 		{Time: now.Add(-19*time.Minute - run), Kind: manager.EventJobStart, Class: "web-check", Runner: "web-check-build-1-p7c1", Job: job(web, "test / e2e", 42601371)},
 		{Time: now.Add(-3*time.Minute - run), Kind: manager.EventJobFinish, Class: "web-check", Runner: "web-check-build-1-q2m0", Job: job(web, "lint", 42601390), Result: "succeeded"},
 		{Time: now.Add(-3*time.Minute - run), Kind: manager.EventStart, Class: "web-check", Count: 1},
+		{Time: now.Add(-7*time.Minute - run), Kind: manager.EventOOM, Class: "web-check", Runner: "web-check-build-1-p7c1", Count: 1, Job: job(web, "test / e2e", 42601371)},
 		{Time: now.Add(-6*time.Minute - run), Kind: manager.EventJobFinish, Class: "web-check", Runner: "web-check-build-1-p7c1", Job: job(web, "test / e2e", 42601371), Result: "failed"},
 	}...)
 

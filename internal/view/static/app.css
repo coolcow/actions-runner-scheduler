@@ -148,7 +148,7 @@ h3.s { font-size: 14.5px; font-weight: 700; margin: 24px 0 8px; }
 .nodata { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; }
 .kind { font-weight: 600; white-space: nowrap; }
 .kind.start, .kind.job-start { color: var(--ok); } .kind.hold { color: var(--warn); }
-.kind.backoff { color: var(--bad); } .kind.job-gone { color: var(--warn); } .kind.override { color: var(--accent); }
+.kind.backoff, .kind.oom { color: var(--bad); } .kind.job-gone { color: var(--warn); } .kind.override { color: var(--accent); }
 .kind.job-finish { color: var(--muted); } .kind.job-finish.failed { color: var(--bad); } .kind.job-finish.cancelled { color: var(--warn); }
 td .kind { display: inline-block; min-width: 6.6em; }
 
