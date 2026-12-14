@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/actions/scaleset"
@@ -38,6 +39,71 @@ type coordinated struct {
 	ack     int64
 	// failing: the last poll failed; logged once until the next success.
 	failing bool
+	// push hears of changes of the configuration and the overrides; nil: none.
+	push *pushed
+}
+
+// safetyNet is how often a node reads its configuration and the overrides on its own while the
+// coordinator tells it of every change: only in case a notice got lost.
+const safetyNet = 10 * time.Minute
+
+// pushed is how a coordinated node hears at once that its configuration or the overrides
+// changed: every poll tells the coordinator the versions it applied, and every answer brings
+// the coordinator's (dispatch.Versions). A disruption loses nothing: the first poll after it
+// finds the difference. While the coordinator tells versions (on), the node reads both on its
+// own only every safetyNet.
+type pushed struct {
+	on                atomic.Bool
+	config, overrides chan struct{}
+	// knownConfig and knownOverrides give the versions applied; nil or "": none to compare.
+	knownConfig, knownOverrides func() string
+}
+
+func newPushed() *pushed {
+	return &pushed{config: make(chan struct{}, 1), overrides: make(chan struct{}, 1)}
+}
+
+// every is interval, or safetyNet while the coordinator tells of changes.
+func (p *pushed) every(interval time.Duration) func() time.Duration {
+	return func() time.Duration {
+		if p.on.Load() {
+			return max(interval, safetyNet)
+		}
+		return interval
+	}
+}
+
+func (p *pushed) known() dispatch.Versions {
+	var v dispatch.Versions
+	if p.knownConfig != nil {
+		v.Config = p.knownConfig()
+	}
+	if p.knownOverrides != nil {
+		v.Overrides = p.knownOverrides()
+	}
+	return v
+}
+
+// heard takes the versions of an answer and asks for a read of what changed.
+func (p *pushed) heard(v *dispatch.Versions) {
+	p.on.Store(v != nil)
+	if v == nil {
+		return
+	}
+	known := p.known()
+	if v.Config != "" && known.Config != "" && v.Config != known.Config {
+		nudge(p.config)
+	}
+	if v.Overrides != "" && known.Overrides != "" && v.Overrides != known.Overrides {
+		nudge(p.overrides)
+	}
+}
+
+func nudge(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 // overviewBase is the overview's address of a report URL.
@@ -108,6 +174,10 @@ func (c *coordinated) post(ctx context.Context, path string, in, out any) error 
 // poll is one round: the room now, and the news since the last one.
 func (c *coordinated) poll(ctx context.Context, leaving bool) (dispatch.Answer, error) {
 	p := dispatch.Poll{Ack: c.ack, Epoch: c.epoch, Start: c.start, Leaving: leaving}
+	if c.push != nil {
+		v := c.push.known()
+		p.Versions = &v
+	}
 	if sp := c.mgr.Speed(); sp != nil {
 		p.Speed = sp.Score
 	}
@@ -152,6 +222,9 @@ func (c *coordinated) run(ctx context.Context) {
 			c.log.Info("the coordinator answers again")
 		}
 		c.failing, wait = false, time.Second
+		if c.push != nil {
+			c.push.heard(a.Versions)
+		}
 		c.apply(ctx, a)
 	}
 	bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)

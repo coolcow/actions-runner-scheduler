@@ -439,3 +439,47 @@ func TestWeightFromSpeedAndPreference(t *testing.T) {
 		}
 	}
 }
+
+// A node hears of a change of its configuration or the overrides at once: a poll behind the
+// coordinator's versions is answered without waiting, and a change wakes a waiting one.
+func TestPollsCarryTheVersionsAndAChangeWakesThem(t *testing.T) {
+	c, _, _ := newTest(t)
+	var mu sync.Mutex
+	now := Versions{Config: "c1", Overrides: "o1"}
+	c.Versions = func(string) Versions { mu.Lock(); defer mu.Unlock(); return now }
+	poll := func(known Versions, wait time.Duration) (Answer, time.Duration) {
+		start := time.Now()
+		a := c.Poll(context.Background(), "box", Poll{Start: "s1", Versions: &known}, wait)
+		return a, time.Since(start)
+	}
+	// Behind after a disruption: answered at once, with the versions to catch up to.
+	a, took := poll(Versions{Config: "c0", Overrides: "o1"}, 5*time.Second)
+	if took > time.Second || a.Versions == nil || *a.Versions != now {
+		t.Fatalf("behind: %v %+v", took, a.Versions)
+	}
+	// A node still behind after it was told (its read failed) waits as usual: no poll
+	// without pause.
+	if _, took := poll(Versions{Config: "c0", Overrides: "o1"}, 100*time.Millisecond); took < 90*time.Millisecond {
+		t.Fatalf("told and still behind, answered after %v", took)
+	}
+	// Up to date: the poll waits, until a change wakes it.
+	got := make(chan Answer)
+	go func() { a, _ := poll(now, 5*time.Second); got <- a }()
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	now.Overrides = "o2"
+	mu.Unlock()
+	c.Wake()
+	select {
+	case a := <-got:
+		if a.Versions == nil || a.Versions.Overrides != "o2" {
+			t.Fatalf("woken: %+v", a.Versions)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a change did not wake the poll")
+	}
+	// A node that tells no versions, or one the coordinator does not keep, waits as before.
+	if _, took := poll(Versions{Config: "", Overrides: ""}, 100*time.Millisecond); took < 90*time.Millisecond {
+		t.Fatalf("a poll without versions returned after %v", took)
+	}
+}

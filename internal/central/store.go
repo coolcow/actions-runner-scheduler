@@ -33,7 +33,10 @@ type Store struct {
 	// Keep is how many earlier versions of each file stay (default 20).
 	Keep int
 	Now  func() time.Time
-	mu   sync.Mutex
+	// OnChange, when set, is called after each change of a file, outside the store's lock
+	// (the coordinator wakes the nodes' polls with it). Set it before the first change.
+	OnChange func()
+	mu       sync.Mutex
 }
 
 // Version is one earlier state of a file.
@@ -221,6 +224,9 @@ func (s *Store) write(path, history string, doc []byte, by string) error {
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		return err
+	}
+	if s.OnChange != nil {
+		go s.OnChange()
 	}
 	return s.note(history, by)
 }

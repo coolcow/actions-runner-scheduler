@@ -14,6 +14,7 @@ import (
 
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/config"
+	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/view"
 )
 
@@ -51,7 +52,7 @@ func TestAMachineFollowsTheOverviewsConfiguration(t *testing.T) {
 	restarted := make(chan struct{})
 	wctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go w.watch(wctx, 20*time.Millisecond, func() { close(restarted) })
+	go w.watch(wctx, override.Every(20*time.Millisecond), nil, func() { close(restarted) })
 	time.Sleep(100 * time.Millisecond)
 	select {
 	case <-restarted:

@@ -40,6 +40,25 @@ type Poll struct {
 	// Speed is the machine's measured speed of one core (capacity.Speed), 0 while not measured.
 	// The coordinator prefers faster machines among those that would start a job at once.
 	Speed float64 `json:"speed,omitempty"`
+	// Versions are the versions of its configuration and overrides the machine has applied. When
+	// one differs from the coordinator's, the poll is answered at once, so a machine catches up
+	// right after a disruption; while they agree, a change wakes the poll.
+	Versions *Versions `json:"versions,omitempty"`
+}
+
+// Versions name a state of a machine's configuration (the ETag at view.HostConfigPath) and of
+// the overrides (the ETag at override.HostPath). Empty: not kept by the coordinator, or not
+// read yet.
+type Versions struct {
+	Config    string `json:"config,omitempty"`
+	Overrides string `json:"overrides,omitempty"`
+}
+
+// Behind says whether known lacks a change of v: a version that both sides have and that
+// differs.
+func (v Versions) Behind(known Versions) bool {
+	return (v.Config != "" && known.Config != "" && v.Config != known.Config) ||
+		(v.Overrides != "" && known.Overrides != "" && v.Overrides != known.Overrides)
 }
 
 // Offer is one class of a machine and the room it has for it now.
@@ -84,6 +103,10 @@ type Answer struct {
 	News  []News `json:"news,omitempty"`
 	// Classes says per class whether the coordinator reaches GitHub (missing: not known yet).
 	Classes map[string]ClassState `json:"classes,omitempty"`
+	// Versions are the coordinator's versions of the machine's configuration and of the
+	// overrides: the machine reads what differs from its own at once. Missing from a coordinator
+	// that does not tell them; the machine then reads them on its own every minute.
+	Versions *Versions `json:"versions,omitempty"`
 }
 
 // ClassState is the coordinator's side of a class.

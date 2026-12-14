@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coolcow/arsch/internal/config"
@@ -38,6 +39,8 @@ type centralWatch struct {
 	// configuration as JSON, to tell a change that matters to this machine.
 	version string
 	host    []byte
+	// mu guards version, which the coordinator's poll reads (pushed).
+	mu sync.Mutex
 }
 
 // configURL is the configuration endpoint of the overview that takes reports at reportURL.
@@ -150,7 +153,9 @@ func (w *centralWatch) apply(body []byte) (*config.Host, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configuration from the overview: %w", err)
 	}
+	w.mu.Lock()
 	w.version = c.Version
+	w.mu.Unlock()
 	w.host, _ = json.Marshal(h)
 	if err := writeCache(w.local.Central.CacheFile, body); err != nil {
 		w.log.Warn("last configuration not kept for a start without the overview", "error", err)
@@ -197,24 +202,37 @@ func (w *centralWatch) offer(ctx context.Context) error {
 	return nil
 }
 
-// watch reads the configuration every interval and calls restart when this machine's part of it
-// changed. A configuration that cannot be read or is invalid changes nothing.
-func (w *centralWatch) watch(ctx context.Context, interval time.Duration, restart func()) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
+// current is the version of the configuration in force.
+func (w *centralWatch) current() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.version
+}
+
+// watch reads the configuration after each interval, or at once on wake (the coordinator said
+// it changed), and calls restart when this machine's part of it changed. A configuration that
+// cannot be read or is invalid changes nothing.
+func (w *centralWatch) watch(ctx context.Context, interval func() time.Duration, wake <-chan struct{}, restart func()) {
 	for {
+		t := time.NewTimer(interval())
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
-		case <-tick.C:
+		case <-wake:
+		case <-t.C:
 		}
-		before, version := w.host, w.version
+		t.Stop()
+		before, version := w.host, w.current()
 		h, err := w.read(ctx, version)
 		if err != nil {
 			if ctx.Err() == nil {
 				w.log.Warn("configuration from the overview not applied, keeping the one in force", "error", err)
 			}
-			w.host, w.version = before, version
+			w.host = before
+			w.mu.Lock()
+			w.version = version
+			w.mu.Unlock()
 			continue
 		}
 		if h != nil && !bytes.Equal(before, w.host) {

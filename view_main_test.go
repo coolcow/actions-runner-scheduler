@@ -470,6 +470,9 @@ func TestTheCoordinatorKeepsTheOverrides(t *testing.T) {
 	if rec.Code != 200 || err != nil || len(f.Overrides) != 2 {
 		t.Fatalf("a node reads: %d %s %v", rec.Code, rec.Body, err)
 	}
+	if etag := rec.Header().Get("ETag"); etag == "" || send("GET", "/api/host/overrides", view.HostToken("secret", "laptop"), "", "If-None-Match", etag).Code != http.StatusNotModified {
+		t.Fatalf("unchanged overrides are read again: ETag %q", etag)
+	}
 	if rec := send("GET", "/api/host/overrides", "laptop.forged", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("a forged node token: %d", rec.Code)
 	}

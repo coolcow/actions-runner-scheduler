@@ -89,6 +89,9 @@ type Coordinator struct {
 	// classes there, so a stolen report token cannot claim the jobs of other repositories. Set
 	// it before the first poll.
 	Allowed func(host string) (keys map[string]bool, known bool)
+	// Versions, when set, gives the versions of a machine's configuration and of the overrides
+	// that each answer carries (Answer.Versions); call Wake when one changes.
+	Versions func(host string) Versions
 }
 
 type class struct {
@@ -137,6 +140,10 @@ type machine struct {
 	// runners maps the runners whose configuration the machine fetched to their Class.Key.
 	runners map[string]string
 	wake    chan struct{}
+	// told are the versions the last answer carried (Coordinator.Versions): a poll is answered
+	// at once only for versions the machine was not told yet, so a machine that cannot read
+	// them does not poll without pause.
+	told Versions
 }
 
 // New creates a coordinator. Listeners of the classes run with ctx; when it ends, they end.
@@ -197,8 +204,32 @@ func (c *Coordinator) machine(name string) *machine {
 	return m
 }
 
+// Wake answers every waiting poll at once, with the versions now (Versions): the configuration
+// or the overrides changed.
+func (c *Coordinator) Wake() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, m := range c.machines {
+		select {
+		case m.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// versions are the coordinator's versions for host, nil without Versions. Called without c.mu:
+// the store behind it has its own lock.
+func (c *Coordinator) versions(host string) *Versions {
+	if c.Versions == nil {
+		return nil
+	}
+	v := c.Versions(host)
+	return &v
+}
+
 // Poll takes a machine's poll and returns the news for it, waiting up to wait for some.
 func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.Duration) Answer {
+	vs := c.versions(host)
 	c.mu.Lock()
 	m := c.machine(host)
 	if p.Start != m.start {
@@ -207,6 +238,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 		}
 		c.restart(m, p.Start)
 	}
+	behind := vs != nil && p.Versions != nil && vs.Behind(*p.Versions) && *vs != m.told
 	if p.Epoch == c.epoch {
 		m.news = slices.DeleteFunc(m.news, func(n News) bool { return n.Seq <= p.Ack })
 	}
@@ -215,7 +247,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 	m.speed = p.Speed
 	c.offer(m, p.Classes, p.Leaving)
 	c.settle()
-	if len(m.news) == 0 && wait > 0 && !p.Leaving {
+	if len(m.news) == 0 && wait > 0 && !p.Leaving && !behind {
 		ch := m.wake
 		c.mu.Unlock()
 		t := time.NewTimer(wait)
@@ -225,11 +257,15 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 		case <-ctx.Done():
 		}
 		t.Stop()
+		vs = c.versions(host)
 		c.mu.Lock()
 		// A poll that waited long counts as a sign of life too.
 		m.seen = c.now()
 	}
-	a := Answer{Epoch: c.epoch, News: slices.Clone(m.news), Classes: map[string]ClassState{}}
+	a := Answer{Epoch: c.epoch, News: slices.Clone(m.news), Classes: map[string]ClassState{}, Versions: vs}
+	if vs != nil {
+		m.told = *vs
+	}
 	for _, o := range m.offers {
 		a.Classes[o.Name] = ClassState{Offline: c.classes[o.Key()].offline}
 	}
@@ -242,7 +278,7 @@ func (c *Coordinator) Poll(ctx context.Context, host string, p Poll, wait time.D
 
 // restart forgets what the machine was told: it starts over, so its waiting jobs are told again.
 func (c *Coordinator) restart(m *machine, start string) {
-	m.start = start
+	m.start, m.told = start, Versions{}
 	m.news, m.pending, m.sent, m.fresh = nil, map[string]*News{}, map[string][2]int{}, false
 	for key, cl := range c.classes {
 		for _, j := range cl.jobs {

@@ -17,6 +17,10 @@ What changed for people who run the scheduler. The format follows
 
 ### Changed
 
+- **Coordinated nodes hear of changes at once** of their configuration and of the overrides the
+  coordinator keeps, on the poll for jobs they keep open anyway, instead of reading both every
+  minute. After a disruption the first poll catches up; on their own they read both only every
+  ten minutes, in case a notice got lost. Unchanged answers are a short 304. Nothing to set up.
 - **Override file at GitHub** stays as it was, for nodes without a coordinator and for writers
   outside your network: with `api.overrides` the coordinator keeps none, and a node with
   `overrides` in its `host.json` reads only that file. To move to the coordinator, set the

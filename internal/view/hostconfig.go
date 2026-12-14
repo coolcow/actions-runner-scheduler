@@ -106,16 +106,22 @@ func (o *HostOverrides) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		brokerError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET")
 		return
 	}
-	raw, _, err := o.File.Get(req.Context())
+	raw, version, err := o.File.Get(req.Context())
 	if err != nil {
 		o.Log.Error("overrides not read", "error", err)
 		brokerError(w, http.StatusInternalServerError, "internal", "the overrides could not be read")
 		return
 	}
 	if raw == nil {
-		raw = []byte(`{"overrides":[]}` + "\n")
+		raw, version = []byte(`{"overrides":[]}`+"\n"), "0"
+	}
+	etag := `"` + version + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-store")
+	if req.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(raw)
 }

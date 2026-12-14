@@ -14,8 +14,11 @@ Overrides live in one of two places:
 - **At the coordinator** (the default when you run one). It keeps them in `overrides.json` in its
   directory (`/var/lib/arsch`), with the last 20 versions and who changed them. Nothing else to
   set up: no repository, no GitHub token. Every node that reports to the overview and has no
-  `overrides` in its `host.json` reads them there once a minute, with its report token
-  (`/api/host/overrides`; a proxy with a login lets it pass like the other `/api/host/…` paths).
+  `overrides` in its `host.json` reads them there with its report token (`/api/host/overrides`;
+  a proxy with a login lets it pass like the other `/api/host/…` paths). A coordinated node
+  hears of a change at once on the connection it keeps to the coordinator anyway, and reads
+  them on its own only every ten minutes in case a notice got lost; any other node reads them
+  once a minute.
   You set them through the REST API, the MCP server or the page.
 - **In a repository at GitHub,** for nodes without a coordinator, or when someone who cannot
   reach your network (a workflow, an AI agent elsewhere) should set them. One JSON file on a

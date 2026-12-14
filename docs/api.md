@@ -172,7 +172,7 @@ An override selects classes with `classes`, `repos` and `hosts` (at least one) a
 with `priority`, `exclusive` and `pause` (at least one). It always ends: after `duration`, or at
 `until` (RFC 3339), at most seven days ahead. `why` is required, `by` defaults to the client's name.
 The answer is the override as stored, `201` for a new one and `200` when it replaced one with the
-same id. The hosts apply it within a minute. At GitHub the overview writes each change as one
+same id. The hosts apply it within a minute, coordinated hosts within seconds. At GitHub the overview writes each change as one
 commit to the override file, so the history of that file says who changed what; the coordinator
 keeps the last 20 versions with who changed them. `overrides.store` of `GET /api/v1` says which.
 
