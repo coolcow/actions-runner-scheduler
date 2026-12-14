@@ -76,6 +76,9 @@ It is not
 - **An Actions cache on the node,** optional: `actions/cache` and the setup actions save and
   restore on the node's disk instead of at GitHub, per repository and branch as at GitHub, and
   never beyond the size you give it ([Actions cache](docs/actions-cache.md)).
+- **A disk guard on every node:** when the disk of Docker's data runs low, the node cleans up
+  in steps, leftovers first and its Actions cache last, until there is room again. Running
+  jobs, volumes and the classes' images stay; no cron job needed ([Disk guard](docs/disk-guard.md)).
 - **A single node** needs only its own service, and the overview can run next to it.
 - **Updates from the page:** the Update button tells a node in the answer to its report, and
   the node pulls the new version itself ([Updates](docs/updates.md)).
@@ -140,6 +143,7 @@ overview, with its own `host.json`, is in [docs/configuration.md](docs/configura
 | [docs/overview.md](docs/overview.md) | the page: views, `view.json`, login, alerts, demo |
 | [docs/overrides.md](docs/overrides.md) | changing priorities for an afternoon |
 | [docs/actions-cache.md](docs/actions-cache.md) | keeping `actions/cache` on the node, with a size limit |
+| [docs/disk-guard.md](docs/disk-guard.md) | how a node keeps its disk from filling up |
 | [docs/api.md](docs/api.md) | the REST API, its tokens and the Prometheus metrics |
 | [docs/updates.md](docs/updates.md) | updating nodes, the overview and the coordinator without stopping a job |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | pitfalls, why a job waits, known limits |
