@@ -138,14 +138,16 @@ What fills a node that runs jobs, and what keeps it in check:
 | What grows | Limit |
 |---|---|
 | Container logs (scheduler, overview, runners) | `logging` in the compose files; for runners `log-opts` in `/etc/docker/daemon.json` ([example](../examples/deploy/maintenance/daemon.json)) |
-| Images that jobs pull or build | [`docker-cleanup.sh`](../examples/deploy/maintenance/docker-cleanup.sh) daily from cron: unused images older than 72 hours |
-| Build cache | `builder.gc` in `daemon.json`, and the same script cuts it to 20 GB |
-| Cache volumes of classes | one per repository; empty them on a schedule, or keep the cache in GitHub's cache instead |
+| Images that jobs pull or build, build cache, stopped runners | the node's [disk guard](disk-guard.md), on by default: below 10 % free it cleans up until 20 % are free; `builder.gc` in `daemon.json` as well |
+| The node's Actions cache | its `maxGB`, and it gives way when the disk runs low ([Actions cache](actions-cache.md)) |
+| Cache volumes of classes | one per repository; empty them on a schedule, or keep the cache in the node's Actions cache instead |
 | The scheduler's and coordinator's own volumes | a few kilobytes |
 
 Put `/var/lib/docker` on a partition of its own where you can: a full Docker then cannot stop
-the rest of the node. Docker's own cache limit is a target, not a ceiling: keep the cleanup
-job even with `builder.gc` set, and watch free space in your monitoring.
+the rest of the node. The disk guard does not touch volumes or files outside Docker; watch free
+space in your monitoring (`runner_scheduler_disk_free_bytes`). A node with the guard switched
+off needs the daily [`docker-cleanup.sh`](../examples/deploy/maintenance/docker-cleanup.sh) from
+cron instead.
 
 ## Checklist before anyone else can reach it
 
@@ -184,7 +186,7 @@ Nodes
       job flow marks it) has a reason.
 - [ ] Every node has its configuration in the coordinator, and `coordinator.ownConfigNodes`
       is off (T11).
-- [ ] Log limits, build cache limit and the daily cleanup are in place.
+- [ ] Log limits and the build cache limit are in place, and the disk guard is on (or the daily cleanup runs).
 - [ ] The compose files pin a release (`TAG`), and runner images are pinned by digest.
 - [ ] `/healthz` of the overview and the coordinator, and free disk space, are monitored.
 

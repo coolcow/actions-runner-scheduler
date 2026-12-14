@@ -4,6 +4,22 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Disk guard:** every node now watches the disk of Docker's data once a minute. Below
+  `minFree` (default 10 %) it cleans up in steps until `targetFree` (default 20 %) is free:
+  stopped runner containers, dangling images and old build cache first, then all build cache,
+  then images no container uses (oldest first), and the node's Actions cache last. Running jobs,
+  volumes, the images of the node's classes and `keepImages` stay (docs/disk-guard.md). It is
+  **on without any setting**: if you keep images on a node that no container uses and that must
+  survive a full disk, name them in `diskGuard.keepImages`, or switch the guard off with
+  `"diskGuard": {"off": true}`. A node that runs it no longer needs the daily
+  `docker-cleanup.sh` from cron. The page warns "Disk low" and shows the node's disk and its
+  last cleanup; the API has `disk` in the node's state, `/metrics` `runner_scheduler_disk_*`,
+  and the example alerts `RunnerSchedulerDiskLow`.
+
 ## 0.11.1 – 2026-12-14
 
 ### Fixed

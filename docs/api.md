@@ -235,6 +235,9 @@ is a gauge; labels are `host`, `class` and `repo`.
 | `runner_scheduler_actions_cache_up` | 1 while the host's [Actions cache](actions-cache.md) works, 0 when its runners fall back to GitHub's |
 | `runner_scheduler_actions_cache_max_bytes`, `_used_bytes`, `_disk_free_bytes`, `_entries` | Its limit, what it holds, the free space on its disk, its archives |
 | `runner_scheduler_actions_cache_hits`, `_misses`, `_saves`, `_evictions`, `_refused` | Since the scheduler started: restores that found an archive or not, archives saved, removed, and refused for want of room |
+| `runner_scheduler_disk_free_bytes`, `_total_bytes` | Free space and size of the disk of the host's Docker data, as its [disk guard](disk-guard.md) measures it |
+| `runner_scheduler_disk_min_free_bytes`, `_target_free_bytes` | Below the first the guard cleans up, until the second is free |
+| `runner_scheduler_disk_cleanups`, `_freed_bytes` | Since the scheduler started: cleanups, and what they freed |
 | `runner_scheduler_class_priority`, `_weight` | Priority in force (1 is the highest) and CPUs per runner |
 | `runner_scheduler_class_paused`, `_exclusive` | 1 while an override pauses the class, or it runs alone |
 | `runner_scheduler_class_runners`, `_busy_runners` | Runners, and those that run a job |
