@@ -21,18 +21,22 @@ type nodeCache struct {
 	// runners is what Docker gives the runners of classes with actionsCache; nil when the
 	// cache does not work, and they use GitHub's.
 	runners *runtime.Cache
-	// ip is the scheduler's address on the cache's network.
-	ip    string
+	// net is where the scheduler meets the runners.
+	net   runtime.CacheNet
 	stats func() actionscache.Stats
 	stop  func()
 }
 
-// notFromRunners refuses what reaches the scheduler through the cache's network (its status
-// server listens on all addresses): the runners there reach the cache, nothing else.
-func notFromRunners(ip string, h http.Handler) http.Handler {
+// notFromRunners refuses what the runners send to the scheduler through the cache's network
+// (its status server listens on all addresses): they reach the cache, nothing else. Docker may
+// bring a published port in through that network too; that comes from the gateway or from
+// outside the network's subnet, and stays allowed.
+func notFromRunners(n runtime.CacheNet, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && ip != "" {
-			if host, _, err := net.SplitHostPort(a.String()); err == nil && host == ip {
+		if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && n.IP != "" {
+			local, _, err := net.SplitHostPort(a.String())
+			remote, _, rerr := net.SplitHostPort(r.RemoteAddr)
+			if err == nil && local == n.IP && (rerr != nil || n.FromRunner(net.ParseIP(remote))) {
 				http.Error(w, "not for runners", http.StatusForbidden)
 				return
 			}
@@ -63,12 +67,15 @@ func startActionsCache(ctx context.Context, a *config.ActionsCache, d runtime.Do
 	if err != nil {
 		return failed(err)
 	}
-	ip, err := d.SetUpCache(ctx, c)
+	cn, err := d.SetUpCache(ctx, c)
 	if err != nil {
 		return failed(err)
 	}
+	if cn.Subnet == nil {
+		log.Warn("actions cache: no subnet of the cache's network known; the status port refuses everything that comes in through it", "network", c.Network)
+	}
 	// Only on the cache's network, not on the scheduler's other addresses.
-	ln, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(runtime.CachePort)))
+	ln, err := net.Listen("tcp", net.JoinHostPort(cn.IP, strconv.Itoa(runtime.CachePort)))
 	if err != nil {
 		return failed(err)
 	}
@@ -96,7 +103,7 @@ func startActionsCache(ctx context.Context, a *config.ActionsCache, d runtime.Do
 	}()
 	st := store.Stats()
 	log.Info("actions cache on", "dir", a.Dir, "maxGB", a.MaxGB, "usedBytes", st.UsedBytes, "entries", st.Entries, "url", c.URL)
-	return nodeCache{runners: &c, ip: ip, stats: store.Stats, stop: func() {
+	return nodeCache{runners: &c, net: cn, stats: store.Stats, stop: func() {
 		cancel()
 		// Calls in flight get the few seconds the scheduler has to stop (compose.yml).
 		sctx, done := context.WithTimeout(context.Background(), 5*time.Second)

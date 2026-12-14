@@ -533,7 +533,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	if host.StatusAddr != "" {
 		var status http.Handler = mgr
 		if cache != nil {
-			status = notFromRunners(cache.ip, mgr)
+			status = notFromRunners(cache.net, mgr)
 		}
 		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}

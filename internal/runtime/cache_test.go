@@ -3,6 +3,7 @@ package runtime
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,19 +106,39 @@ func TestStartUsesTheCacheOnlyForClassesThatAsk(t *testing.T) {
 }
 
 func TestSetUpCacheCreatesTheNetworkOnce(t *testing.T) {
-	d, _, calls := fakeDocker(t, `case "$1 $2" in "network inspect") [ -f "$DIR/net" ] || exit 1;; "network create") touch "$DIR/net";; inspect*) echo 172.30.0.2;; esac`)
+	d, _, calls := fakeDocker(t, `case "$1 $2 $3" in
+  "network inspect --format") echo "172.30.0.0/16 172.30.0.1";;
+  "network inspect "*) [ -f "$DIR/net" ] || exit 1;;
+  "network create"*) touch "$DIR/net";;
+  inspect*) echo 172.30.0.2;;
+esac`)
 	for range 2 {
-		ip, err := d.SetUpCache(context.Background(), DefaultCache)
-		if err != nil || ip != "172.30.0.2" {
-			t.Fatal(ip, err)
+		n, err := d.SetUpCache(context.Background(), DefaultCache)
+		if err != nil || n.IP != "172.30.0.2" || n.Subnet.String() != "172.30.0.0/16" || n.Gateway.String() != "172.30.0.1" {
+			t.Fatal(n, err)
 		}
 	}
 	host, _ := os.Hostname()
 	ins := `inspect --type container --format {{with index .NetworkSettings.Networks "arsch-cache"}}{{.IPAddress}}{{end}} ` + host
+	sub := `network inspect --format {{range .IPAM.Config}}{{.Subnet}} {{.Gateway}};{{end}} arsch-cache`
 	want := []string{"network inspect arsch-cache", "network create --label arsch.cache=network arsch-cache",
-		"network connect --alias arsch-cache arsch-cache " + host, ins, "network inspect arsch-cache", "network connect --alias arsch-cache arsch-cache " + host, ins}
+		"network connect --alias arsch-cache arsch-cache " + host, ins, sub,
+		"network inspect arsch-cache", "network connect --alias arsch-cache arsch-cache " + host, ins, sub}
 	if got := calls(); !slices.Equal(got, want) {
 		t.Fatalf("calls\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestOnlyContainersOnTheCacheNetworkAreRunners(t *testing.T) {
+	_, sub, _ := net.ParseCIDR("172.30.0.0/16")
+	n := CacheNet{IP: "172.30.0.2", Subnet: sub, Gateway: net.ParseIP("172.30.0.1")}
+	for ip, want := range map[string]bool{"172.30.0.5": true, "172.30.0.1": false, "192.168.1.20": false, "127.0.0.1": false} {
+		if got := n.FromRunner(net.ParseIP(ip)); got != want {
+			t.Errorf("%s: %v, want %v", ip, got, want)
+		}
+	}
+	if !(CacheNet{IP: "172.30.0.2"}).FromRunner(net.ParseIP("172.30.0.1")) {
+		t.Error("without a known subnet everything on the cache's address counts as a runner")
 	}
 }
 

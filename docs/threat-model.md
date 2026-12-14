@@ -144,8 +144,8 @@ The node's Actions cache (`actionsCache`) keeps GitHub's rules instead of sharin
   do not trust.
 - The cache listens only on the scheduler's address on the Docker network `arsch-cache`, which
   only the scheduler and the runners of classes with `actionsCache` join; nothing is published
-  on the node. The scheduler's status port refuses requests that come in over that network,
-  so those runners reach the cache and nothing else of the scheduler. Upload and
+  on the node. The scheduler's status port refuses requests from containers on that network
+  (all but its gateway, the way Docker brings a published port in), so those runners reach the cache and nothing else of the scheduler. Upload and
   download addresses carry the node's signature; a download address expires after an hour.
 - The runner patch that keeps `ACTIONS_RESULTS_URL` changes one variable name in the runner
   inside the job's own container; nothing on the node changes.
