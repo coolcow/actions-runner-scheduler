@@ -68,10 +68,11 @@ function eventText(e) {
     case "job-start": return el("span", {}, "Job started: ", runLink(e.job));
     case "job-finish": return el("span", {}, "Job finished: ", runLink(e.job));
     case "override": return "Override “" + e.reason + "” " + (e.result === "on" ? "in force" : "ended");
+    case "oom": return el("span", {}, "Out of memory: the kernel killed " + e.count + " process" + (e.count === 1 ? "" : "es") + (e.job ? " of " : ""), e.job ? runLink(e.job) : "");
     default: return e.kind;
   }
 }
-const kindLabel = { "start": "Start", "retire": "Freed", "hold": "Hold", "backoff": "Backoff", "job-start": "Job", "job-finish": "Done", "job-gone": "Gone", "override": "Override" };
+const kindLabel = { "start": "Start", "retire": "Freed", "hold": "Hold", "backoff": "Backoff", "job-start": "Job", "job-finish": "Done", "job-gone": "Gone", "override": "Override", "oom": "Memory" };
 // A finished job is labelled with its result; GitHub reports it in varying case and spelling.
 function jobResult(e) {
   const r = String(e.result || "").toLowerCase();

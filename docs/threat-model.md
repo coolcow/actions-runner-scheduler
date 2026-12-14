@@ -406,7 +406,7 @@ waits for 24 hours); nodes that sign in through it register no new runners after
 hour. Running jobs finish.
 
 Configuration: watch `/healthz` of the overview and the coordinator with your monitoring;
-the overview's alerts (`alert` in `view.json`) tell you when a node falls silent.
+the overview's alerts (`alert` in `view.json`) tell you when a node falls silent, a class loses GitHub or a job runs out of memory.
 
 ## What is not covered
 

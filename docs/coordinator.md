@@ -22,7 +22,7 @@ docker compose -f compose.view.yml exec view /arsch \
 The page has no login of its own. `--profile login` adds one, Caddy with HTTPS and a password,
 which you can switch to your single sign-on (OIDC) or leave out for a reverse proxy you already
 run. [docs/overview.md](overview.md) explains the page, its configuration, the tokens, the
-login, alerts when a node falls silent, and what a proxy must let through.
+login, alerts (a node falls silent, jobs wait long, out of memory), and what a proxy must let through.
 
 ## Configure in one place
 

@@ -11,6 +11,9 @@ type Usage struct {
 	// MemoryMaxEvents counts how often the runner hit its memory limit and was slowed down by
 	// reclaim since it started; -1 when unknown.
 	MemoryMaxEvents int64 `json:"memoryMaxEvents"`
+	// OOMKills counts the processes the kernel killed in the runner because it ran out of
+	// memory, since it started; -1 when unknown.
+	OOMKills int64 `json:"oomKills,omitempty"`
 	// Throttled says the counter rose since the previous measurement: the runner works at its
 	// memory limit right now and runs slower than it could.
 	Throttled bool `json:"throttled,omitempty"`
@@ -18,7 +21,7 @@ type Usage struct {
 
 // ObserveUsage records the latest measurement of the runner containers by name. Throttled, and
 // CPUs when the container's quota could not be read, are filled in here; runners without a
-// measurement keep none.
+// measurement keep none. A rise of OOMKills goes into the decision log as EventOOM.
 func (m *Manager) ObserveUsage(byName map[string]Usage) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -37,6 +40,15 @@ func (m *Manager) ObserveUsage(byName map[string]Usage) {
 				u.CPUs = cpus
 			}
 			u.Throttled = r.usage != nil && r.usage.MemoryMaxEvents >= 0 && u.MemoryMaxEvents > r.usage.MemoryMaxEvents
+			if r.usage == nil && r.adopted {
+				// Found running after a restart: its kills, if any, were logged before.
+				r.ooms = max(u.OOMKills, 0)
+			}
+			if killed := u.OOMKills - r.ooms; u.OOMKills >= 0 && killed > 0 {
+				// The counter starts at 0 with the container, so a first measurement counts too.
+				m.record(Event{Kind: EventOOM, Class: s.cfg.Name, Runner: name, Count: int(killed), Job: r.job})
+				r.ooms = u.OOMKills
+			}
 			r.usage = &u
 		}
 	}

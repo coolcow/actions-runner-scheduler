@@ -57,6 +57,8 @@ type runner struct {
 	busySince time.Time
 	// usage is the latest measurement of its container (nil before the first one).
 	usage *Usage
+	// ooms is the container's out-of-memory kill counter already in the decision log.
+	ooms int64
 	// leaving: the runner is idle and on its way out (retire); it still counts against the
 	// budget, but no longer as idle.
 	leaving bool
