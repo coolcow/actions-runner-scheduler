@@ -210,8 +210,23 @@ func (osInstall) removeAfterExit(dir string, files []string) error {
 		shell = filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
 	}
 	cmd := exec.Command(shell)
+	// Not in dir: a working directory there would keep it from being removed.
+	cmd.Dir = os.TempDir()
 	// cmd.exe reads its own command line: pass it whole, so the quotes stay as written.
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: fmt.Sprintf(`"%s" /d /c "%s"`, shell, strings.Join(steps, " & ")),
 		CreationFlags: 0x08000000 | 0x00000008, HideWindow: true} // CREATE_NO_WINDOW | DETACHED_PROCESS
 	return cmd.Start()
+}
+
+// noEcho turns off the echo of the console that stdin reads, if it is one.
+func (osInstall) noEcho() func() {
+	const enableEchoInput = 0x0004
+	h := syscall.Handle(os.Stdin.Fd())
+	var mode uint32
+	if syscall.GetConsoleMode(h, &mode) != nil {
+		return func() {}
+	}
+	setConsoleMode := syscall.NewLazyDLL("kernel32.dll").NewProc("SetConsoleMode")
+	_, _, _ = setConsoleMode.Call(uintptr(h), uintptr(mode&^enableEchoInput))
+	return func() { _, _, _ = setConsoleMode.Call(uintptr(h), uintptr(mode)) }
 }

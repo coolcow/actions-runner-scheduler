@@ -37,6 +37,7 @@ func (f *fakeInstall) unregisterApp() error         { f.app = nil; return nil }
 func (f *fakeInstall) start(file string) error      { f.started = file; return nil }
 func (f *fakeInstall) alive(runtime.ProcID) bool    { return f.live }
 func (f *fakeInstall) runners(string) (int, error)  { return f.runnersLeft, nil }
+func (f *fakeInstall) noEcho() func()               { return func() {} }
 func (f *fakeInstall) removeAfterExit(_ string, files []string) error {
 	f.later = files
 	return nil
@@ -47,6 +48,8 @@ const windowsHost = `{"name":"win-1","report":{"url":"https://runners.example.co
 
 func newFakeInstall(t *testing.T) (*fakeInstall, string, string) {
 	t.Helper()
+	// keepToken reads and sets the process's variable; keep it to the test.
+	t.Setenv("RUNNER_SCHEDULER_REPORT_TOKEN", "")
 	root := t.TempDir()
 	exe := filepath.Join(root, "Downloads", "arsch.exe")
 	_ = os.MkdirAll(filepath.Dir(exe), 0o755)
@@ -146,5 +149,36 @@ func TestUninstallLeavesARunningNodeAndRunningJobsAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "host.json")); err != nil {
 		t.Fatal("-keep-config removed host.json")
+	}
+}
+
+func TestInstallReplacesAStoredTokenWithANewOne(t *testing.T) {
+	sys, dir, cfg := newFakeInstall(t)
+	sys.env["RUNNER_SCHEDULER_REPORT_TOKEN"] = "old"
+	if err := runInstall(dir, []string{"-config", cfg, "-no-start"}, sys, strings.NewReader(""), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if sys.env["RUNNER_SCHEDULER_REPORT_TOKEN"] != "old" {
+		t.Fatal("a stored token went without a new one")
+	}
+	t.Setenv("RUNNER_SCHEDULER_REPORT_TOKEN", "new")
+	if err := runInstall(dir, []string{"-no-start"}, sys, strings.NewReader(""), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if sys.env["RUNNER_SCHEDULER_REPORT_TOKEN"] != "new" {
+		t.Fatalf("env %v", sys.env)
+	}
+}
+
+func TestInstallKeepsTheGitHubTokenOfANodeWithoutApp(t *testing.T) {
+	sys, dir, cfg := newFakeInstall(t)
+	t.Setenv("GITHUB_RUNNER_ACCESS_TOKEN", "")
+	noApp := strings.Replace(windowsHost, `"githubApp":{"viaOverview":true},`, "", 1)
+	_ = os.WriteFile(cfg, []byte(noApp), 0o644)
+	if err := runInstall(dir, []string{"-config", cfg, "-no-start"}, sys, strings.NewReader("rep\ngh\n"), &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if sys.env["RUNNER_SCHEDULER_REPORT_TOKEN"] != "rep" || sys.env["GITHUB_RUNNER_ACCESS_TOKEN"] != "gh" {
+		t.Fatalf("env %v", sys.env)
 	}
 }

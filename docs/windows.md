@@ -66,10 +66,11 @@ coolcow/arsch`).
    as for any node but without a key file.
 2. Check it: `arsch-windows-amd64.exe -config host.json -check` lists what the node would offer.
 3. Install it: `arsch-windows-amd64.exe install -config host.json`. Run it as the user the jobs
-   should run as; it needs no administrator rights. It
+   should run as; it needs no administrator rights. Close a node you started by hand first. It
    - copies the program to `C:\arsch\arsch.exe` and the configuration to `C:\arsch\host.json`,
-   - asks for the report token (or takes it from `RUNNER_SCHEDULER_REPORT_TOKEN`) and keeps it as an
-     environment variable of the user, never in a file,
+   - asks for the report token (or takes it from `RUNNER_SCHEDULER_REPORT_TOKEN`; a node without an
+     app also for its GitHub token) and keeps it as an environment variable of the user, never in a
+     file,
    - puts `arsch.cmd` into the user's Startup folder, which starts the node **minimized in a window
      of its own** at every logon: its log is there, and closing the window stops the node,
    - lists it under the installed apps as "Actions Runner Scheduler node",
@@ -79,7 +80,7 @@ To update, close the node's window and run `install` with the new program. To pa
 node's time windows (`schedule`) or a pause override in the overview, or close the window.
 
 **Uninstall** from the installed apps or with `C:\arsch\arsch.exe uninstall` (`-keep-config` keeps
-`host.json`). It refuses while the node runs or a runner still runs a job; then it removes the
+`host.json` and its tokens). It refuses while the node runs or a runner still runs a job; then it removes the
 Startup entry, the app entry, the token variable and `C:\arsch` with the runner versions and the
 runners' directories.
 

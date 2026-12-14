@@ -50,6 +50,8 @@ type installSys interface {
 	runners(dir string) (int, error)
 	// removeAfterExit deletes the files, then dir if empty, once this process has ended.
 	removeAfterExit(dir string, files []string) error
+	// noEcho hides what is typed on the console until the returned function runs.
+	noEcho() func()
 }
 
 // startupScript starts the node minimized in a window of its own, so that it shows in the
@@ -109,8 +111,9 @@ func runInstall(dir string, args []string, sys installSys, in io.Reader, out io.
 			return err
 		}
 	}
-	if r := host.Report; r != nil {
-		if err := keepToken(sys, r.TokenEnv, "report token of "+r.URL, in, out); err != nil {
+	lines := bufio.NewReader(in)
+	for _, t := range nodeTokens(host) {
+		if err := keepToken(sys, t.name, t.what, lines, out); err != nil {
 			return err
 		}
 	}
@@ -122,9 +125,9 @@ func runInstall(dir string, args []string, sys installSys, in io.Reader, out io.
 	if err := os.WriteFile(script, []byte(startupScript(exe, cfg)), 0o644); err != nil {
 		return fmt.Errorf("install: start at logon: %w", err)
 	}
-	if err := sys.registerApp(appEntry{Name: "Actions Runner Scheduler node", Version: version.Version,
+	if err := sys.registerApp(appEntry{Name: "Actions Runner Scheduler node", Version: version.Get(),
 		Publisher: "arsch.dev", URL: "https://arsch.dev", Location: dir, Icon: exe,
-		Uninstall: fmt.Sprintf("\"%s\" uninstall", exe)}); err != nil {
+		Uninstall: fmt.Sprintf("\"%s\" uninstall -pause", exe)}); err != nil {
 		return fmt.Errorf("install: list under installed apps: %w", err)
 	}
 	fmt.Fprintf(out, "installed in %s; it starts minimized at every logon (%s)\n", dir, script)
@@ -138,24 +141,62 @@ func runInstall(dir string, args []string, sys installSys, in io.Reader, out io.
 	return nil
 }
 
-// keepToken stores the token of an environment variable for the user: the one this process has,
-// else one typed in. An empty answer leaves it to be set later.
-func keepToken(sys installSys, name, what string, in io.Reader, out io.Writer) error {
-	if sys.userEnv(name) != "" {
+// nodeToken is an environment variable with a secret the node needs at every start.
+type nodeToken struct{ name, what string }
+
+// nodeTokens are the variables host.json names: the report token, and the GitHub token when the
+// node signs in without an app.
+func nodeTokens(h *config.Host) []nodeToken {
+	var out []nodeToken
+	add := func(name, what string) {
+		for _, t := range out {
+			if t.name == name {
+				return
+			}
+		}
+		out = append(out, nodeToken{name, what})
+	}
+	if r := h.Report; r != nil {
+		add(r.TokenEnv, "report token of "+r.URL)
+	}
+	if h.GitHubApp == nil {
+		add(h.TokenEnv, "GitHub token of the node")
+	}
+	if o := h.Overrides; o != nil && o.TokenEnv != "" && h.GitHubApp == nil {
+		add(o.TokenEnv, "GitHub token for the overrides of "+o.Repo)
+	}
+	if c := h.Catalog; c != nil && c.TokenEnv != "" && h.GitHubApp == nil {
+		add(c.TokenEnv, "GitHub token for the classes of "+c.Repo)
+	}
+	return out
+}
+
+// keepToken stores a token as a variable of the user: the one this process has (which replaces
+// a stored one), else the one stored already, else one typed in. An empty answer leaves it to be
+// set later.
+func keepToken(sys installSys, name, what string, in *bufio.Reader, out io.Writer) error {
+	token := os.Getenv(name)
+	stored := sys.userEnv(name)
+	if token == "" && stored != "" {
 		return nil
 	}
-	token := os.Getenv(name)
 	if token == "" {
-		fmt.Fprintf(out, "%s (%s; empty: set it later): ", what, name)
-		line, _ := bufio.NewReader(in).ReadString('\n')
+		fmt.Fprintf(out, "%s (%s; not shown; empty: set it later): ", what, name)
+		restore := sys.noEcho()
+		line, _ := in.ReadString('\n')
+		restore()
+		fmt.Fprintln(out)
 		token = strings.TrimSpace(line)
 	}
 	if token == "" {
-		fmt.Fprintf(out, "note: set %s for this user before the node can report\n", name)
+		fmt.Fprintf(out, "note: set %s for this user before the node can start\n", name)
 		return nil
 	}
 	// The node started now gets it from this process; windows started later from the user's.
 	_ = os.Setenv(name, token)
+	if token == stored {
+		return nil
+	}
 	return sys.setUserEnv(name, token)
 }
 
@@ -163,10 +204,20 @@ func keepToken(sys installSys, name, what string, in io.Reader, out io.Writer) e
 func runUninstall(dir string, args []string, sys installSys, out io.Writer) error {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	fs.SetOutput(out)
-	keepConfig := fs.Bool("keep-config", false, "keep host.json")
+	keepConfig := fs.Bool("keep-config", false, "keep host.json and the tokens it names")
+	pause := fs.Bool("pause", false, "wait for Enter before a refusal ends (for the installed apps' Uninstall button)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	err := uninstall(dir, *keepConfig, sys, out)
+	if err != nil && *pause {
+		fmt.Fprintf(out, "%v\n\nPress Enter to close this window.", err)
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	return err
+}
+
+func uninstall(dir string, keepConfig bool, sys installSys, out io.Writer) error {
 	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
 		return fmt.Errorf("uninstall: %q must be an absolute path below a drive's root", dir)
 	}
@@ -179,10 +230,11 @@ func runUninstall(dir string, args []string, sys installSys, out io.Writer) erro
 	} else if n > 0 {
 		return fmt.Errorf("uninstall: %d runners still run a job; uninstall again when they are done", n)
 	}
-	tokens := []string{"RUNNER_SCHEDULER_REPORT_TOKEN"}
-	if raw, err := os.ReadFile(filepath.Join(dir, "host.json")); err == nil {
-		if h, err := config.Parse(raw); err == nil && h.Report != nil {
-			tokens = []string{h.Report.TokenEnv}
+	// Only the variables install kept, read from the host.json it installed.
+	var tokens []nodeToken
+	if raw, err := os.ReadFile(filepath.Join(dir, "host.json")); err == nil && !keepConfig {
+		if h, err := config.Parse(raw); err == nil {
+			tokens = nodeTokens(h)
 		}
 	}
 	var errs []error
@@ -193,7 +245,7 @@ func runUninstall(dir string, args []string, sys installSys, out io.Writer) erro
 	}
 	errs = append(errs, sys.unregisterApp())
 	for _, t := range tokens {
-		errs = append(errs, sys.deleteUserEnv(t))
+		errs = append(errs, sys.deleteUserEnv(t.name))
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -202,7 +254,7 @@ func runUninstall(dir string, args []string, sys installSys, out io.Writer) erro
 	var later []string
 	for _, e := range entries {
 		name := e.Name()
-		if *keepConfig && name == "host.json" {
+		if keepConfig && name == "host.json" {
 			continue
 		}
 		path := filepath.Join(dir, name)
@@ -215,7 +267,7 @@ func runUninstall(dir string, args []string, sys installSys, out io.Writer) erro
 			errs = append(errs, err)
 		}
 	}
-	if len(later) > 0 || !*keepConfig {
+	if len(later) > 0 || !keepConfig {
 		errs = append(errs, sys.removeAfterExit(dir, later))
 	}
 	if err := errors.Join(errs...); err != nil {
