@@ -176,6 +176,7 @@ func TestProcessRunnerLivesInItsOwnDirectory(t *testing.T) {
 	class := config.Class{Name: "win", Weight: 2, MemoryMB: 4096,
 		Runner: config.Runner{Kind: config.KindProcess, Env: map[string]string{"FOO": "bar"}}}
 	ctx := context.Background()
+	t.Setenv("RUNNER_SCHEDULER_REPORT_TOKEN", "node-secret")
 	if err := p.Start(ctx, class, "win-a", "secret-jit"); err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +186,12 @@ func TestProcessRunnerLivesInItsOwnDirectory(t *testing.T) {
 	if !slices.Contains(sys.env, "ACTIONS_RUNNER_INPUT_JITCONFIG=secret-jit") || !slices.Contains(sys.env, "FOO=bar") ||
 		!slices.Contains(sys.env, "RUNNER_CPUS=2") {
 		t.Fatalf("env %v", sys.env[len(sys.env)-5:])
+	}
+	if slices.ContainsFunc(sys.env, func(kv string) bool { return strings.Contains(kv, "node-secret") }) {
+		t.Fatal("the node's own token reaches the job")
+	}
+	if !slices.ContainsFunc(sys.env, func(kv string) bool { return strings.HasPrefix(strings.ToUpper(kv), "PATH=") }) {
+		t.Fatal("PATH is missing")
 	}
 	if sys.limits != (procLimits{MemoryMB: 4096, CPUs: 2}) {
 		t.Fatalf("limits %+v", sys.limits)
@@ -230,5 +237,22 @@ func TestProcessRefusesAContainerClass(t *testing.T) {
 	p.sys = &fakeSys{live: map[int]bool{}}
 	if err := p.Start(context.Background(), config.Class{Name: "c", Runner: config.Runner{Image: "i"}}, "c-a", "jit"); err == nil {
 		t.Fatal("started a container class as a process")
+	}
+}
+
+func TestRunnerDistFallsBackToTheNewestOnDisk(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	d := &RunnerDist{Dir: t.TempDir(), Platform: "win-x64", API: srv.URL}
+	for _, v := range []string{"2.9.0", "2.10.0", "2.11.0.part"} {
+		_ = os.MkdirAll(filepath.Join(d.Dir, v), 0o755)
+		_ = os.WriteFile(filepath.Join(d.Dir, v, readyMarker), nil, 0o644)
+	}
+	_, ver, err := d.Ensure(context.Background(), "latest")
+	if err != nil || ver != "2.10.0" {
+		t.Fatalf("version %q, %v", ver, err)
+	}
+	if _, _, err := d.Ensure(context.Background(), "2.12.0"); err == nil {
+		t.Fatal("a pinned version that is neither here nor at GitHub")
 	}
 }

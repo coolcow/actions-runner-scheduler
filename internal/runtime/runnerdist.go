@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,11 +66,17 @@ func (d *RunnerDist) Ensure(ctx context.Context, version string) (dir, ver strin
 	defer d.mu.Unlock()
 	rel, err := d.resolve(ctx, version)
 	if err != nil {
-		if version == "latest" && d.latest.Version != "" {
+		switch {
+		case version != "latest":
+			return "", "", err
+		case d.latest.Version != "":
 			// GitHub cannot be asked right now: the version known so far still serves.
 			rel = d.latest
-		} else {
-			return "", "", err
+		default:
+			// Nor was it since the node started: the newest version on the disk serves.
+			if rel.Version = d.newestReady(); rel.Version == "" {
+				return "", "", err
+			}
 		}
 	}
 	dir = filepath.Join(d.Dir, rel.Version)
@@ -83,6 +90,37 @@ func (d *RunnerDist) Ensure(ctx context.Context, version string) (dir, ver strin
 	_ = os.Chtimes(marker, now, now)
 	d.prune(rel.Version)
 	return dir, rel.Version, nil
+}
+
+// newestReady is the highest version unpacked completely under Dir, or "".
+func (d *RunnerDist) newestReady() string {
+	entries, _ := os.ReadDir(d.Dir)
+	best := ""
+	for _, e := range entries {
+		v := e.Name()
+		if !runnerVersion.MatchString(v) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(d.Dir, v, readyMarker)); err == nil && (best == "" || newerVersion(v, best)) {
+			best = v
+		}
+	}
+	return best
+}
+
+var runnerVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// newerVersion says whether x.y.z a is higher than b.
+func newerVersion(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range 3 {
+		na, _ := strconv.Atoi(pa[i])
+		nb, _ := strconv.Atoi(pb[i])
+		if na != nb {
+			return na > nb
+		}
+	}
+	return false
 }
 
 func (d *RunnerDist) resolve(ctx context.Context, version string) (release, error) {

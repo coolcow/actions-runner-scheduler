@@ -556,7 +556,7 @@ func (h *Host) Offer(c capacity.Capacity) (offered []Class, skipped map[string]s
 		case len(missing) > 0:
 			skipped[cl.Name] = "host lacks " + strings.Join(missing, ", ")
 		case h.noHostAccess && cl.HostAccess():
-			skipped[cl.Name] = "has access to the machine (volumes, devices, extraArgs, a privileged or unofficial Docker daemon, or runner.kind process), which central.hostAccess in its host.json does not allow"
+			skipped[cl.Name] = "has access to the machine (volumes, devices, extraArgs, a privileged or unofficial Docker daemon, or runner.kind process), which coordinator.hostAccess in its host.json does not allow"
 		case cl.Weight > b.CPU:
 			skipped[cl.Name] = fmt.Sprintf("weight %d exceeds the CPU budget %d", cl.Weight, b.CPU)
 		case cl.MemoryMB > b.MemoryMB:

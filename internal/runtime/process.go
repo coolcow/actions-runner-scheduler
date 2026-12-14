@@ -13,6 +13,7 @@ import (
 	goruntime "runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -130,6 +131,7 @@ func (p *Process) Start(ctx context.Context, class config.Class, name, jitConfig
 	}
 	temp := filepath.Join(dir, "_temp")
 	if err := os.MkdirAll(temp, 0o755); err != nil {
+		_ = os.RemoveAll(dir)
 		return err
 	}
 	log, err := os.Create(filepath.Join(dir, "arsch-runner.log"))
@@ -141,11 +143,7 @@ func (p *Process) Start(ctx context.Context, class config.Class, name, jitConfig
 	cpus := class.CPUs()
 	env := processEnv(os.Environ(), class, temp, cpus)
 	env = append(env, "ACTIONS_RUNNER_INPUT_JITCONFIG="+jitConfig)
-	listener := filepath.Join(dir, "bin", "Runner.Listener")
-	if goruntime.GOOS == "windows" {
-		listener += ".exe"
-	}
-	id, err := p.system().start(dir, []string{listener, "run"}, env,
+	id, err := p.system().start(dir, runnerCommand(dir), env,
 		procLimits{MemoryMB: class.MemoryMB, CPUs: cpus, Burst: class.Runner.Burst}, log)
 	if err != nil {
 		_ = os.RemoveAll(dir)
@@ -160,10 +158,41 @@ func (p *Process) Start(ctx context.Context, class config.Class, name, jitConfig
 	return nil
 }
 
-// processEnv is the environment of a runner: the node's, the class's env, the job's temporary
-// directory inside the runner's directory (so it goes with it) and RUNNER_CPUS.
+// runnerCommand starts the runner through its run script, which starts the listener again after
+// the runner updated itself, as the run.sh of a container does.
+func runnerCommand(dir string) []string {
+	if goruntime.GOOS != "windows" {
+		return []string{filepath.Join(dir, "run.sh")}
+	}
+	shell := os.Getenv("ComSpec")
+	if shell == "" {
+		shell = filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+	}
+	return []string{shell, "/d", "/c", filepath.Join(dir, "run.cmd")}
+}
+
+// systemEnv are the variables of the node's environment a runner gets: what Windows and the
+// tools a job runs need, and nothing of the node's own (its tokens stay with it).
+var systemEnv = []string{
+	"ALLUSERSPROFILE", "APPDATA", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
+	"COMPUTERNAME", "COMSPEC", "DRIVERDATA", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "LOGONSERVER",
+	"NUMBER_OF_PROCESSORS", "OS", "PATH", "PATHEXT", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER",
+	"PROCESSOR_LEVEL", "PROCESSOR_REVISION", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
+	"PROGRAMW6432", "PSMODULEPATH", "PUBLIC", "SYSTEMDRIVE", "SYSTEMROOT", "USERDOMAIN", "USERNAME",
+	"USERPROFILE", "WINDIR", "HOME", "LANG", "TZ",
+}
+
+// processEnv is the environment of a runner: the system variables of the node's (systemEnv), the
+// class's env, the job's temporary directory inside the runner's directory (so it goes with it)
+// and RUNNER_CPUS.
 func processEnv(base []string, class config.Class, temp string, cpus float64) []string {
-	env := slices.Clone(base)
+	var env []string
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		if slices.Contains(systemEnv, strings.ToUpper(k)) {
+			env = append(env, kv)
+		}
+	}
 	for _, k := range slices.Sorted(maps.Keys(class.Runner.Env)) {
 		env = append(env, k+"="+class.Runner.Env[k])
 	}

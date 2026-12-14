@@ -99,7 +99,8 @@ func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io
 	}
 	defer syscall.CloseHandle(h)
 	// The runner only reads its configuration in this moment; its job's processes come later,
-	// inside the job object.
+	// inside the job object. (Starting it suspended would close even this gap, but os/exec
+	// gives no handle to its thread to resume.)
 	if r, _, err := assignProcessToJobObject.Call(uintptr(job), uintptr(h)); r == 0 {
 		_ = cmd.Process.Kill()
 		syscall.CloseHandle(job)
@@ -116,10 +117,13 @@ func (osProcSys) start(dir string, argv, env []string, limits procLimits, log io
 	jobs.Unlock()
 	go func() {
 		_ = cmd.Wait()
+		// The runner ended: whatever its job left running goes with it, so it neither keeps
+		// room the planner thinks free nor holds files in the runner's directory.
 		jobs.Lock()
+		_, _, _ = terminateJobObject.Call(uintptr(job), 1)
 		delete(jobs.byPID, pid)
-		jobs.Unlock()
 		syscall.CloseHandle(job)
+		jobs.Unlock()
 	}()
 	return procID{PID: pid, Created: created}, nil
 }
@@ -175,15 +179,25 @@ func (osProcSys) alive(id procID) bool {
 }
 
 func (s osProcSys) kill(id procID) error {
+	// The lock spans the call, so the handle cannot be closed and given to another runner's
+	// job object in between.
 	jobs.Lock()
 	job, ok := jobs.byPID[id.PID]
-	jobs.Unlock()
+	var terr error
 	if ok {
 		if r, _, err := terminateJobObject.Call(uintptr(job), 1); r == 0 {
-			return fmt.Errorf("terminate job object: %w", err)
+			terr = fmt.Errorf("terminate job object: %w", err)
 		}
-	} else if out, err := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(id.PID)).CombinedOutput(); err != nil && s.alive(id) {
-		return fmt.Errorf("taskkill %d: %w: %s", id.PID, err, lastLines(out, 2))
+	}
+	jobs.Unlock()
+	if terr != nil {
+		return terr
+	}
+	if !ok {
+		// Adopted after a restart: the job object is not known here, the process tree is.
+		if out, err := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(id.PID)).CombinedOutput(); err != nil && s.alive(id) {
+			return fmt.Errorf("taskkill %d: %w: %s", id.PID, err, lastLines(out, 2))
+		}
 	}
 	for range 50 {
 		if !s.alive(id) {
