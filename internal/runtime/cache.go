@@ -62,7 +62,8 @@ func hasNetwork(args []string) bool {
 // WithCache turns the `docker run` arguments of a runner (RunArgs) into those of a runner that
 // uses the node's Actions cache: on the cache's network, with ACTIONS_RESULTS_URL pointing
 // there, and started through the patch. A class that picks its own network could not reach the
-// cache, so it stays as it is and uses GitHub's.
+// cache, so it stays as it is and uses GitHub's. A class with its own Docker daemon (runner.docker)
+// shares the daemon's network, so the daemon joins the cache's network instead (DaemonArgs).
 func WithCache(args []string, class config.Class, c Cache) []string {
 	cmd := class.Runner.Command
 	tail := 3 + len(cmd) - 1 // --entrypoint cmd[0] image cmd[1:]...
@@ -70,9 +71,25 @@ func WithCache(args []string, class config.Class, c Cache) []string {
 		return args
 	}
 	out := slices.Clone(args[:len(args)-tail])
-	out = append(out, "--network", c.Network, "-e", "ACTIONS_RESULTS_URL="+c.URL,
+	if class.Runner.Docker == nil {
+		out = append(out, "--network", c.Network)
+	}
+	out = append(out, "-e", "ACTIONS_RESULTS_URL="+c.URL,
 		"--entrypoint", "/bin/sh", class.Runner.Image, "-c", cacheScript())
 	return append(out, cmd...)
+}
+
+// withCache applies WithCache when the node has a cache and the class asks for it.
+func (d Docker) withCache(args []string, class config.Class) []string {
+	if d.Cache == nil || !class.ActionsCache {
+		return args
+	}
+	return WithCache(args, class, *d.Cache)
+}
+
+// usesCache says whether a runner of the class is started on the cache's network.
+func (d Docker) usesCache(class config.Class) bool {
+	return d.Cache != nil && class.ActionsCache && !hasNetwork(class.Runner.ExtraArgs)
 }
 
 // SetUpCache creates the cache's network when it is missing and puts the scheduler's own

@@ -529,6 +529,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	if err := mgr.Adopt(ctx); err != nil {
 		return fmt.Errorf("adopt running runners: %w", err)
 	}
+	go watchDaemons(ctx, docker, log.With("part", "docker"))
 	if host.StatusAddr != "" {
 		var status http.Handler = mgr
 		if cache != nil {
@@ -617,6 +618,25 @@ func watchUsage(ctx context.Context, mgr *manager.Manager, log *slog.Logger) {
 				byName[n] = manager.Usage{CPUPercent: u.CPUPercent, MemoryMB: u.MemoryMB, MemoryLimitMB: u.MemoryLimitMB, MemoryMaxEvents: u.MemoryMaxEvents, CPUs: u.CPUs}
 			}
 			mgr.ObserveUsage(byName)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// watchDaemons removes the Docker daemons of runners that are gone (runner.docker), at once and
+// then every minute, so what their jobs pulled and built never stays on the node.
+func watchDaemons(ctx context.Context, docker runtime.Docker, log *slog.Logger) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		if removed, err := docker.RemoveOrphanDaemons(ctx); err != nil {
+			log.Warn("Docker daemons of finished runners not removed", "error", err)
+		} else if len(removed) > 0 {
+			log.Info("removed Docker daemons of finished runners", "containers", removed)
 		}
 		select {
 		case <-ctx.Done():

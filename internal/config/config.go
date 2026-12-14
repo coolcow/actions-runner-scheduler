@@ -223,6 +223,8 @@ type Runner struct {
 	ExtraArgs []string `json:"extraArgs"`
 	// Hardening limits the container's rights (hardening.go); nil is the preset standard.
 	Hardening *Hardening `json:"hardening,omitempty"`
+	// Docker, when set, gives every runner a Docker daemon of its own (docker.go).
+	Docker *Docker `json:"docker,omitempty"`
 }
 
 // imagePattern is an image name with registry and without tag or digest.
@@ -446,6 +448,7 @@ func (h *Host) validate() error {
 			errs = append(errs, fmt.Errorf("%s: runner.cpus must not be negative", at))
 		}
 		errs = append(errs, c.Runner.Hardening.validate(at)...)
+		errs = append(errs, c.Runner.validateDocker(at, c.MemoryMB, c.CPUs())...)
 	}
 	return errors.Join(errs...)
 }
@@ -542,7 +545,7 @@ func (h *Host) Offer(c capacity.Capacity) (offered []Class, skipped map[string]s
 		case len(missing) > 0:
 			skipped[cl.Name] = "host lacks " + strings.Join(missing, ", ")
 		case h.noHostAccess && cl.HostAccess():
-			skipped[cl.Name] = "has access to the machine (volumes, devices or extraArgs), which central.hostAccess in its host.json does not allow"
+			skipped[cl.Name] = "has access to the machine (volumes, devices, extraArgs, or a privileged or unofficial Docker daemon), which central.hostAccess in its host.json does not allow"
 		case cl.Weight > b.CPU:
 			skipped[cl.Name] = fmt.Sprintf("weight %d exceeds the CPU budget %d", cl.Weight, b.CPU)
 		case cl.MemoryMB > b.MemoryMB:

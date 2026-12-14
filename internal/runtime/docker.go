@@ -5,8 +5,10 @@ package runtime
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +23,17 @@ const Label = "arsch.class"
 // legacyLabels marked the containers of versions before the renames; they are still adopted, so
 // an upgrade leaves their busy runners alone.
 var legacyLabels = []string{"actions-runner-scheduler.class", "self-hosted-runner-scheduler.class", "runner-manager.class"}
+
+// DaemonLabel marks the Docker daemon container of a runner of a class with runner.docker; the
+// value is the runner's name. Such a container is no runner: Running leaves it out.
+const DaemonLabel = "arsch.docker-of"
+
+// DockerHost is where a job finds its own Docker daemon: the runner shares the daemon container's
+// network, and the daemon listens there on the loopback address only.
+const DockerHost = "tcp://127.0.0.1:2375"
+
+// DaemonReady is how long a start waits for the Docker daemon of a runner to answer.
+var DaemonReady = 90 * time.Second
 
 // labels are all labels a container of the scheduler can carry, the current one first.
 func labels() []string { return append([]string{Label}, legacyLabels...) }
@@ -78,17 +91,34 @@ func (d Docker) output(ctx context.Context, limit time.Duration, args ...string)
 // in through the environment of the docker process (`-e NAME` without a value), never into the
 // argument list, where `ps` would show it.
 func RunArgs(class config.Class, name string) []string {
+	return append([]string{"run", "-d"}, containerArgs(class, name)...)
+}
+
+// cpuLimit is the CPU limit of a runner of the class: its quota in cores and the docker flags.
+// With runner.docker the daemon has its share of it (daemon true for the daemon's limit).
+func cpuLimit(class config.Class, daemon bool) (float64, []string) {
 	r := class.Runner
-	cpus := r.CPUs
-	if cpus == 0 {
-		cpus = float64(class.Weight)
+	cpus := class.CPUs()
+	if d := r.Docker; d != nil {
+		if daemon {
+			cpus = d.CPUs
+		} else {
+			cpus -= d.CPUs
+		}
 	}
-	limit := []string{"--cpus", strconv.FormatFloat(cpus, 'f', -1, 64)}
 	if r.Burst {
 		// Shares, not a quota: idle cores are free to use, under load the weight decides.
-		limit = []string{"--cpu-shares", strconv.Itoa(int(cpus*1024 + 0.5))}
+		return cpus, []string{"--cpu-shares", strconv.Itoa(int(cpus*1024 + 0.5))}
 	}
-	args := []string{"run", "-d", "--rm", "--name", name,
+	return cpus, []string{"--cpus", strconv.FormatFloat(cpus, 'f', -1, 64)}
+}
+
+// containerArgs are the arguments of the runner container after `docker run -d` or
+// `docker create`.
+func containerArgs(class config.Class, name string) []string {
+	r := class.Runner
+	cpus, limit := cpuLimit(class, false)
+	args := []string{"--rm", "--name", name,
 		"--label", Label + "=" + class.Name,
 		"--pids-limit", strconv.Itoa(PidsLimit)}
 	args = append(args, limit...)
@@ -100,7 +130,12 @@ func RunArgs(class config.Class, name string) []string {
 	)
 	mem := r.Memory
 	if mem == "" && class.MemoryMB > 0 {
-		mem = strconv.Itoa(class.MemoryMB) + "m"
+		mb := class.MemoryMB
+		if r.Docker != nil {
+			// memoryMB covers runner and daemon; the daemon has its share.
+			mb -= r.Docker.MemoryMB
+		}
+		mem = strconv.Itoa(mb) + "m"
 	}
 	if mem != "" {
 		// No swap beyond the limit: a job that needs more fails visibly instead of slowing the host.
@@ -126,6 +161,9 @@ func RunArgs(class config.Class, name string) []string {
 	if r.GPUs != "" {
 		args = append(args, "--gpus", r.GPUs)
 	}
+	if r.Docker != nil {
+		args = append(args, "--network", "container:"+DaemonName(name), "-e", "DOCKER_HOST="+DockerHost)
+	}
 	// Before extraArgs, so that a class with host access can still decide otherwise.
 	args = append(args, r.HardeningArgs()...)
 	args = append(args, r.ExtraArgs...)
@@ -135,29 +173,191 @@ func RunArgs(class config.Class, name string) []string {
 
 // Start starts one runner container with the given JIT configuration. ctx bounds the start,
 // which may have to pull the image first.
+//
+// A class with runner.docker gets its daemon first: the runner container is created (which
+// pulls its image), then the daemon is started and asked until it answers, then the runner is
+// started in the daemon's network. Created before the daemon, the runner always exists while its
+// daemon does, so RemoveOrphanDaemons never takes the daemon of a start under way.
 func (d Docker) Start(ctx context.Context, class config.Class, name, jitConfig string) error {
-	args := RunArgs(class, name)
-	if d.Cache != nil && class.ActionsCache {
-		args = WithCache(args, class, *d.Cache)
+	if class.Runner.Docker == nil {
+		return d.runWithJIT(ctx, name, jitConfig, d.withCache(RunArgs(class, name), class))
 	}
-	cmd, cancel := d.command(ctx, 0, args...)
-	defer cancel()
-	cmd.Env = append(cmd.Environ(), "ACTIONS_RUNNER_INPUT_JITCONFIG="+jitConfig)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("docker run %s: %w: %s", name, err, lastLines(out, 4))
+	if err := d.runWithJIT(ctx, name, jitConfig, d.withCache(append([]string{"create"}, containerArgs(class, name)...), class)); err != nil {
+		return err
+	}
+	err := d.startDaemon(ctx, class, name)
+	if err == nil {
+		cmd, cancel := d.command(ctx, 0, "start", name)
+		out, serr := cmd.CombinedOutput()
+		cancel()
+		if serr != nil {
+			err = fmt.Errorf("docker start %s: %w: %s", name, serr, lastLines(out, 4))
+		}
+	}
+	if err != nil {
+		// Neither ever ran a job.
+		_ = d.Remove(context.WithoutCancel(ctx), name)
+		return err
 	}
 	return nil
 }
 
-// Remove force-removes a container; a container that is already gone is no error.
+// runWithJIT runs a docker command with the JIT configuration in its environment.
+func (d Docker) runWithJIT(ctx context.Context, name, jitConfig string, args []string) error {
+	cmd, cancel := d.command(ctx, 0, args...)
+	defer cancel()
+	cmd.Env = append(cmd.Environ(), "ACTIONS_RUNNER_INPUT_JITCONFIG="+jitConfig)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("docker %s %s: %w: %s", args[0], name, err, lastLines(out, 4))
+	}
+	return nil
+}
+
+// DaemonName is the name of the Docker daemon container of a runner.
+func DaemonName(runner string) string { return runner + "-docker" }
+
+// DaemonArgs are the arguments of `docker run` for the Docker daemon of one runner of a class
+// with runner.docker.
+//
+// The daemon listens only on 127.0.0.1 of its network, which the runner joins, without TLS: the
+// runner reaches it, other jobs and the node's other containers do not. Ports that jobs publish
+// bind to 127.0.0.1 as well (--ip).
+//
+// rootless turns a few guards off on the daemon's own container (seccomp, AppArmor and the
+// masked /proc paths, which keep rootlesskit from setting up its namespaces) and passes
+// /dev/net/tun for its network. It runs as the image's unprivileged user, so none of that is
+// root on the node, and the job's containers get Docker's guards again from the daemon inside.
+// The CPU limit is the daemon's share of the class's (config.Docker.CPUs), and so is its memory.
+func DaemonArgs(class config.Class, runner string) []string {
+	dk := class.Runner.Docker
+	_, limit := cpuLimit(class, true)
+	args := []string{"run", "-d", "--rm", "--name", DaemonName(runner),
+		"--label", DaemonLabel + "=" + runner,
+		"--pids-limit", strconv.Itoa(PidsLimit)}
+	args = append(args, limit...)
+	if dk.MemoryMB > 0 {
+		mem := strconv.Itoa(dk.MemoryMB) + "m"
+		args = append(args, "--memory", mem, "--memory-swap", mem)
+	}
+	args = append(args, "-e", "DOCKER_TLS_CERTDIR=")
+	if dk.Mode == config.DockerPrivileged {
+		args = append(args, "--privileged")
+	} else {
+		args = append(args,
+			// Never root, whatever the image's tag: an image without this user does not start.
+			"--user", "rootless",
+			"--security-opt", "seccomp=unconfined",
+			"--security-opt", "apparmor=unconfined",
+			"--security-opt", "systempaths=unconfined",
+			"--device", "/dev/net/tun",
+			// rootlesskit forwards the address of the outer network into the daemon's own.
+			"-e", "DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=-p 127.0.0.1:2375:2375/tcp")
+	}
+	return append(args, dk.Image, "dockerd", "--host="+DockerHost, "--tls=false", "--ip=127.0.0.1")
+}
+
+// startDaemon starts the Docker daemon of a runner and waits until it answers. A daemon that
+// does not come up is removed, and the error carries the last lines of its log.
+func (d Docker) startDaemon(ctx context.Context, class config.Class, runner string) error {
+	daemon := DaemonName(runner)
+	args := DaemonArgs(class, runner)
+	if d.usesCache(class) {
+		// The runner shares the daemon's network, so that is where the cache must be reachable.
+		args = slices.Insert(args, 2, "--network", d.Cache.Network)
+	}
+	cmd, cancel := d.command(ctx, 0, args...)
+	out, err := cmd.CombinedOutput()
+	cancel()
+	if err != nil {
+		return fmt.Errorf("docker run %s: %w: %s", daemon, err, lastLines(out, 4))
+	}
+	wait, stop := context.WithTimeout(ctx, DaemonReady)
+	defer stop()
+	for {
+		if _, err := d.output(wait, execTimeout, "exec", daemon, "docker", "-H", DockerHost, "version", "--format", "{{.Server.Version}}"); err == nil {
+			return nil
+		}
+		select {
+		case <-wait.Done():
+			logs, _ := d.output(context.WithoutCancel(ctx), execTimeout, "logs", "--tail", "4", daemon)
+			_ = d.removeDaemon(context.WithoutCancel(ctx), runner)
+			if ctx.Err() != nil {
+				return fmt.Errorf("start of %s ended while its Docker daemon came up: %w", runner, ctx.Err())
+			}
+			return fmt.Errorf("the Docker daemon of %s did not answer within %s (docs/troubleshooting.md): %s", runner, DaemonReady, lastLines(logs, 4))
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// Remove force-removes a runner container and, if it has one, its Docker daemon with everything
+// the job pulled and built there; a container that is already gone is no error.
 func (d Docker) Remove(ctx context.Context, name string) error {
-	cmd, cancel := d.command(ctx, removeTimeout, "rm", "-f", name)
+	// -v: anonymous volumes of the runner image go too (named ones stay, such as caches).
+	if err := d.remove(ctx, "rm", "-f", "-v", name); err != nil {
+		return err
+	}
+	return d.removeDaemon(ctx, name)
+}
+
+// removeDaemon removes the Docker daemon of a runner with its volumes (-v: what the job pulled
+// and built). A runner without one is no error.
+func (d Docker) removeDaemon(ctx context.Context, runner string) error {
+	return d.remove(ctx, "rm", "-f", "-v", DaemonName(runner))
+}
+
+func (d Docker) remove(ctx context.Context, args ...string) error {
+	cmd, cancel := d.command(ctx, removeTimeout, args...)
 	defer cancel()
 	out, err := cmd.CombinedOutput()
 	if err != nil && !strings.Contains(string(out), "No such container") {
-		return fmt.Errorf("docker rm %s: %w: %s", name, err, lastLines(out, 4))
+		return fmt.Errorf("docker rm %s: %w: %s", args[len(args)-1], err, lastLines(out, 4))
 	}
 	return nil
+}
+
+// RemoveOrphanDaemons removes the Docker daemons whose runner container no longer exists, with
+// their volumes: a runner that crashed or ended while the scheduler was down. A daemon whose
+// runner exists, running or only created, stays. It returns the names it removed.
+func (d Docker) RemoveOrphanDaemons(ctx context.Context) ([]string, error) {
+	out, err := d.output(ctx, listTimeout, "ps", "-a", "--filter", "label="+DaemonLabel,
+		"--format", `{{.Names}} {{.Label "`+DaemonLabel+`"}}`)
+	if err != nil {
+		return nil, fmt.Errorf("docker ps: %w", err)
+	}
+	daemons := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if f := strings.Fields(line); len(f) == 2 {
+			daemons[f[0]] = f[1]
+		}
+	}
+	if len(daemons) == 0 {
+		return nil, nil
+	}
+	// Listed after the daemons: a runner is created before its daemon, so every daemon listed
+	// above whose runner is missing here has none.
+	all, err := d.output(ctx, listTimeout, "ps", "-a", "--format", "{{.Names}}")
+	if err != nil {
+		return nil, fmt.Errorf("docker ps: %w", err)
+	}
+	exists := map[string]bool{}
+	for _, n := range strings.Fields(string(all)) {
+		exists[n] = true
+	}
+	var removed []string
+	var errs []error
+	for daemon, runner := range daemons {
+		if exists[runner] {
+			continue
+		}
+		if err := d.remove(ctx, "rm", "-f", "-v", daemon); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		removed = append(removed, daemon)
+	}
+	sort.Strings(removed)
+	return removed, errors.Join(errs...)
 }
 
 // Running lists the names of the scheduler's running containers per class.
@@ -225,6 +425,14 @@ func (d Docker) External(ctx context.Context, ignore func(name string) bool) (cp
 		for _, n := range names {
 			mine[n] = true
 		}
+	}
+	// The Docker daemons of runners count with their class, like the runners.
+	daemons, err := d.output(ctx, listTimeout, "ps", "--filter", "label="+DaemonLabel, "--format", "{{.Names}}")
+	if err != nil {
+		return 0, 0, fmt.Errorf("docker ps: %w", err)
+	}
+	for _, n := range strings.Fields(string(daemons)) {
+		mine[n] = true
 	}
 	out, err := d.output(ctx, statsTimeout, "stats", "--no-stream",
 		"--format", "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}")

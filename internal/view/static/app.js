@@ -1031,7 +1031,8 @@ function classTable(classes) {
       el("td", { class: "num" + (c.waiting ? " warn" : "") }, String(c.waiting || 0)),
       el("td", { class: "num" }, prioText(c)),
       el("td", {}, c.coordinated ? "coordinator" : "GitHub"),
-      el("td", c.hardening && c.hardening !== "standard" ? { class: "warn", title: "departs from the preset standard" } : {}, c.hardening || "—"),
+      el("td", c.hardening && c.hardening !== "standard" ? { class: "warn", title: "departs from the preset standard" } : {}, el("span", {}, c.hardening || "—",
+        c.docker ? el("span", { class: c.docker === "privileged" ? "warn" : "small", title: c.docker === "privileged" ? "the job's Docker daemon is root on the node" : "every runner has a Docker daemon of its own" }, " · own Docker, " + c.docker) : "")),
       el("td", { class: "sm2" + (c.offline ? " bad" : "") }, c.offline ? "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "") : reason(c) || (c.busy ? "running" : "idle") + warmText(c)))))));
 }
 // warmText says how many idle runners of a class wait for its next jobs.
@@ -1202,6 +1203,27 @@ function hardeningField(c, onchange) {
   };
   return el("label", {}, "Hardening", sel, el("span", { class: "hint2" }, "what a job may do in its container"));
 }
+// The Docker daemon of a class's runners as one choice (runner.docker); its other keys stay.
+const dockerChoices = [["", "none"], ["rootless", "rootless"], ["privileged", "privileged (host access)"]];
+function dockerField(c, onchange) {
+  const d = c.runner && c.runner.docker;
+  const sel = el("select", {}, ...dockerChoices.map(([v, t]) => el("option", { value: v }, t)));
+  sel.value = d ? d.mode || "rootless" : "";
+  sel.onchange = () => {
+    c.runner = c.runner || {};
+    if (!sel.value) delete c.runner.docker;
+    else {
+      // An image goes with its mode (docker:dind is no rootless one).
+      const keep = { ...(c.runner.docker || {}) };
+      if ((keep.mode || "rootless") !== sel.value) delete keep.image;
+      delete keep.mode;
+      if (sel.value === "privileged") keep.mode = "privileged";
+      c.runner.docker = keep;
+    }
+    onchange();
+  };
+  return el("label", {}, "Docker for jobs", sel, el("span", { class: "hint2" }, "a daemon per runner, gone with the job"));
+}
 // classProblems checks a class the way the coordinator will, as far as the page can.
 function classProblems(c, all) {
   const p = [];
@@ -1232,7 +1254,8 @@ function classForm(c, all, changed) {
       f("exclusive", "exclusive: others wait while it has jobs", { kind: "bool" }),
       f("warm", "Warm runners", { kind: "number", placeholder: "0", hint: "kept started for a quick job start; they give way to waiting jobs" }),
       f("actionsCache", "Actions cache on the node, where it has one", { kind: "bool" }),
-      hardeningField(c, check)),
+      hardeningField(c, check),
+      dockerField(c, check)),
     el("details", {}, el("summary", {}, "More: start, environment, aging, needs"),
       el("div", { class: "grid4" },
         f("runner.command", "Command", { kind: "lines", placeholder: "/home/runner/run.sh", hint: "one argument per line" }),

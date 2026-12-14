@@ -120,3 +120,22 @@ func TestSetUpCacheCreatesTheNetworkOnce(t *testing.T) {
 		t.Fatalf("calls\n%v\nwant\n%v", got, want)
 	}
 }
+
+func TestAClassWithItsOwnDaemonReachesTheCacheThroughTheDaemon(t *testing.T) {
+	d, _, calls := fakeDocker(t, "")
+	d.Cache = &DefaultCache
+	c := dockerClass(t, "rootless")
+	c.ActionsCache = true
+	if err := d.Start(context.Background(), c, "img-1", "jit"); err != nil {
+		t.Fatal(err)
+	}
+	got := calls()
+	runner, daemon := got[0], got[1]
+	if strings.Contains(runner, "--network arsch-cache") || !strings.Contains(runner, "--network container:img-1-docker") ||
+		!strings.Contains(runner, "ACTIONS_RESULTS_URL=http://arsch-cache:8096/") || !strings.Contains(runner, "--entrypoint /bin/sh") {
+		t.Fatalf("runner %q", runner)
+	}
+	if !strings.HasPrefix(daemon, "run -d --network arsch-cache ") {
+		t.Fatalf("daemon %q", daemon)
+	}
+}

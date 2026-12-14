@@ -55,6 +55,7 @@ func classDefaults(cs []Class) {
 		if cs[i].MemoryMB == 0 {
 			cs[i].MemoryMB = 1024
 		}
+		cs[i].Runner.Docker.defaults(cs[i].MemoryMB, cs[i].CPUs())
 	}
 }
 

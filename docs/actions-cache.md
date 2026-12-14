@@ -66,7 +66,8 @@ disk. The REST API has the same as `actionsCache` in the node's state, `/metrics
    since 2025) on port 8096, on a Docker network of its own, `arsch-cache`. It creates the
    network and joins it when it starts.
 2. A runner of a class with `actionsCache` starts on that network with
-   `ACTIONS_RESULTS_URL=http://arsch-cache:8096/`.
+   `ACTIONS_RESULTS_URL=http://arsch-cache:8096/`. A class with its own Docker daemon
+   (`runner.docker`) shares the daemon's network, so there the daemon joins `arsch-cache`.
 3. The runner sets `ACTIONS_RESULTS_URL` from GitHub on every job, which would send the cache
    back to GitHub. So the scheduler starts the runner through a short shell step that renames
    that one variable in the runner's `bin/Runner.Worker.dll` (the same patch as
