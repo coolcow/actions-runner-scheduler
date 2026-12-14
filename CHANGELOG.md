@@ -13,6 +13,11 @@ What changed for people who run the scheduler. The format follows
   once, copied into a fresh directory per job, capped in memory and CPU by a job object, and
   deleted when it ends. Such a class is host access and never runs a public repository's jobs.
   Existing classes are untouched; a Linux node skips process classes (docs/windows.md).
+- **Installing a Windows node:** `arsch.exe install -config host.json` puts the node into
+  `C:\arsch`, keeps the report token as a user variable, starts it minimized at every logon and
+  lists it under the installed apps; `arsch.exe uninstall` removes all of it, but not while a
+  runner has a job. Each release carries `arsch-windows-amd64.exe` and `arsch-windows-arm64.exe`,
+  not signed yet.
 
 ## 0.12.0 – 2026-12-14
 

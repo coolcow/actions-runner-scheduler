@@ -115,11 +115,21 @@ jobs:
     if: github.ref_type == 'tag'
     needs: image
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
+      # The build provenance of the Windows programs.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # scripts/versions.sh needs the history for SCHEDULER_VERSION, and the tags.
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
       # A tag created together with its release on GitHub already has one: keep it.
       - name: Create the release from the tag
         env:
@@ -131,3 +141,24 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
           fi
+      # arsch.exe for Windows nodes (docs/windows.md), not signed yet: Windows asks before it runs.
+      - name: Build the Windows programs
+        run: |
+          export $(scripts/versions.sh)
+          mkdir dist
+          for arch in amd64 arm64; do
+            GOOS=windows GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
+              -ldflags "-s -w -X github.com/coolcow/arsch/internal/version.Version=$VERSION -X github.com/coolcow/arsch/internal/version.Scheduler=$SCHEDULER_VERSION" \
+              -o "dist/arsch-windows-$arch.exe" .
+          done
+          (cd dist && sha256sum *.exe > SHA256SUMS)
+      - name: Sign their build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.exe
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/* --clobber

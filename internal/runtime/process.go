@@ -43,15 +43,15 @@ type Process struct {
 // procSys is what Process needs of the operating system.
 type procSys interface {
 	// start runs argv in dir with env, within the limits, and returns its identity.
-	start(dir string, argv, env []string, limits procLimits, log io.Writer) (procID, error)
+	start(dir string, argv, env []string, limits procLimits, log io.Writer) (ProcID, error)
 	// alive says whether the process still runs.
-	alive(id procID) bool
+	alive(id ProcID) bool
 	// kill stops the process with all its children.
-	kill(id procID) error
+	kill(id ProcID) error
 }
 
-// procID names a process beyond the reuse of its pid: the pid with its start time.
-type procID struct {
+// ProcID names a process beyond the reuse of its pid: the pid with its start time.
+type ProcID struct {
 	PID     int   `json:"pid"`
 	Created int64 `json:"created"`
 }
@@ -69,7 +69,7 @@ type procLimits struct {
 type procState struct {
 	Class   string `json:"class"`
 	Version string `json:"version"`
-	procID
+	ProcID
 }
 
 const stateFile = "arsch-runner.json"
@@ -149,7 +149,7 @@ func (p *Process) Start(ctx context.Context, class config.Class, name, jitConfig
 		_ = os.RemoveAll(dir)
 		return fmt.Errorf("start runner %s: %w", name, err)
 	}
-	raw, _ := json.Marshal(procState{Class: class.Name, Version: version, procID: id})
+	raw, _ := json.Marshal(procState{Class: class.Name, Version: version, ProcID: id})
 	if err := os.WriteFile(filepath.Join(dir, stateFile), raw, 0o644); err != nil {
 		_ = p.system().kill(id)
 		_ = os.RemoveAll(dir)
@@ -220,7 +220,7 @@ func (p *Process) Running(context.Context) (map[string][]string, error) {
 		}
 		dir := filepath.Join(p.jobs(), name)
 		st, err := readState(dir)
-		if err == nil && p.system().alive(st.procID) {
+		if err == nil && p.system().alive(st.ProcID) {
 			byClass[st.Class] = append(byClass[st.Class], name)
 			continue
 		}
@@ -249,8 +249,8 @@ func readState(dir string) (procState, error) {
 // already gone is no error. The manager removes only runners without a job.
 func (p *Process) Remove(_ context.Context, name string) error {
 	dir := filepath.Join(p.jobs(), name)
-	if st, err := readState(dir); err == nil && p.system().alive(st.procID) {
-		if err := p.system().kill(st.procID); err != nil {
+	if st, err := readState(dir); err == nil && p.system().alive(st.ProcID) {
+		if err := p.system().kill(st.ProcID); err != nil {
 			return fmt.Errorf("stop runner %s: %w", name, err)
 		}
 	}
@@ -311,3 +311,9 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 	}
 	return out.Close()
 }
+
+// Alive says whether the process still runs (on Windows; elsewhere never).
+func Alive(id ProcID) bool { return osProcSys{}.alive(id) }
+
+// ThisProcess names this process, for a file that tells others it runs.
+func ThisProcess() ProcID { return selfID() }

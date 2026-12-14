@@ -57,19 +57,37 @@ node's [Actions cache](actions-cache.md) are Docker parts and stay off on Window
 
 ## Setting it up
 
-Windows builds are not signed yet, so Windows asks before it runs one.
+Windows builds are not signed yet, so Windows asks before it runs one ("More info", "Run
+anyway"). Each release has `arsch-windows-amd64.exe` and `arsch-windows-arm64.exe` with their
+`SHA256SUMS` and a build provenance (`gh attestation verify arsch-windows-amd64.exe --repo
+coolcow/arsch`).
 
-1. Build `arsch.exe` (`GOOS=windows go build -o arsch.exe .`) or take it from a release.
-2. Write `C:\arsch\host.json` (see [`examples/host-windows.json`](../examples/host-windows.json)),
-   as for any node but without a key file, and set the report token as an environment variable
-   of the node's user (`setx RUNNER_SCHEDULER_REPORT_TOKEN ...` in a new window).
-3. `arsch.exe -config C:\arsch\host.json -check` lists what the node would offer.
-4. Start `arsch.exe -config C:\arsch\host.json`. It runs in its own window and logs there;
-   closing the window stops the node, while runners with a job finish their job.
+1. Write a `host.json` for the node (see [`examples/host-windows.json`](../examples/host-windows.json)),
+   as for any node but without a key file.
+2. Check it: `arsch-windows-amd64.exe -config host.json -check` lists what the node would offer.
+3. Install it: `arsch-windows-amd64.exe install -config host.json`. Run it as the user the jobs
+   should run as; it needs no administrator rights. Close a node you started by hand first. It
+   - copies the program to `C:\arsch\arsch.exe` and the configuration to `C:\arsch\host.json`,
+   - asks for the report token (or takes it from `RUNNER_SCHEDULER_REPORT_TOKEN`; a node without an
+     app also for its GitHub token) and keeps it as an environment variable of the user, never in a
+     file,
+   - puts `arsch.cmd` into the user's Startup folder, which starts the node **minimized in a window
+     of its own** at every logon: its log is there, and closing the window stops the node,
+   - lists it under the installed apps as "Actions Runner Scheduler node",
+   - and starts it (`-no-start`: only at the next logon).
+
+To update, close the node's window and run `install` with the new program. To pause, use the
+node's time windows (`schedule`) or a pause override in the overview, or close the window.
+
+**Uninstall** from the installed apps or with `C:\arsch\arsch.exe uninstall` (`-keep-config` keeps
+`host.json` and its tokens). It refuses while the node runs or a runner still runs a job; then it removes the
+Startup entry, the app entry, the token variable and `C:\arsch` with the runner versions and the
+runners' directories.
 
 A runner started just before the node stopped is found again when it starts, by the
 `arsch-runner.json` in its directory; if a node was stopped while a runner ran, what that
 runner's job left behind is stopped only with the runner's process tree.
 
-Not yet on Windows: the node's speed (the coordinator sees it as unmeasured), updates from the overview (replace `arsch.exe` and start it again), the
-Actions cache, the disk guard, `externalLoad`, Docker in a job, an installer and a service.
+Not yet on Windows: the node's speed (the coordinator sees it as unmeasured), updates from the
+overview (update with `install`, above), the Actions cache, the disk guard, `externalLoad`, Docker
+in a job, a signed program, an icon beside the clock and a service.
