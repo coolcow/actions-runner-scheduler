@@ -6,7 +6,9 @@ of classes with `actionsCache` join, and stores the archives as plain files with
 and a fixed size. Runners reach it because the scheduler starts them through a shell step that
 renames `ACTIONS_RESULTS_URL` in the runner's binary, so the address the scheduler gives stays.
 The repository and the branches of a cache call come only from the job's runtime token, whose
-RS256 signature is checked with the standard library against GitHub's published keys.
+RS256 signature is checked with the standard library against GitHub's published keys (issuer
+`https://token.actions.githubusercontent.com`, checked with a real token of a GitHub-hosted job
+in December 2026).
 
 ## Considered Options
 

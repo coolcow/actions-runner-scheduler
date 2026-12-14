@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/coolcow/arsch/internal/actionscache"
@@ -20,8 +21,24 @@ type nodeCache struct {
 	// runners is what Docker gives the runners of classes with actionsCache; nil when the
 	// cache does not work, and they use GitHub's.
 	runners *runtime.Cache
-	stats   func() actionscache.Stats
-	stop    func()
+	// ip is the scheduler's address on the cache's network.
+	ip    string
+	stats func() actionscache.Stats
+	stop  func()
+}
+
+// notFromRunners refuses what reaches the scheduler through the cache's network (its status
+// server listens on all addresses): the runners there reach the cache, nothing else.
+func notFromRunners(ip string, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && ip != "" {
+			if host, _, err := net.SplitHostPort(a.String()); err == nil && host == ip {
+				http.Error(w, "not for runners", http.StatusForbidden)
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // startActionsCache opens the cache's store, puts the scheduler on the cache's network and
@@ -46,12 +63,13 @@ func startActionsCache(ctx context.Context, a *config.ActionsCache, d runtime.Do
 	if err != nil {
 		return failed(err)
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", runtime.CachePort))
+	ip, err := d.SetUpCache(ctx, c)
 	if err != nil {
 		return failed(err)
 	}
-	if err := d.SetUpCache(ctx, c); err != nil {
-		_ = ln.Close()
+	// Only on the cache's network, not on the scheduler's other addresses.
+	ln, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(runtime.CachePort)))
+	if err != nil {
 		return failed(err)
 	}
 	// No read or write limit: an archive may take minutes. Idle connections close.
@@ -78,9 +96,12 @@ func startActionsCache(ctx context.Context, a *config.ActionsCache, d runtime.Do
 	}()
 	st := store.Stats()
 	log.Info("actions cache on", "dir", a.Dir, "maxGB", a.MaxGB, "usedBytes", st.UsedBytes, "entries", st.Entries, "url", c.URL)
-	return nodeCache{runners: &c, stats: store.Stats, stop: func() {
+	return nodeCache{runners: &c, ip: ip, stats: store.Stats, stop: func() {
 		cancel()
-		_ = hs.Close()
+		// Calls in flight get the few seconds the scheduler has to stop (compose.yml).
+		sctx, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		_ = hs.Shutdown(sctx)
 		_ = store.Sweep()
 	}}
 }

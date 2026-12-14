@@ -1007,7 +1007,7 @@ func (m *Manager) status() Status {
 		pc, ids := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, active)
 		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, Hardening: s.cfg.Runner.HardeningSummary(), Priority: pc.Priority,
 			Exclusive: pc.Exclusive, Paused: pc.Paused, Overrides: ids, Assigned: s.assigned, Runners: len(s.runners), Waiting: s.waiting(),
-			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm, ActionsCache: s.cfg.ActionsCache && m.CacheStats != nil}
+			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm, ActionsCache: s.cfg.ActionsCache && st.ActionsCache != nil && st.ActionsCache.Error == ""}
 		if s.offline != nil {
 			o := *s.offline
 			cs.Offline = &o

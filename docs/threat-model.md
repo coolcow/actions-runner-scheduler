@@ -127,8 +127,10 @@ The node's Actions cache (`actionsCache`) keeps GitHub's rules instead of sharin
 - A job that may write to a branch can still put a tampered archive into that branch's cache,
   exactly as at GitHub. Keep the cache off for classes of repositories whose contributors you
   do not trust.
-- The cache answers only on the Docker network `arsch-cache`, which only the scheduler and the
-  runners of classes with `actionsCache` join; nothing is published on the node. Upload and
+- The cache listens only on the scheduler's address on the Docker network `arsch-cache`, which
+  only the scheduler and the runners of classes with `actionsCache` join; nothing is published
+  on the node. The scheduler's status port refuses requests that come in over that network,
+  so those runners reach the cache and nothing else of the scheduler. Upload and
   download addresses carry the node's signature; a download address expires after an hour.
 - The runner patch that keeps `ACTIONS_RESULTS_URL` changes one variable name in the runner
   inside the job's own container; nothing on the node changes.

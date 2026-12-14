@@ -304,3 +304,37 @@ func TestArchiveReadsAcrossParts(t *testing.T) {
 		t.Fatalf("ReadAt(7) = %d %v %q", n, err, buf[:n])
 	}
 }
+
+func TestNoCommitWhileABlockIsWritten(t *testing.T) {
+	ts := newTestStore(t, Limits{MaxBytes: 1 << 20})
+	id, _ := ts.Reserve(mainJob, "k", "v1")
+	_ = ts.WriteBlock(id, "a", strings.NewReader("aa"), 2)
+	pr, pw := io.Pipe()
+	done := make(chan error)
+	go func() { done <- ts.WriteBlock(id, "b", pr, 4) }()
+	_, _ = pw.Write([]byte("bb")) // the block is on its way
+	if err := ts.Commit(id, []string{"a"}); !errors.Is(err, ErrState) {
+		t.Fatalf("commit while a block is written: %v", err)
+	}
+	_, _ = pw.Write([]byte("bb"))
+	_ = pw.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.Commit(id, []string{"a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	// Room promised to blocks on their way counts against the free disk too.
+	ts2 := newTestStore(t, Limits{MaxBytes: 1 << 20, MinFreeBytes: 100})
+	ts2.free = 110
+	id2, _ := ts2.Reserve(mainJob, "x", "v1")
+	pr2, pw2 := io.Pipe()
+	go func() { done <- ts2.WriteBlock(id2, "a", pr2, 8) }()
+	_, _ = pw2.Write([]byte("1"))
+	if err := ts2.WriteBlock(id2, "b", strings.NewReader("12345678"), 8); !errors.Is(err, ErrFull) {
+		t.Fatalf("two blocks of 8 with 10 to spare: %v", err)
+	}
+	_, _ = pw2.Write([]byte("2345678"))
+	_ = pw2.Close()
+	<-done
+}

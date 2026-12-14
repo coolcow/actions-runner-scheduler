@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -59,42 +60,51 @@ func hasNetwork(args []string) bool {
 }
 
 // WithCache turns the `docker run` arguments of a runner (RunArgs) into those of a runner that
-// uses the node's Actions cache: on the cache's network (unless the class picks its own), with
-// ACTIONS_RESULTS_URL pointing there, and started through the patch.
+// uses the node's Actions cache: on the cache's network, with ACTIONS_RESULTS_URL pointing
+// there, and started through the patch. A class that picks its own network could not reach the
+// cache, so it stays as it is and uses GitHub's.
 func WithCache(args []string, class config.Class, c Cache) []string {
 	cmd := class.Runner.Command
 	tail := 3 + len(cmd) - 1 // --entrypoint cmd[0] image cmd[1:]...
-	if len(cmd) == 0 || len(args) < tail || args[len(args)-tail] != "--entrypoint" {
+	if len(cmd) == 0 || len(args) < tail || args[len(args)-tail] != "--entrypoint" || hasNetwork(class.Runner.ExtraArgs) {
 		return args
 	}
 	out := slices.Clone(args[:len(args)-tail])
-	if !hasNetwork(class.Runner.ExtraArgs) {
-		out = append(out, "--network", c.Network)
-	}
-	out = append(out, "-e", "ACTIONS_RESULTS_URL="+c.URL,
+	out = append(out, "--network", c.Network, "-e", "ACTIONS_RESULTS_URL="+c.URL,
 		"--entrypoint", "/bin/sh", class.Runner.Image, "-c", cacheScript())
 	return append(out, cmd...)
 }
 
 // SetUpCache creates the cache's network when it is missing and puts the scheduler's own
-// container on it under the network's name, so the runners on it reach the scheduler.
-func (d Docker) SetUpCache(ctx context.Context, c Cache) error {
+// container on it under the network's name, so the runners on it reach the scheduler. It
+// returns the scheduler's address on that network, the only one the cache listens on.
+func (d Docker) SetUpCache(ctx context.Context, c Cache) (string, error) {
 	if _, err := d.output(ctx, listTimeout, "network", "inspect", c.Network); err != nil {
 		cmd, cancel := d.command(ctx, listTimeout, "network", "create", "--label", "arsch.cache=network", c.Network)
 		out, err := cmd.CombinedOutput()
 		cancel()
 		if err != nil && !strings.Contains(string(out), "already exists") {
-			return fmt.Errorf("docker network create %s: %w: %s", c.Network, err, lastLines(out, 2))
+			return "", fmt.Errorf("docker network create %s: %w: %s", c.Network, err, lastLines(out, 2))
 		}
 	}
 	self, err := os.Hostname()
 	if err != nil {
-		return err
+		return "", err
 	}
 	cmd, cancel := d.command(ctx, listTimeout, "network", "connect", "--alias", c.Network, c.Network, self)
-	defer cancel()
-	if out, err := cmd.CombinedOutput(); err != nil && !strings.Contains(string(out), "already exists") {
-		return fmt.Errorf("docker network connect %s (is the scheduler running in a container?): %w: %s", c.Network, err, lastLines(out, 2))
+	out, err := cmd.CombinedOutput()
+	cancel()
+	if err != nil && !strings.Contains(string(out), "already exists") {
+		return "", fmt.Errorf("docker network connect %s (is the scheduler running in a container?): %w: %s", c.Network, err, lastLines(out, 2))
 	}
-	return nil
+	ip, err := d.output(ctx, listTimeout, "inspect", "--type", "container", "--format",
+		`{{with index .NetworkSettings.Networks "`+c.Network+`"}}{{.IPAddress}}{{end}}`, self)
+	if err != nil {
+		return "", fmt.Errorf("docker inspect %s: %w", self, err)
+	}
+	addr := strings.TrimSpace(string(ip))
+	if net.ParseIP(addr) == nil {
+		return "", fmt.Errorf("no address of this container on %s (%q)", c.Network, addr)
+	}
+	return addr, nil
 }

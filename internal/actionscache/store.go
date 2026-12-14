@@ -35,6 +35,7 @@ type Entry struct {
 type upload struct {
 	Entry
 	blocks    map[string]int64 // block id → size, written but not committed
+	writing   int              // blocks being written now
 	committed bool
 	last      time.Time
 }
@@ -227,7 +228,8 @@ func (s *Store) makeRoomLocked(n int64) error {
 	free, ferr := s.Free()
 	for {
 		over := s.usedLocked()+n > s.limits.MaxBytes
-		short := ferr == nil && free-n < s.limits.MinFreeBytes
+		// Blocks being written are promised but not yet on the disk.
+		short := ferr == nil && free-s.pending-n < s.limits.MinFreeBytes
 		if !over && !short {
 			return nil
 		}
@@ -289,6 +291,7 @@ func (s *Store) WriteBlock(id int64, blockID string, r io.Reader, n int64) error
 		return err
 	}
 	s.pending += n
+	u.writing++
 	u.last = s.Now()
 	s.mu.Unlock()
 
@@ -298,7 +301,8 @@ func (s *Store) WriteBlock(id int64, blockID string, r io.Reader, n int64) error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pending -= n
-	if s.uploads[id] != u {
+	u.writing--
+	if s.uploads[id] != u || u.committed {
 		_ = os.Remove(name)
 		return ErrNotFound
 	}
@@ -336,6 +340,10 @@ func (s *Store) Commit(id int64, blockIDs []string) error {
 	u := s.uploads[id]
 	if u == nil || u.committed {
 		return ErrNotFound
+	}
+	if u.writing > 0 {
+		// The list names what is written; a block still on its way is not.
+		return ErrState
 	}
 	return s.commitLocked(u, blockIDs)
 }

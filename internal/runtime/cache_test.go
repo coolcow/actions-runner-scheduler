@@ -39,10 +39,10 @@ func TestWithCacheStartsTheRunnerThroughThePatch(t *testing.T) {
 		t.Errorf("limits and hardening changed:\n%v\n%v", plain, args)
 	}
 
-	// A class with its own network keeps it.
+	// A class with its own network could not reach the cache: it stays as it is.
 	c.Runner.ExtraArgs = []string{"--network=host"}
-	if j := strings.Join(WithCache(RunArgs(c, "n"), c, DefaultCache), " "); strings.Contains(j, "--network arsch-cache") {
-		t.Errorf("own network replaced: %s", j)
+	if got := WithCache(RunArgs(c, "n"), c, DefaultCache); !slices.Equal(got, RunArgs(c, "n")) {
+		t.Errorf("a class with its own network changed: %v", got)
 	}
 }
 
@@ -105,15 +105,17 @@ func TestStartUsesTheCacheOnlyForClassesThatAsk(t *testing.T) {
 }
 
 func TestSetUpCacheCreatesTheNetworkOnce(t *testing.T) {
-	d, _, calls := fakeDocker(t, `case "$1 $2" in "network inspect") [ -f "$DIR/net" ] || exit 1;; "network create") touch "$DIR/net";; esac`)
+	d, _, calls := fakeDocker(t, `case "$1 $2" in "network inspect") [ -f "$DIR/net" ] || exit 1;; "network create") touch "$DIR/net";; inspect*) echo 172.30.0.2;; esac`)
 	for range 2 {
-		if err := d.SetUpCache(context.Background(), DefaultCache); err != nil {
-			t.Fatal(err)
+		ip, err := d.SetUpCache(context.Background(), DefaultCache)
+		if err != nil || ip != "172.30.0.2" {
+			t.Fatal(ip, err)
 		}
 	}
 	host, _ := os.Hostname()
+	ins := `inspect --type container --format {{with index .NetworkSettings.Networks "arsch-cache"}}{{.IPAddress}}{{end}} ` + host
 	want := []string{"network inspect arsch-cache", "network create --label arsch.cache=network arsch-cache",
-		"network connect --alias arsch-cache arsch-cache " + host, "network inspect arsch-cache", "network connect --alias arsch-cache arsch-cache " + host}
+		"network connect --alias arsch-cache arsch-cache " + host, ins, "network inspect arsch-cache", "network connect --alias arsch-cache arsch-cache " + host, ins}
 	if got := calls(); !slices.Equal(got, want) {
 		t.Fatalf("calls\n%v\nwant\n%v", got, want)
 	}

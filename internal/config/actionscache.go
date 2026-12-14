@@ -23,6 +23,9 @@ type ActionsCache struct {
 	Dir string `json:"dir"`
 }
 
+// maxCacheGB keeps MaxBytes far from overflowing.
+const maxCacheGB = 1e6
+
 // Defaults of ActionsCache.
 const (
 	DefaultCacheMaxAgeDays = 14
@@ -45,8 +48,8 @@ func (a *ActionsCache) defaults() {
 
 func (a *ActionsCache) validate() []error {
 	var errs []error
-	if !(a.MaxGB > 0) || math.IsInf(a.MaxGB, 0) {
-		errs = append(errs, errors.New("actionsCache.maxGB is required: the most the cache may keep on disk, in GB"))
+	if !(a.MaxGB > 0) || a.MaxGB > maxCacheGB {
+		errs = append(errs, errors.New("actionsCache.maxGB is required: the most the cache may keep on disk, in GB (at most 1000000)"))
 	}
 	if a.MaxAgeDays < 0 {
 		errs = append(errs, errors.New("actionsCache.maxAgeDays must not be negative"))

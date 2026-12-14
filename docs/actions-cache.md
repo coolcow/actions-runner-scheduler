@@ -92,8 +92,9 @@ token alone, never from the request:
   request cannot write into the cache of `main`.
 - Upload and download addresses are signed by the node and a download address works for an
   hour.
-- The port is only on the `arsch-cache` network, which only the scheduler and its cache
-  runners join. Nothing is published on the node.
+- The cache listens only on the scheduler's address on the `arsch-cache` network, which only
+  the scheduler and its cache runners join. Nothing is published on the node, and the
+  scheduler's status port refuses what comes in over that network.
 
 More in the [threat model](threat-model.md#t4-poisoned-caches-and-shared-volumes).
 
@@ -103,11 +104,15 @@ More in the [threat model](threat-model.md#t4-poisoned-caches-and-shared-volumes
   2025.
 - Containers that a job starts itself through the Docker socket (for example BuildKit with
   `cache-to: type=gha`) are not on the `arsch-cache` network and keep using GitHub's cache.
-- A class that picks its own network (`--network` in `extraArgs`) is not put on `arsch-cache`;
-  connect that network yourself, or leave the class without `actionsCache`.
+- A class that picks its own network (`--network` in `extraArgs`) cannot reach the cache and
+  keeps GitHub's; `-check` says so.
+- Only github.com: the calls that are not about the cache go to github.com's results service,
+  so GitHub Enterprise Server and GHE.com with data residency are not supported yet.
 - The scheduler must run in a container (as in `compose.yml`). If it cannot set up the network
   or open its port, the page says why and the runners use GitHub's cache.
 - When GitHub makes a runner update itself before a job, the new runner is not patched and
   that job uses GitHub's cache. Keep the runner image current.
-- Artifacts go through the node to GitHub; if the scheduler is down while a job uploads an
-  artifact, that step fails like at a network fault.
+- The results service's calls for artifacts go through the scheduler to GitHub (the files
+  themselves go straight to GitHub's storage). While the scheduler restarts or updates, those
+  calls and saves in progress fail like at a short network fault: `actions/cache` warns and
+  goes on, the artifact actions try again.

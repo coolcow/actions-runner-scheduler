@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -454,6 +455,9 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			if cl.ActionsCache && host.ActionsCache == nil {
 				fmt.Printf("note     %-20s asks for the actions cache, but this node has none (actionsCache in host.json): GitHub's cache\n", cl.Name)
 			}
+			if host.UsesActionsCache(cl) && slices.ContainsFunc(cl.Runner.ExtraArgs, func(a string) bool { return strings.HasPrefix(a, "--net") }) {
+				fmt.Printf("note     %-20s picks its own network and cannot reach the actions cache: GitHub's cache\n", cl.Name)
+			}
 		}
 		return nil
 	}
@@ -526,7 +530,11 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		return fmt.Errorf("adopt running runners: %w", err)
 	}
 	if host.StatusAddr != "" {
-		srv := &http.Server{Addr: host.StatusAddr, Handler: mgr, ReadHeaderTimeout: 5 * time.Second,
+		var status http.Handler = mgr
+		if cache != nil {
+			status = notFromRunners(cache.ip, mgr)
+		}
+		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 		go func() {
 			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
