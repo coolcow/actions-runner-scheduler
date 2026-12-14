@@ -84,6 +84,10 @@ func main() {
 	probe := flag.String("probe", "", "GET this URL and exit 0 on HTTP 200 (container health check without curl)")
 	updaterOf := flag.String("updater", "", "run the overview's updater: report to the overview at this URL and keep the overview, coordinator and MCP server of this compose project up to date (needs the Docker socket)")
 	updaterServices := flag.String("updater-services", "", "with -updater: the compose services to update, comma-separated (default: those that run the project's published images)")
+	migrateRepos := flag.String("migrate", "", "list the runs-on of these repositories' workflows (owner/repo, comma-separated; GITHUB_TOKEN for private ones), rewrite them with -map, and exit")
+	var migrateMaps mapFlag
+	flag.Var(&migrateMaps, "map", "with -migrate: move jobs that ask for exactly these labels to others, from=to, such as ubuntu-latest=self-hosted,linux,check (repeatable)")
+	openPR := flag.Bool("open-pr", false, "with -migrate: open a pull request with the change in each repository (the token needs contents, pull requests and workflows: write)")
 	health := flag.Bool("health", false, "ask the scheduler that runs with this -config whether its scheduling loop is alive, and exit 0 or 1 (container health check)")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -127,6 +131,13 @@ func main() {
 	if *centralPath != "" {
 		if err := runCentral(*centralPath, log); err != nil && !errors.Is(err, context.Canceled) {
 			log.Error("coordinator stopped", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *migrateRepos != "" {
+		if err := runMigrate(*migrateRepos, migrateMaps, *openPR); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return

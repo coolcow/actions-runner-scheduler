@@ -17,7 +17,9 @@ the details are in `docs/` (`how-it-works.md`, `configuration.md`, `coordinator.
 - `internal/manager`: the scheduler of one node. `internal/config`: `host.json`.
   `internal/capacity`: what a node can give. `internal/runtime`: the Docker CLI.
 - `internal/actionscache`: a node's own Actions cache (cache service v2, store with a size
-  limit). `internal/diskguard`: cleans up the disk of Docker's data when it runs low. `internal/override`: priority overrides. `internal/update`: updates of nodes and of the
+  limit). `internal/diskguard`: cleans up the disk of Docker's data when it runs low.
+  `internal/override`: priority overrides. `internal/migrate`: `-migrate`, which moves
+  workflows' `runs-on` to class labels. `internal/update`: updates of nodes and of the
   overview stack.
 - `internal/view`: the overview page. `internal/api`: its REST API (`/api/v1`, described by
   `internal/api/openapi.json`).

@@ -269,3 +269,34 @@ changes nothing: the node keeps the classes in force and logs why.
 Keep it where changes are reviewed, and not next to the priority overrides, which are meant to
 be written by many hands. The scheduler warns at start when both lie on the same branch, which
 is where the defaults put them (`branch` is `priority` for both).
+
+## Moving workflows over
+
+Jobs reach ARSch only when their `runs-on` asks for the labels of a class. `-migrate` finds every
+`runs-on` in a repository's `.github/workflows` and moves the ones you name, so you need not
+edit each file by hand. It needs no `host.json`; the token comes from `GITHUB_TOKEN`.
+
+```bash
+export GITHUB_TOKEN=$(gh auth token)      # or a fine-grained token for these repositories
+# 1. What do the jobs ask for today? Changes nothing.
+arsch -migrate example-org/app,example-org/site
+# 2. What would move? Still changes nothing.
+arsch -migrate example-org/app,example-org/site \
+  -map 'ubuntu-latest=self-hosted,linux,check' -map 'self-hosted,linux=self-hosted,linux,heavy'
+# 3. One pull request per repository, from the branch arsch/runs-on.
+arsch -migrate example-org/app,example-org/site -map 'ubuntu-latest=self-hosted,linux,check' -open-pr
+```
+
+With the image instead of a local build: `docker run --rm -e GITHUB_TOKEN ghcr.io/coolcow/arsch -migrate …`.
+
+- A rule `from=to` matches a job that asks for exactly the labels `from`, in any order and
+  case; a job that asks for more or fewer stays as it is.
+- Only the `runs-on` lines change; comments, order and the rest of the file stay. A `runs-on`
+  with an expression (`${{ matrix.os }}`) or a runner group is listed as "left alone": change
+  those by hand.
+- **Public repositories are skipped,** because ARSch runs no jobs of them
+  ([SECURITY.md](../SECURITY.md)).
+- For `-open-pr` the token needs **Contents**, **Pull requests** and **Workflows** with write
+  access (a classic token: `repo` and `workflow`). Listing needs only read access.
+- Merge a pull request once a node offers the class for that repository; until then its jobs
+  wait in the queue.

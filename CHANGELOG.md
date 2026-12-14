@@ -19,6 +19,10 @@ What changed for people who run the scheduler. The format follows
   `docker-cleanup.sh` from cron. The page warns "Disk low" and shows the node's disk and its
   last cleanup; the API has `disk` in the node's state, `/metrics` `runner_scheduler_disk_*`,
   and the example alerts `RunnerSchedulerDiskLow`.
+- **Moving workflows over:** `arsch -migrate owner/repo,…` lists the `runs-on` of a repository's
+  workflows; with `-map from=to` it shows which jobs move to a class's labels, and with
+  `-open-pr` it opens one pull request per repository. Public repositories are skipped
+  ([Moving workflows over](docs/configuration.md#moving-workflows-over)).
 
 ## 0.11.1 – 2026-12-14
 
