@@ -153,3 +153,40 @@ esac`)
 		t.Fatalf("external %v%% %d MB", cpu, mem)
 	}
 }
+
+func TestTheDaemonPullsThroughTheNodesImageCache(t *testing.T) {
+	d, _, calls := fakeDocker(t, ``)
+	d.Mirror = &DefaultMirror
+	if err := d.Start(context.Background(), dockerClass(t, ""), "img-1", "jit"); err != nil {
+		t.Fatal(err)
+	}
+	run := calls()[1]
+	// A class without actionsCache gets the image cache's own network, not the Actions cache's.
+	for _, want := range []string{"run -d --network arsch-images --rm --name img-1-docker",
+		"dockerd --host=tcp://127.0.0.1:2375 --tls=false --ip=127.0.0.1 --registry-mirror=http://arsch-images:8097"} {
+		if !strings.Contains(run, want) {
+			t.Errorf("missing %q in %s", want, run)
+		}
+	}
+	// With the Actions cache, the daemon joins its network once and finds the mirror there.
+	d.Cache = &DefaultCache
+	c := dockerClass(t, "")
+	c.ActionsCache = true
+	if err := d.Start(context.Background(), c, "img-2", "jit"); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range calls() {
+		if strings.HasPrefix(call, "run ") && strings.Contains(call, "img-2-docker") &&
+			(strings.Count(call, "--network") != 1 || !strings.Contains(call, "--network arsch-cache") || !strings.Contains(call, "--registry-mirror=http://arsch-cache:8097")) {
+			t.Errorf("networks: %s", call)
+		}
+	}
+	// A class with actionsCache on a node whose Actions cache is off gets the mirror's network.
+	d.Cache = nil
+	if err := d.Start(context.Background(), c, "img-3", "jit"); err != nil {
+		t.Fatal(err)
+	}
+	if last := calls(); !strings.Contains(strings.Join(last, "\n"), "--network arsch-images --rm --name img-3-docker") {
+		t.Errorf("calls %v", last)
+	}
+}

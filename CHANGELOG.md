@@ -8,6 +8,13 @@ What changed for people who run the scheduler. The format follows
 
 ### Added
 
+- **Image cache for Docker in a job:** `"imageCache": {"maxGB": 30}` in a node's `host.json`
+  makes the scheduler a Docker Hub mirror for the Docker daemons of classes with
+  `runner.docker`, so the next job gets its images from the node instead of pulling them
+  again. Only public images are kept; what it cannot serve, the daemon pulls from Docker Hub as
+  before. It never grows past `maxGB`, keeps `minFreeGB` (default 5) free on its disk and drops
+  what nobody pulled for `maxAgeDays` (default 14). The node's page, the REST API (`imageCache`
+  in a host's state) and the metrics (`runner_scheduler_image_cache_*`) show it.
 - **More push notifications:** `alert` in `view.json` now also tells you when jobs of a class
   wait longer than `waitMinutes` (30), a class does not reach GitHub for `offlineMinutes` (10),
   `startFailures` (3) runner starts fail in a row, or a job runs out of memory, each once when it

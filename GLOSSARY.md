@@ -129,6 +129,10 @@ _Avoid_: node weight, node priority (**Weight** and **Priority** mean other thin
 A **Node**'s own store for `actions/cache` and the setup actions' caches, used by the **Classes** that ask for it; it keeps repositories and branches apart as GitHub does and has a fixed size.
 _Avoid_: local cache, cache server, runner cache (a named volume is something else)
 
+**Image cache**:
+A **Node**'s own registry mirror for Docker Hub, which the Docker daemons of its jobs (`runner.docker`) pull through; it keeps only public images, by digest, and has a fixed size.
+_Avoid_: registry, pull-through cache (in prose), image store
+
 **Job statistics**:
 What a **Node** keeps of its finished jobs (wait, duration, CPU and memory of the **Runner**) and sums up per **Class**, with a **Suggested reservation**.
 _Avoid_: metrics (those are the Prometheus metrics), history (the load graphs)

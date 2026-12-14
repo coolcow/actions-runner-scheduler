@@ -69,6 +69,10 @@ type Host struct {
 	// node instead of at GitHub (docs/actions-cache.md). It belongs to the node (LocalKeys):
 	// the coordinator cannot turn it on or point the runners elsewhere.
 	ActionsCache *ActionsCache `json:"actionsCache,omitempty"`
+	// ImageCache, when set, keeps the Docker Hub images that the Docker daemons of its jobs
+	// (runner.docker) pull on this node (docs/configuration.md "Image cache"). It belongs to
+	// the node (LocalKeys), like ActionsCache.
+	ImageCache *ImageCache `json:"imageCache,omitempty"`
 	// DiskGuard keeps the disk of Docker's data from filling up (docs/disk-guard.md); on with
 	// its defaults when absent. It belongs to the node (LocalKeys), like ActionsCache.
 	DiskGuard *DiskGuard `json:"diskGuard,omitempty"`
@@ -327,6 +331,9 @@ func (h *Host) fill() {
 	if a := h.ActionsCache; a != nil {
 		a.defaults()
 	}
+	if a := h.ImageCache; a != nil {
+		a.defaults()
+	}
 	classDefaults(h.Classes)
 }
 
@@ -395,6 +402,9 @@ func (h *Host) validate() error {
 	}
 	if a := h.ActionsCache; a != nil {
 		errs = append(errs, a.validate()...)
+	}
+	if a := h.ImageCache; a != nil {
+		errs = append(errs, a.validate(h.ActionsCache)...)
 	}
 	if g := h.Guard(); g != nil {
 		errs = append(errs, g.validate()...)

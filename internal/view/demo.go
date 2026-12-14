@@ -14,6 +14,7 @@ import (
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/diskguard"
+	"github.com/coolcow/arsch/internal/imagecache"
 	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
@@ -140,6 +141,8 @@ func (d *Demo) Overview() Overview {
 		Used:      plan.Budget{CPU: 6, MemoryMB: 7680},
 		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 12_400_000_000, FreeBytes: &demoDiskFree, MinFreeBytes: 5e9,
 			Entries: 46, Repositories: 2, Hits: 318, Misses: 41, Saves: 52, Evictions: 7},
+		ImageCache: &imagecache.Stats{MaxBytes: 30e9, UsedBytes: 8_700_000_000, FreeBytes: &demoDiskFree, MinFreeBytes: 5e9,
+			Items: 214, Hits: 1630, Misses: 122, Saves: 118, Evictions: 3, ServedBytes: 96_300_000_000},
 		Disk: &diskguard.Stats{Path: config.DefaultDiskPath, TotalBytes: 500e9, FreeBytes: demoDiskFree, MinFreeBytes: 50e9, TargetFreeBytes: 100e9,
 			Cleanups: 2, FreedBytes: 96_400_000_000, Last: &diskguard.Cleanup{Start: now.Add(-31 * time.Hour), End: now.Add(-31*time.Hour + 52*time.Second),
 				FreeBefore: 48_700_000_000, FreeAfter: 101_300_000_000, Reached: true, Steps: []diskguard.Step{

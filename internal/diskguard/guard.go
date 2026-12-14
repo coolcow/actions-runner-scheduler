@@ -25,7 +25,7 @@ const (
 	StepBuildCache = "build-cache"
 	// StepImages: images no container uses, oldest first, one by one.
 	StepImages = "images"
-	// StepActionsCache: the node's Actions cache gives up its least recently used entries.
+	// StepActionsCache: the node's caches (image cache, then Actions cache) give up their least recently used entries.
 	StepActionsCache = "actions-cache"
 )
 

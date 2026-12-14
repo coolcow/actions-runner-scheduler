@@ -143,6 +143,7 @@ error, so a typo does not pass silently.
 | `preference` | with the coordinator: how much to prefer this node among those that would start a job at once, on top of its measured speed. `factor` (default 1; 0 = only when no other node starts it), `classes` (a factor per class name). See [Faster nodes first](coordinator.md#faster-nodes-first) |
 | `diskGuard` | how the node keeps the disk of Docker's data from filling up ([Disk guard](disk-guard.md)): `minFree` (default `"10%"`), `targetFree` (default `"20%"`), `keepImages`, `path`, `off`. On without the key. Stays in the node's own `host.json` with the coordinator |
 | `actionsCache` | keep the Actions cache of classes with `actionsCache` on this node ([Actions cache](actions-cache.md)): `maxGB` (required), `minFreeGB` (default 5), `maxAgeDays` (default 14), `dir`. Stays in the node's own `host.json` with the coordinator |
+| `imageCache` | keep the Docker Hub images that the Docker daemons of classes with `runner.docker` pull on this node ([Image cache](#image-cache)): `maxGB` (required), `minFreeGB` (default 5), `maxAgeDays` (default 14), `dir` (default `/var/lib/arsch/image-cache`). Stays in the node's own `host.json` with the coordinator |
 | `coordinated` | take the jobs from the coordinator instead of listening to GitHub ([One coordinator for all nodes](coordinator.md#one-coordinator-for-all-nodes)); `classes[].coordinated` overrides it per class |
 | `githubApp` | sign in as a GitHub App ([GitHub App](#github-app)): `clientId`, `privateKeyFile` (path in the container), `installationId` (optional) |
 | `tokenEnv` | without `githubApp`: environment variable with the token (default `GITHUB_RUNNER_ACCESS_TOKEN`) |
@@ -238,12 +239,52 @@ and goes with it:
   `--add-host`, `--dns` and the like): it shares the daemon's. The external load does not count
   the daemons.
 - **Faster pulls:** each job starts with an empty daemon. A registry mirror in the node's Docker
-  (`registry-mirrors` in `daemon.json`) does not reach it; set one through `env` or a pull
-  through cache in the job if pulls are slow.
+  (`registry-mirrors` in `daemon.json`) does not reach it; the node's [image cache](#image-cache)
+  does.
 
 Rootless needs on the node: Linux 5.11 or newer, `/dev/net/tun` (present on common
 distributions) and unprivileged user namespaces. On Ubuntu 23.10 and newer, AppArmor restricts
 those; if the daemon does not start, see [Troubleshooting](troubleshooting.md#when-something-is-off).
+
+## Image cache
+
+Each job's own Docker daemon starts empty, so every job pulls its images again from Docker Hub:
+slow, and the node soon reaches Docker Hub's limit for anonymous pulls. Give the node an image
+cache in its own `host.json`:
+
+```json
+"imageCache": {"maxGB": 30}
+```
+
+The scheduler then answers as a registry mirror for Docker Hub on a Docker network of its own,
+`arsch-images` (port 8097), and the daemon of every runner with `runner.docker` joins it and
+pulls through it (`--registry-mirror`). A class that also uses the [Actions cache](actions-cache.md)
+stays on that cache's network, where the mirror answers too. The first job that pulls an image fetches it; the next ones get its layers
+from the node.
+
+- **Never in the way.** What the cache cannot serve, the daemon pulls from Docker Hub itself, as
+  without it: a private image, a full cache, a scheduler that restarts.
+- **Only public images.** The cache pulls anonymously and never passes on a job's credentials,
+  so it holds only what anyone may pull, and one job cannot read another's private images
+  through it. A job that signs in to Docker Hub pulls its private images directly.
+- **Always current.** A tag is asked at Docker Hub on every pull (a `HEAD` request, which
+  Docker Hub's pull limit does not count), so a moved tag such as `latest` is seen at once. Only
+  content the cache does not hold yet counts as a pull. When Docker Hub cannot be reached, a tag
+  the cache knows still resolves.
+- **Checked content.** Layers and manifests are kept under their digest and checked against it,
+  so a broken download is never served.
+- **A fixed size.** It never holds more than `maxGB`, keeps `minFreeGB` (default 5) free on its
+  disk and gives way when the disk fills for other reasons; the least recently pulled layers go
+  first, and what no job pulled for `maxAgeDays` (default 14) goes too. A layer larger than the
+  room left is passed on without being kept.
+- **Docker Hub only.** A daemon uses a mirror only for Docker Hub; images from `ghcr.io` and other
+  registries are pulled from there as before.
+
+The node's page shows what the cache holds and how much of the jobs' pulls came from the node; the
+metrics are `runner_scheduler_image_cache_*` ([REST API](api.md#metrics)). Like the Actions
+cache, it keeps its files in the scheduler's volume (`/var/lib/arsch`), and the coordinator
+cannot turn it on or change it. Why the cache lives in the scheduler:
+[ADR 0019](adr/0019-image-cache-in-the-scheduler.md).
 
 ## Shared classes
 

@@ -12,6 +12,7 @@ import (
 	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/diskguard"
+	"github.com/coolcow/arsch/internal/imagecache"
 	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
@@ -62,6 +63,8 @@ func fixtureHosts() []view.Host {
 		Used:     plan.Budget{CPU: 4, MemoryMB: 6144},
 		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 7_340_032_000, FreeBytes: &cacheFree, MinFreeBytes: 5e9,
 			Entries: 37, Repositories: 2, Hits: 412, Misses: 58, Saves: 61, Evictions: 9},
+		ImageCache: &imagecache.Stats{MaxBytes: 30e9, UsedBytes: 4_200_000_000, FreeBytes: &cacheFree, MinFreeBytes: 5e9,
+			Items: 96, Hits: 880, Misses: 74, Saves: 70, Evictions: 2, ServedBytes: 51_000_000_000},
 		Disk: &diskguard.Stats{Path: "/var/lib/arsch", TotalBytes: 250e9, FreeBytes: 61_200_000_000, MinFreeBytes: 25e9, TargetFreeBytes: 50e9,
 			Cleanups: 1, FreedBytes: 38_900_000_000, Last: &diskguard.Cleanup{Start: at(-26 * time.Hour), End: at(-26*time.Hour + 41*time.Second),
 				FreeBefore: 22_300_000_000, FreeAfter: 61_200_000_000, Reached: true, Steps: []diskguard.Step{

@@ -152,6 +152,23 @@ The node's Actions cache (`actionsCache`) keeps GitHub's rules instead of sharin
 - What a job's runtime token may do beyond the cache (artifacts, for example) goes on to GitHub
   unchanged; the scheduler neither keeps nor logs the token.
 
+The node's [image cache](configuration.md#image-cache) (`imageCache`) is shared by all jobs with
+a Docker daemon of their own, so it must not let one job hand another an image:
+- Jobs can only pull through it. What it keeps comes from Docker Hub alone, fetched by the
+  scheduler over HTTPS, and is checked against its digest; a tag is resolved at Docker Hub on
+  every pull. A job cannot put content into the cache that Docker Hub would not serve for that
+  name.
+- It signs in to Docker Hub anonymously and never passes on a job's credentials: a private image
+  is never kept, so no job reads another's private image through it.
+- Daemons reach it by the scheduler's name on its network (`arsch-images`, or `arsch-cache` for
+  classes with `actionsCache`), which no job can take, not by an address another container
+  could get after a restart of the scheduler. Classes without `actionsCache` do not join
+  `arsch-cache`, so the image cache does not bring them to the Actions cache. The jobs' daemons
+  share that network; each daemon and the ports its jobs publish listen on `127.0.0.1` of its
+  own container, and the scheduler's status port refuses them.
+- A job can fill it with public images of its choice, up to `maxGB`; the least recently pulled
+  go first.
+
 ### T5 Secrets that leak out of a job
 
 *Who:* a careless workflow, or job code (T1).
@@ -278,7 +295,9 @@ Configuration:
 *Gain:* nothing from the scheduler: it opens no port to the outside. Its status port
 (`statusAddr`) is published on `127.0.0.1` only and shows the node's state, no secret. The
 [Actions cache](actions-cache.md) answers only on the Docker network `arsch-cache`, not on the
-node's own addresses, and wants a job's signed runtime token.
+node's own addresses, and wants a job's signed runtime token. The
+[image cache](configuration.md#image-cache) answers only on `arsch-images` and `arsch-cache`,
+and only pulls.
 
 Configuration: keep it that way; publish the status port elsewhere only behind a firewall.
 
@@ -389,15 +408,15 @@ in anonymous volumes that are deleted with it when the job ends; every minute th
 removes daemons whose runner is gone, with their volumes. While a job runs, nothing limits what
 it writes, there or in its runner container.
 
+The software: the node's [Actions cache](actions-cache.md) and its
+[image cache](configuration.md#image-cache) each need a size (`maxGB`), never grow past it,
+keep `minFreeGB` free on their disk and give way when the disk fills for other reasons.
+
 The software: the node's [disk guard](disk-guard.md), on by default, measures the disk of
 Docker's data every minute and below `minFree` removes leftovers, build cache, unused images
-and Actions cache archives, in that order, until `targetFree` is free. It never removes volumes,
+and the layers of the image cache and the Actions cache's archives, in that order, until `targetFree` is free. It never removes volumes,
 running containers or the images of the node's classes, so what fills the disk from there or
 from outside Docker stays a matter of the configuration above.
-
-The software: the node's [Actions cache](actions-cache.md) needs a size (`maxGB`), never
-grows past it, keeps `minFreeGB` free on its disk and gives way when the disk fills for other
-reasons.
 
 ### T20 The coordinator is down
 

@@ -462,6 +462,13 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			fmt.Printf("actions cache  up to %g GB in %s, keeps %g GB free on the disk, entries unused for %d days go\n",
 				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
 		}
+		if a := host.ImageCache; a != nil {
+			fmt.Printf("image cache    up to %g GB in %s, keeps %g GB free on the disk, layers unused for %d days go\n",
+				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
+			if !slices.ContainsFunc(offered, func(c config.Class) bool { return c.Runner.Docker != nil }) {
+				fmt.Printf("note     no class has runner.docker: the image cache serves only the Docker daemons of such classes\n")
+			}
+		}
 		if g := host.Guard(); g != nil {
 			fmt.Print(describeDiskGuard(g))
 		} else {
@@ -525,13 +532,43 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		defer nc.stop()
 		docker.Cache, cache = nc.runners, &nc
 	}
+	var mirror *nodeMirror
+	if a := host.ImageCache; a != nil {
+		actionsIP := ""
+		if cache != nil && cache.runners != nil {
+			actionsIP = cache.net.IP
+		}
+		nm := startImageCache(ctx, a, docker, actionsIP, log.With("part", "image-cache"))
+		defer nm.stop()
+		docker.Mirror, mirror = nm.daemons, &nm
+	}
 	mgr := manager.New(host, c, docker, jit, log)
 	if cache != nil {
 		mgr.CacheStats = cache.stats
 	}
+	if mirror != nil {
+		mgr.ImageCacheStats = mirror.stats
+	}
+	// The disk guard shrinks the caches last: the image cache first (Docker Hub has it all), then
+	// the Actions cache.
+	var shrinks []func(int64) int64
+	for _, f := range []func(int64) int64{mirror.shrinkFunc(), cache.shrinkFunc()} {
+		if f != nil {
+			shrinks = append(shrinks, f)
+		}
+	}
 	var shrink func(int64) int64
-	if cache != nil {
-		shrink = cache.shrink
+	if len(shrinks) > 0 {
+		shrink = func(n int64) int64 {
+			var freed int64
+			for _, f := range shrinks {
+				if freed >= n {
+					break
+				}
+				freed += f(n - freed)
+			}
+			return freed
+		}
 	}
 	if guard := newDiskGuard(host, docker, shrink, log.With("part", "disk")); guard != nil {
 		mgr.DiskStats = guard.Stats
@@ -558,9 +595,13 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	go watchDaemons(ctx, docker, log.With("part", "docker"))
 	if host.StatusAddr != "" {
+		// Runners on the caches' networks reach the caches, not the status port.
 		var status http.Handler = mgr
 		if cache != nil {
-			status = notFromRunners(cache.net, mgr)
+			status = notFromRunners(cache.net, status)
+		}
+		if mirror != nil {
+			status = notFromRunners(mirror.net, status)
 		}
 		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}

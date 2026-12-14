@@ -155,6 +155,20 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request, _ Client) {
 			m.gauge("runner_scheduler_actions_cache_evictions", "Archives the host's Actions cache removed for room or age, since the scheduler started.", float64(c.Evictions), host...)
 			m.gauge("runner_scheduler_actions_cache_refused", "Saves the host's Actions cache refused for want of room, since the scheduler started.", float64(c.Refused), host...)
 		}
+		if c := st.ImageCache; c != nil {
+			m.gauge("runner_scheduler_image_cache_up", "1 while the host's image cache works; 0 when the jobs' Docker daemons pull from Docker Hub.", boolValue(c.Error == ""), host...)
+			m.gauge("runner_scheduler_image_cache_max_bytes", "The most the host's image cache keeps on disk.", float64(c.MaxBytes), host...)
+			m.gauge("runner_scheduler_image_cache_used_bytes", "What the host's image cache holds now, downloads included.", float64(c.UsedBytes), host...)
+			if c.FreeBytes != nil {
+				m.gauge("runner_scheduler_image_cache_disk_free_bytes", "Free space on the disk of the host's image cache.", float64(*c.FreeBytes), host...)
+			}
+			m.gauge("runner_scheduler_image_cache_items", "Layers and manifests in the host's image cache.", float64(c.Items), host...)
+			m.gauge("runner_scheduler_image_cache_hits", "Pulls the host's image cache served, since the scheduler started.", float64(c.Hits), host...)
+			m.gauge("runner_scheduler_image_cache_misses", "Pulls the host's image cache fetched from Docker Hub, since the scheduler started.", float64(c.Misses), host...)
+			m.gauge("runner_scheduler_image_cache_served_bytes", "Bytes jobs got from the host's image cache instead of Docker Hub, since the scheduler started.", float64(c.ServedBytes), host...)
+			m.gauge("runner_scheduler_image_cache_evictions", "Layers the host's image cache removed for room or age, since the scheduler started.", float64(c.Evictions), host...)
+			m.gauge("runner_scheduler_image_cache_refused", "Layers the host's image cache passed on without keeping for want of room, since the scheduler started.", float64(c.Refused), host...)
+		}
 		if d := st.Disk; d != nil && d.Error == "" {
 			m.gauge("runner_scheduler_disk_free_bytes", "Free space on the disk of the host's Docker data, as its disk guard measures it.", float64(d.FreeBytes), host...)
 			m.gauge("runner_scheduler_disk_total_bytes", "Size of the disk of the host's Docker data.", float64(d.TotalBytes), host...)

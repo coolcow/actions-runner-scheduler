@@ -115,3 +115,11 @@ func startActionsCache(ctx context.Context, a *config.ActionsCache, d runtime.Do
 		_ = store.Sweep()
 	}}
 }
+
+// shrinkFunc is the cache's shrink for the disk guard; nil without a working cache.
+func (c *nodeCache) shrinkFunc() func(int64) int64 {
+	if c == nil {
+		return nil
+	}
+	return c.shrink
+}

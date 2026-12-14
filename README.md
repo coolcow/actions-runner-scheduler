@@ -76,8 +76,11 @@ It is not
 - **An Actions cache on the node,** optional: `actions/cache` and the setup actions save and
   restore on the node's disk instead of at GitHub, per repository and branch as at GitHub, and
   never beyond the size you give it ([Actions cache](docs/actions-cache.md)).
+- **An image cache on the node,** optional: the Docker daemons of the jobs pull Docker Hub's
+  images through the node, so the next job gets them from the disk, within the size you give it
+  ([Image cache](docs/configuration.md#image-cache)).
 - **A disk guard on every node:** when the disk of Docker's data runs low, the node cleans up
-  in steps, leftovers first and its Actions cache last, until there is room again. Running
+  in steps, leftovers first and its caches last, until there is room again. Running
   jobs, volumes and the classes' images stay; no cron job needed ([Disk guard](docs/disk-guard.md)).
 - **A single node** needs only its own service, and the overview can run next to it.
 - **Updates from the page:** the Update button tells a node in the answer to its report, and

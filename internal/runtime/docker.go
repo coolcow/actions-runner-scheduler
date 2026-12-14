@@ -58,6 +58,9 @@ type Docker struct {
 	// Cache, when set, is the node's Actions cache, which the runners of classes with
 	// actionsCache use (WithCache).
 	Cache *Cache
+	// Mirror, when set, is the node's image cache, which the Docker daemons of classes with
+	// runner.docker pull Docker Hub's images through (WithMirror).
+	Mirror *Mirror
 }
 
 func (d Docker) bin() string {
@@ -261,9 +264,20 @@ func DaemonArgs(class config.Class, runner string) []string {
 func (d Docker) startDaemon(ctx context.Context, class config.Class, runner string) error {
 	daemon := DaemonName(runner)
 	args := DaemonArgs(class, runner)
-	if d.usesCache(class) {
-		// The runner shares the daemon's network, so that is where the cache must be reachable.
-		args = slices.Insert(args, 2, "--network", d.Cache.Network)
+	// The runner shares the daemon's network, so that is where the caches must be reachable:
+	// the Actions cache's network, where the image cache answers too, or the image cache's own.
+	network := ""
+	switch {
+	case d.usesCache(class):
+		network = d.Cache.Network
+	case d.Mirror != nil:
+		network = d.Mirror.Network
+	}
+	if network != "" {
+		args = slices.Insert(args, 2, "--network", network)
+	}
+	if d.Mirror != nil {
+		args = WithMirror(args, network)
 	}
 	cmd, cancel := d.command(ctx, 0, args...)
 	out, err := cmd.CombinedOutput()

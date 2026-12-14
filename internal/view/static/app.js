@@ -295,9 +295,32 @@ function cacheCard(h) {
       ac.freeBytes != null ? el("div", {}, el("div", { class: "l" }, "Disk free"), el("div", { class: "v" + (ac.freeBytes < ac.minFreeBytes ? " warn" : "") }, gbBytes(ac.freeBytes), el("small", {}, " GB")),
         el("div", { class: "s" }, "keeps " + gbBytes(ac.minFreeBytes) + " GB free")) : ""));
 }
+// imageCard: the node's image cache for the Docker daemons of its jobs, on the node's page.
+function imageCard(h) {
+  const ic = h.state && h.state.imageCache;
+  if (!ic) return "";
+  const uses = (h.state.classes || []).filter((c) => c.docker).map((c) => c.name);
+  const sub = el("span", {}, ic.error ? el("span", { class: "bad" }, "Off: " + ic.error + ". Jobs pull from Docker Hub.") :
+    (uses.length ? "Docker Hub images for the Docker daemons of " + classList(uses) + ". " : "No class has a Docker daemon of its own (runner.docker), so nothing pulls through it yet. ") +
+    "Never more than the limit, and at least " + gbBytes(ic.minFreeBytes) + " GB stay free on the disk; the least recently pulled layers go first. ",
+  el("a", { href: ownSource + "/blob/main/docs/configuration.md#image-cache", target: "_blank", rel: "noopener" }, "how it works"));
+  if (ic.error) return card("Image cache on " + h.name, sub);
+  const asked = ic.hits + ic.misses;
+  return card("Image cache on " + h.name, sub,
+    el("div", { class: "cachek" },
+      el("div", {}, el("div", { class: "l" }, "Held"), el("div", { class: "v" }, gbBytes(ic.usedBytes), el("small", {}, " / " + gbBytes(ic.maxBytes) + " GB")),
+        el("div", { class: "bar-m" }, el("i", { style: "width:" + (ic.maxBytes > 0 ? Math.min(100, Math.round(ic.usedBytes / ic.maxBytes * 100)) : 0) + "%;background:var(--disk)" }))),
+      el("div", {}, el("div", { class: "l" }, "Layers"), el("div", { class: "v" }, String(ic.items)), el("div", { class: "s" }, "and manifests")),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "From the node"), el("div", { class: "v" }, asked ? Math.round(ic.hits / asked * 100) + " %" : "–"),
+        el("div", { class: "s" }, asked ? gbBytes(ic.servedBytes) + " GB not downloaded" : "no pull yet")),
+      el("div", { title: "since the scheduler started" }, el("div", { class: "l" }, "Kept"), el("div", { class: "v" }, String(ic.saves)),
+        el("div", { class: "s" + (ic.refused ? " warn" : "") }, ic.evictions + " removed" + (ic.refused ? " · " + ic.refused + " not kept for room" : ""))),
+      ic.freeBytes != null ? el("div", {}, el("div", { class: "l" }, "Disk free"), el("div", { class: "v" + (ic.freeBytes < ic.minFreeBytes ? " warn" : "") }, gbBytes(ic.freeBytes), el("small", {}, " GB")),
+        el("div", { class: "s" }, "keeps " + gbBytes(ic.minFreeBytes) + " GB free")) : ""));
+}
 // The node's disk guard (docs/disk-guard.md): the disk of Docker's data and its cleanups.
 const diskLow = (dk) => dk && !dk.error && dk.freeBytes < dk.minFreeBytes;
-const stepNames = { "leftovers": "leftovers", "build-cache": "build cache", "images": "unused images", "actions-cache": "Actions cache" };
+const stepNames = { "leftovers": "leftovers", "build-cache": "build cache", "images": "unused images", "actions-cache": "caches" };
 // diskCard: free space and the last cleanup, on the node's page.
 function diskCard(h) {
   const dk = h.state && h.state.disk;
@@ -732,6 +755,8 @@ function attention(o, now, jobs, events) {
     if (diskLow(dk)) add(now, "Disk low", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + gbBytes(dk.freeBytes) + " GB free" +
       (dk.lastCleanup && !dk.lastCleanup.reached ? " · the cleanup could not free enough" : " · cleaning up"));
     if (ac && ac.error) add(now, "Cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ac.error + " · jobs use GitHub's cache");
+    const ic = h.status === "ok" && h.state && h.state.imageCache;
+    if (ic && ic.error) add(now, "Image cache off", "warn", el("a", { href: hostHref(h.name) }, h.name), " · " + ic.error + " · jobs pull from Docker Hub");
     if (h.status === "ok") for (const g of offlineClasses(h, now)) add(now - g.ms, "No GitHub", "bad", el("a", { href: hostHref(h.name) }, h.name), " · " + classList(g.names) + (g.reason ? " · " + g.reason : ""));
   }
   for (const j of jobs) if (j.state === "waiting" && now - jobBegin(j) > 5 * 60e3)
@@ -797,6 +822,7 @@ function flowView(o, now, jobs, events) {
       charts("flow", hist && (h ? hist.hosts[h.name] : sumHistory(hist)), now, false, "") || el("div", { class: "empty" }, "No history yet: it builds up from the reports.")),
     h && h.state ? card("Classes on " + h.name, "What it runs, how much of it, and what holds jobs back.", classTable(h.state.classes || [])) : "",
     h ? cacheCard(h) : "",
+    h ? imageCard(h) : "",
     hosts.length ? jobStatsCard(hosts, several) : "",
     h ? diskCard(h) : "",
     card("Every job: from GitHub to a node", "One line per job over the last " + rangeLabel() + ": how long it sat in GitHub's queue, waited for room and ran, and on the right where it went and why.",
@@ -1491,7 +1517,7 @@ function cfgEditor(box, path, isHost, title) {
           field(doc, "lifetime", "Lifetime", { choices: [["", "permanent: a server"], ["temporary", "temporary: comes and goes"]], onchange: changed }),
           field(doc, "update.auto", "updates itself to the overview's version", { kind: "bool", onchange: changed }),
           field(doc, "coordinated", "takes its jobs from the coordinator", { kind: "bool", onchange: () => { changed(); draw(); } })),
-        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), its Actions cache and its disk guard.")));
+        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), its Actions and image caches and its disk guard.")));
       parts.push(preferenceCard(doc, decodeURIComponent(path.split("/").pop()), coord, changed));
       if (cfgShared.length) {
         const used = new Set((doc.catalog && doc.catalog.classes) || []);

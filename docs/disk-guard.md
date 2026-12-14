@@ -15,7 +15,7 @@ as `targetFree` is free again. It is on by default; a node needs no cron job for
 | 1. Leftovers | stopped containers of runners and of their Docker daemons (older than an hour), dangling images, build cache nobody used for a day |
 | 2. Build cache | all build cache that no running build uses |
 | 3. Unused images | images no container uses, running or stopped, the oldest first, one at a time |
-| 4. Actions cache | the node's [Actions cache](actions-cache.md), the archives restored longest ago first |
+| 4. Caches | the node's [image cache](configuration.md#image-cache), the layers pulled longest ago first (Docker Hub still has them), then its [Actions cache](actions-cache.md), the archives restored longest ago first |
 
 After every step, and after every image, the guard measures again. It goes no further than it
 must: a disk that is back above `targetFree` after the leftovers keeps its images and its cache.

@@ -47,6 +47,19 @@
           "evictions": 9,
           "refused": 0
         },
+        "imageCache": {
+          "maxBytes": 30000000000,
+          "usedBytes": 4200000000,
+          "freeBytes": 118000000000,
+          "minFreeBytes": 5000000000,
+          "items": 96,
+          "hits": 880,
+          "misses": 74,
+          "saves": 70,
+          "evictions": 2,
+          "refused": 0,
+          "servedBytes": 51000000000
+        },
         "disk": {
           "path": "/var/lib/arsch",
           "totalBytes": 250000000000,

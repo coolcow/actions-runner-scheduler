@@ -21,6 +21,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/diskguard"
+	"github.com/coolcow/arsch/internal/imagecache"
 	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -168,6 +169,8 @@ type Manager struct {
 	StopGrace    time.Duration
 	// CacheStats, when set, is the state of the node's Actions cache for the status.
 	CacheStats func() actionscache.Stats
+	// ImageCacheStats, when set, is the state of the node's image cache for the status.
+	ImageCacheStats func() imagecache.Stats
 	// DiskStats, when set, is the state of the node's disk guard for the status.
 	DiskStats func() diskguard.Stats
 	// Release, when set, is asked before an idle runner is removed, so a runner that took a job
@@ -918,6 +921,9 @@ type Status struct {
 	Used     plan.Budget  `json:"used"`
 	// ActionsCache is the node's own Actions cache, nil when it has none (docs/actions-cache.md).
 	ActionsCache *actionscache.Stats `json:"actionsCache,omitempty"`
+	// ImageCache is the node's own image cache for the Docker daemons of its jobs, nil when it
+	// has none (docs/configuration.md "Image cache").
+	ImageCache *imagecache.Stats `json:"imageCache,omitempty"`
 	// Disk is the disk of Docker's data as the node's disk guard sees it, nil when the guard is
 	// off (docs/disk-guard.md).
 	Disk    *diskguard.Stats  `json:"disk,omitempty"`
@@ -1058,6 +1064,10 @@ func (m *Manager) status() Status {
 	if m.CacheStats != nil {
 		cs := m.CacheStats()
 		st.ActionsCache = &cs
+	}
+	if m.ImageCacheStats != nil {
+		is := m.ImageCacheStats()
+		st.ImageCache = &is
 	}
 	if m.DiskStats != nil {
 		ds := m.DiskStats()

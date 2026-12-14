@@ -1604,6 +1604,10 @@
             "$ref": "#/components/schemas/ActionsCache",
             "description": "The node's own Actions cache. Absent when the node has none."
           },
+          "imageCache": {
+            "$ref": "#/components/schemas/ImageCache",
+            "description": "The node's own image cache for the Docker daemons of its jobs. Absent when the node has none."
+          },
           "disk": {
             "$ref": "#/components/schemas/Disk",
             "description": "The disk of Docker's data as the node's disk guard sees it. Absent when the guard is off."
@@ -1911,6 +1915,82 @@
           "error": {
             "type": "string",
             "description": "What went wrong in the step, if anything. The cleanup goes on with the next step."
+          }
+        }
+      },
+      "ImageCache": {
+        "type": "object",
+        "description": "A node's own cache of Docker Hub images: a registry mirror that the Docker daemons of its jobs (`runner.docker`) pull through. It keeps only public images and never grows past its limit.",
+        "required": [
+          "maxBytes",
+          "usedBytes",
+          "minFreeBytes",
+          "items",
+          "hits",
+          "misses",
+          "saves",
+          "evictions",
+          "refused",
+          "servedBytes"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most the cache keeps on disk, downloads in progress included."
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cache holds now."
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is free on the cache's disk. Absent when unknown."
+          },
+          "minFreeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the cache always leaves free on its disk; it removes layers to keep it."
+          },
+          "items": {
+            "type": "integer",
+            "description": "Layers, image configurations and manifests held."
+          },
+          "hits": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pulls of a layer or manifest the cache held, since the scheduler started."
+          },
+          "misses": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pulls of a layer or manifest it did not hold, since the scheduler started."
+          },
+          "saves": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Layers and manifests kept, since the scheduler started."
+          },
+          "evictions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Layers and manifests removed to make room or for their age, since the scheduler started."
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Downloads passed on without keeping them, for want of room, since the scheduler started."
+          },
+          "servedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the jobs got from the node instead of from Docker Hub, since the scheduler started."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the cache does not work; the daemons then pull from Docker Hub. Absent while it works."
           }
         }
       },
