@@ -2,9 +2,11 @@
 
 Every job with `runner.docker` starts with an empty Docker daemon (ADR 0016), so it pulls every
 image again: slow, and anonymous pulls soon hit Docker Hub's limit for the node. The scheduler
-now answers the registry API for pulls on the Docker network `arsch-cache`, where it already
-answers the Actions cache (ADR 0017), and starts each job's daemon with `--registry-mirror`
-pointing there by the scheduler's name. It mirrors Docker Hub only, because a daemon's mirror
+now answers the registry API for pulls on a Docker network of its own, `arsch-images`, and on
+`arsch-cache`, where it already answers the Actions cache (ADR 0017), and starts each job's
+daemon on one of them with `--registry-mirror` pointing there by the scheduler's name. Classes
+without `actionsCache` get `arsch-images`, so the image cache does not bring them to the Actions
+cache. It mirrors Docker Hub only, because a daemon's mirror
 covers nothing else. It pulls anonymously and never forwards a job's credentials, so it holds
 only public images and one job cannot read another's private image through it. Content is kept
 as plain files named by digest, with a JSON index, a fixed size, a free-space floor and an age

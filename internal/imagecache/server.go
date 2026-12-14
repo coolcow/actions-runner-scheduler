@@ -176,12 +176,16 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request, name, ref stri
 			}
 		}()
 	}
-	if f, it, ok := s.store.Get(digest); ok {
+	// Only what was fetched as a manifest serves as one: the same bytes kept through the blob
+	// path have no media type, and a daemon refuses a manifest without one.
+	if f, it, ok := s.store.Get(digest, r.Method == http.MethodGet); ok {
 		defer f.Close()
-		w.Header().Set("Content-Type", it.MediaType)
-		w.Header().Set("Docker-Content-Digest", digest)
-		http.ServeContent(w, r, "", time.Time{}, f)
-		return
+		if it.MediaType != "" {
+			w.Header().Set("Content-Type", it.MediaType)
+			w.Header().Set("Docker-Content-Digest", digest)
+			http.ServeContent(w, r, "", time.Time{}, f)
+			return
+		}
 	}
 	resp, err := s.upstreamDo(r.Context(), http.MethodGet, name, "/manifests/"+digest, accept(r))
 	if err != nil || resp.StatusCode != http.StatusOK {
@@ -199,8 +203,10 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request, name, ref stri
 		return
 	}
 	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err := s.store.Put(digest, mt, body); err != nil && !errors.Is(err, ErrFull) {
-		s.log.Warn("image cache: manifest not kept", "repository", name, "digest", digest, "error", err)
+	if mt != "" {
+		if err := s.store.Put(digest, mt, body); err != nil && !errors.Is(err, ErrFull) {
+			s.log.Warn("image cache: manifest not kept", "repository", name, "digest", digest, "error", err)
+		}
 	}
 	w.Header().Set("Content-Type", mt)
 	w.Header().Set("Docker-Content-Digest", digest)
@@ -211,7 +217,7 @@ func (s *Server) manifest(w http.ResponseWriter, r *http.Request, name, ref stri
 // on while keeping it, when there is room and no other job is fetching it already. A daemon
 // that goes away midway does not stop the download into the cache.
 func (s *Server) blob(w http.ResponseWriter, r *http.Request, name, digest string) {
-	if f, _, ok := s.store.Get(digest); ok {
+	if f, _, ok := s.store.Get(digest, r.Method == http.MethodGet); ok {
 		defer f.Close()
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Docker-Content-Digest", digest)
@@ -220,10 +226,13 @@ func (s *Server) blob(w http.ResponseWriter, r *http.Request, name, digest strin
 	}
 	ctx := r.Context()
 	keep := r.Method == http.MethodGet && r.Header.Get("Range") == "" && s.claim(digest)
+	var progress func()
 	if keep {
 		defer s.release(digest)
-		// The download goes on for the cache when the daemon leaves.
-		ctx = context.WithoutCancel(ctx)
+		// The download goes on for the cache when the daemon leaves, until it stalls.
+		var stop context.CancelFunc
+		ctx, progress, stop = idleContext(context.WithoutCancel(ctx), stallTimeout)
+		defer stop()
 	}
 	method := r.Method
 	resp, err := s.upstreamDo(ctx, method, name, "/blobs/"+digest, "", r.Header.Get("Range"))
@@ -250,16 +259,20 @@ func (s *Server) blob(w http.ResponseWriter, r *http.Request, name, digest strin
 	if keep && resp.StatusCode == http.StatusOK {
 		if cw, err = s.store.Begin(resp.ContentLength); err != nil {
 			cw = nil
-			if !errors.Is(err, ErrFull) {
+			if !errors.Is(err, ErrFull) && !errors.Is(err, ErrSize) {
 				s.log.Warn("image cache: layer not kept", "digest", digest, "error", err)
 			}
 		}
 	}
+	var body io.Reader = resp.Body
+	if progress != nil {
+		body = &progressReader{r: resp.Body, progress: progress}
+	}
 	if cw == nil {
-		_, _ = io.Copy(w, resp.Body)
+		_, _ = io.Copy(w, body)
 		return
 	}
-	_, err = io.Copy(io.MultiWriter(cw, &lenient{w: w}), resp.Body)
+	_, err = io.Copy(io.MultiWriter(cw, &lenient{w: w}), body)
 	if err != nil {
 		cw.Abort()
 		s.log.Warn("image cache: download of a layer broke off", "digest", digest, "error", err)
@@ -268,6 +281,30 @@ func (s *Server) blob(w http.ResponseWriter, r *http.Request, name, digest strin
 	if err := cw.Commit(digest, ""); err != nil {
 		s.log.Warn("image cache: layer not kept", "digest", digest, "error", err)
 	}
+}
+
+// stallTimeout ends a download into the cache that gets no data for that long.
+var stallTimeout = 2 * time.Minute
+
+// idleContext is a context that ends when progress is not called for idle.
+func idleContext(parent context.Context, idle time.Duration) (context.Context, func(), context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	t := time.AfterFunc(idle, cancel)
+	return ctx, func() { t.Reset(idle) }, func() { t.Stop(); cancel() }
+}
+
+// progressReader calls progress whenever data arrives.
+type progressReader struct {
+	r        io.Reader
+	progress func()
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.progress()
+	}
+	return n, err
 }
 
 // lenient writes to the daemon until it goes away, then drops the rest, so the download into

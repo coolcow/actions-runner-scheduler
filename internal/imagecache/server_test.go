@@ -229,3 +229,71 @@ func TestALayerIsKeptWhenTheDaemonGoesAwayMidway(t *testing.T) {
 	}
 	t.Fatal("the layer did not reach the cache")
 }
+
+func TestAManifestFetchedAsABlobDoesNotServeAsAManifest(t *testing.T) {
+	hub := newFakeHub(t)
+	m, store := mirror(t, hub, Limits{MaxBytes: 1 << 20})
+	md := digestOf(hub.manifest)
+	// Docker Hub serves a manifest on the blob path too; a job can ask for it there.
+	store.Put(md, "", hub.manifest)
+	resp, b := pull(t, m, "GET", "/v2/library/alpine/manifests/latest")
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != indexType || string(b) != string(hub.manifest) {
+		t.Fatalf("manifest: %v %q", resp.Status, resp.Header.Get("Content-Type"))
+	}
+	if it, _ := store.Has(md); it.MediaType != indexType {
+		t.Fatalf("kept as %+v", it)
+	}
+}
+
+func TestHeadIsNoPull(t *testing.T) {
+	hub := newFakeHub(t)
+	m, store := mirror(t, hub, Limits{MaxBytes: 1 << 20})
+	ld := digestOf(hub.layer)
+	pull(t, m, "GET", "/v2/library/alpine/blobs/"+ld)
+	before := store.Stats()
+	if resp, _ := pull(t, m, "HEAD", "/v2/library/alpine/blobs/"+ld); resp.StatusCode != 200 || resp.ContentLength != int64(len(hub.layer)) {
+		t.Fatalf("head: %v %d", resp.Status, resp.ContentLength)
+	}
+	if after := store.Stats(); after.Hits != before.Hits || after.ServedBytes != before.ServedBytes {
+		t.Fatalf("a HEAD counted: %+v → %+v", before, after)
+	}
+}
+
+func TestAStalledDownloadEnds(t *testing.T) {
+	defer func(was time.Duration) { stallTimeout = was }(stallTimeout)
+	stallTimeout = 200 * time.Millisecond
+	stall := make(chan struct{})
+	t.Cleanup(func() { close(stall) })
+	layer := []byte(strings.Repeat("y", 1000))
+	ld := digestOf(layer)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(layer)))
+		_, _ = w.Write(layer[:10])
+		w.(http.Flusher).Flush()
+		select {
+		case <-stall:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(up.Close)
+	store, _, _ := testStore(t, Limits{MaxBytes: 1 << 20})
+	u, _ := url.Parse(up.URL)
+	srv := NewServer(store, u, slog.New(slog.DiscardHandler))
+	m := httptest.NewServer(srv)
+	t.Cleanup(m.Close)
+	resp, err := http.Get(m.URL + "/v2/library/alpine/blobs/" + ld)
+	if err == nil {
+		_, _ = io.ReadAll(resp.Body) // ends when the download is given up
+		resp.Body.Close()
+	}
+	for range 100 {
+		if srv.claim(ld) {
+			if st := store.Stats(); st.Items != 0 || st.UsedBytes != 0 {
+				t.Fatalf("a broken download stays: %+v", st)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the stalled download still holds the layer")
+}

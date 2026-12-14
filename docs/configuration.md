@@ -255,9 +255,10 @@ cache in its own `host.json`:
 "imageCache": {"maxGB": 30}
 ```
 
-The scheduler then answers as a registry mirror for Docker Hub on the Docker network
-`arsch-cache` (port 8097), and the daemon of every runner with `runner.docker` pulls through it
-(`--registry-mirror`). The first job that pulls an image fetches it; the next ones get its layers
+The scheduler then answers as a registry mirror for Docker Hub on a Docker network of its own,
+`arsch-images` (port 8097), and the daemon of every runner with `runner.docker` joins it and
+pulls through it (`--registry-mirror`). A class that also uses the [Actions cache](actions-cache.md)
+stays on that cache's network, where the mirror answers too. The first job that pulls an image fetches it; the next ones get its layers
 from the node.
 
 - **Never in the way.** What the cache cannot serve, the daemon pulls from Docker Hub itself, as

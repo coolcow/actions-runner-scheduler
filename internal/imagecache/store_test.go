@@ -41,7 +41,7 @@ func put(t *testing.T, s *Store, content string) string {
 func TestTheStoreKeepsContentOnlyUnderItsDigest(t *testing.T) {
 	s, _, _ := testStore(t, Limits{MaxBytes: 1000})
 	d := put(t, s, "layer one")
-	f, it, ok := s.Get(d)
+	f, it, ok := s.Get(d, true)
 	if !ok || it.Size != 9 {
 		t.Fatalf("get: %v %+v", ok, it)
 	}
@@ -69,7 +69,7 @@ func TestTheStoreNeverGrowsPastItsLimit(t *testing.T) {
 	*now = now.Add(time.Minute)
 	b := put(t, s, "bbbbbbbbbb")
 	*now = now.Add(time.Minute)
-	f, _, _ := s.Get(a) // a is now the more recently used
+	f, _, _ := s.Get(a, true) // a is now the more recently used
 	f.Close()
 	*now = now.Add(time.Minute)
 	put(t, s, "cccccccccc")

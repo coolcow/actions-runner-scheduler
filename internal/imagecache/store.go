@@ -32,6 +32,7 @@ type Item struct {
 var (
 	ErrFull   = errors.New("the image cache has no room for this: its limit or the disk's free space")
 	ErrDigest = errors.New("the content does not match its digest")
+	ErrSize   = errors.New("the size of the content is not known")
 )
 
 // Limits of the store.
@@ -149,27 +150,34 @@ func (s *Store) usedLocked() int64 {
 	return n
 }
 
-// Get opens the content of digest, counting a hit or a miss. The file stays readable when the
-// item is evicted meanwhile.
-func (s *Store) Get(digest string) (*os.File, Item, bool) {
+// Get opens the content of digest. A pull (a GET, not a HEAD) counts as a hit or a miss and
+// keeps the item from being the next to go. The file stays readable when the item is evicted
+// meanwhile.
+func (s *Store) Get(digest string, pull bool) (*os.File, Item, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	it := s.items[digest]
+	var f *os.File
+	if it != nil {
+		var err error
+		if f, err = os.Open(s.blob(digest)); err != nil {
+			delete(s.items, digest)
+			s.dirty = true
+			it = nil
+		}
+	}
 	if it == nil {
-		s.stats.Misses++
+		if pull {
+			s.stats.Misses++
+		}
 		return nil, Item{}, false
 	}
-	f, err := os.Open(s.blob(digest))
-	if err != nil {
-		delete(s.items, digest)
+	if pull {
+		it.Used = s.Now()
 		s.dirty = true
-		s.stats.Misses++
-		return nil, Item{}, false
+		s.stats.Hits++
+		s.stats.ServedBytes += it.Size
 	}
-	it.Used = s.Now()
-	s.dirty = true
-	s.stats.Hits++
-	s.stats.ServedBytes += it.Size
 	return f, *it, true
 }
 
@@ -259,8 +267,7 @@ func (s *Store) Begin(size int64) (*Writer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if size <= 0 {
-		s.stats.Refused++
-		return nil, ErrFull
+		return nil, ErrSize
 	}
 	if err := s.makeRoomLocked(size); err != nil {
 		s.stats.Refused++
@@ -307,6 +314,10 @@ func (w *Writer) Commit(digest, mediaType string) error {
 	if err != nil {
 		_ = os.Remove(name)
 		return err
+	}
+	if old := s.items[digest]; old != nil && mediaType == "" {
+		// The same bytes fetched as a blob keep what they were fetched as a manifest.
+		mediaType = old.MediaType
 	}
 	s.items[digest] = &Item{Digest: digest, Size: w.size, MediaType: mediaType, Used: s.Now()}
 	s.stats.Saves++

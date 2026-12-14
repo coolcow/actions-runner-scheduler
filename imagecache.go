@@ -27,10 +27,12 @@ type nodeMirror struct {
 	stop  func()
 }
 
-// startImageCache opens the cache's store, puts the scheduler on the cache's network and
-// answers the daemons there as a registry mirror. When any of that fails, the node runs on
-// and the daemons pull from Docker Hub; the page shows why.
-func startImageCache(ctx context.Context, a *config.ImageCache, d runtime.Docker, log *slog.Logger) nodeMirror {
+// startImageCache opens the cache's store, puts the scheduler on the image cache's network
+// and answers the daemons there as a registry mirror, and also on actionsIP, the scheduler's
+// address on the Actions cache's network, when the node has a working one: the daemons of
+// classes with actionsCache join that network instead. When any of that fails, the node runs
+// on and the daemons pull from Docker Hub; the page shows why.
+func startImageCache(ctx context.Context, a *config.ImageCache, d runtime.Docker, actionsIP string, log *slog.Logger) nodeMirror {
 	limits := imagecache.Limits{MaxBytes: a.MaxBytes(), MinFreeBytes: a.MinFreeBytes(), MaxAge: time.Duration(a.MaxAgeDays) * 24 * time.Hour}
 	failed := func(err error) nodeMirror {
 		log.Error("image cache off: the jobs' Docker daemons pull from Docker Hub", "error", err)
@@ -50,18 +52,30 @@ func startImageCache(ctx context.Context, a *config.ImageCache, d runtime.Docker
 	}
 	u, _ := url.Parse(imagecache.Upstream)
 	srv := imagecache.NewServer(store, u, log)
-	// Only on the cache's network, not on the scheduler's other addresses.
-	ln, err := net.Listen("tcp", net.JoinHostPort(cn.IP, strconv.Itoa(runtime.MirrorPort)))
-	if err != nil {
-		return failed(err)
+	// Only on the caches' networks, not on the scheduler's other addresses.
+	var lns []net.Listener
+	for _, ip := range []string{cn.IP, actionsIP} {
+		if ip == "" {
+			continue
+		}
+		ln, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(runtime.MirrorPort)))
+		if err != nil {
+			for _, l := range lns {
+				_ = l.Close()
+			}
+			return failed(err)
+		}
+		lns = append(lns, ln)
 	}
 	// No read or write limit: a layer may take minutes. Idle connections close.
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
-	go func() {
-		if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("image cache server", "error", err)
-		}
-	}()
+	for _, ln := range lns {
+		go func() {
+			if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Error("image cache server", "error", err)
+			}
+		}()
+	}
 	sweepCtx, cancel := context.WithCancel(ctx)
 	go func() {
 		tick := time.NewTicker(time.Minute)
@@ -78,7 +92,7 @@ func startImageCache(ctx context.Context, a *config.ImageCache, d runtime.Docker
 		}
 	}()
 	st := store.Stats()
-	log.Info("image cache on", "dir", a.Dir, "maxGB", a.MaxGB, "usedBytes", st.UsedBytes, "items", st.Items, "url", m.URL)
+	log.Info("image cache on", "dir", a.Dir, "maxGB", a.MaxGB, "usedBytes", st.UsedBytes, "items", st.Items, "network", m.Network)
 	return nodeMirror{daemons: &m, net: cn, stats: store.Stats, stop: func() {
 		cancel()
 		sctx, done := context.WithTimeout(context.Background(), 5*time.Second)

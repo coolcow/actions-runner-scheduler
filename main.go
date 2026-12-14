@@ -518,7 +518,11 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	var mirror *nodeMirror
 	if a := host.ImageCache; a != nil {
-		nm := startImageCache(ctx, a, docker, log.With("part", "image-cache"))
+		actionsIP := ""
+		if cache != nil && cache.runners != nil {
+			actionsIP = cache.net.IP
+		}
+		nm := startImageCache(ctx, a, docker, actionsIP, log.With("part", "image-cache"))
 		defer nm.stop()
 		docker.Mirror, mirror = nm.daemons, &nm
 	}
@@ -547,12 +551,13 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	}
 	go watchDaemons(ctx, docker, log.With("part", "docker"))
 	if host.StatusAddr != "" {
+		// Runners on the caches' networks reach the caches, not the status port.
 		var status http.Handler = mgr
-		switch {
-		case cache != nil:
-			status = notFromRunners(cache.net, mgr)
-		case mirror != nil:
-			status = notFromRunners(mirror.net, mgr)
+		if cache != nil {
+			status = notFromRunners(cache.net, status)
+		}
+		if mirror != nil {
+			status = notFromRunners(mirror.net, status)
 		}
 		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
