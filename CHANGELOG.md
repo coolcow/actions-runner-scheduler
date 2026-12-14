@@ -4,6 +4,14 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- On a node with the Actions cache, a published status port answered 403 "not for runners"
+  when Docker brought it in over the cache's network. Only the runners on that network are
+  refused now.
+
 ## 0.11.0 – 2026-12-14
 
 ### Added

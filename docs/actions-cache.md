@@ -95,7 +95,8 @@ token alone, never from the request:
   hour.
 - The cache listens only on the scheduler's address on the `arsch-cache` network, which only
   the scheduler and its cache runners join. Nothing is published on the node, and the
-  scheduler's status port refuses what comes in over that network.
+  scheduler's status port refuses what the runners on that network send it. A published status
+  port still works: Docker may bring it in over that network, but from its gateway.
 
 More in the [threat model](threat-model.md#t4-poisoned-caches-and-shared-volumes).
 

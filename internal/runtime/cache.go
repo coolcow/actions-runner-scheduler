@@ -92,36 +92,75 @@ func (d Docker) usesCache(class config.Class) bool {
 	return d.Cache != nil && class.ActionsCache && !hasNetwork(class.Runner.ExtraArgs)
 }
 
+// CacheNet is where the scheduler answers the runners on the cache's network.
+type CacheNet struct {
+	// IP is the scheduler's own address there, the only one the cache listens on.
+	IP string
+	// Subnet holds the runners; Gateway is the node itself, the way Docker brings a published
+	// port in. Both empty when Docker does not say.
+	Subnet  *net.IPNet
+	Gateway net.IP
+}
+
+// FromRunner says whether a call came from a container on the cache's network, not from the
+// node through a published port.
+func (n CacheNet) FromRunner(remote net.IP) bool {
+	if n.Subnet == nil || n.Gateway == nil {
+		return true
+	}
+	return n.Subnet.Contains(remote) && !remote.Equal(n.Gateway)
+}
+
 // SetUpCache creates the cache's network when it is missing and puts the scheduler's own
 // container on it under the network's name, so the runners on it reach the scheduler. It
-// returns the scheduler's address on that network, the only one the cache listens on.
-func (d Docker) SetUpCache(ctx context.Context, c Cache) (string, error) {
+// returns the scheduler's address on that network, the only one the cache listens on, and the
+// network's subnet and gateway.
+func (d Docker) SetUpCache(ctx context.Context, c Cache) (CacheNet, error) {
 	if _, err := d.output(ctx, listTimeout, "network", "inspect", c.Network); err != nil {
 		cmd, cancel := d.command(ctx, listTimeout, "network", "create", "--label", "arsch.cache=network", c.Network)
 		out, err := cmd.CombinedOutput()
 		cancel()
 		if err != nil && !strings.Contains(string(out), "already exists") {
-			return "", fmt.Errorf("docker network create %s: %w: %s", c.Network, err, lastLines(out, 2))
+			return CacheNet{}, fmt.Errorf("docker network create %s: %w: %s", c.Network, err, lastLines(out, 2))
 		}
 	}
 	self, err := os.Hostname()
 	if err != nil {
-		return "", err
+		return CacheNet{}, err
 	}
 	cmd, cancel := d.command(ctx, listTimeout, "network", "connect", "--alias", c.Network, c.Network, self)
 	out, err := cmd.CombinedOutput()
 	cancel()
 	if err != nil && !strings.Contains(string(out), "already exists") {
-		return "", fmt.Errorf("docker network connect %s (is the scheduler running in a container?): %w: %s", c.Network, err, lastLines(out, 2))
+		return CacheNet{}, fmt.Errorf("docker network connect %s (is the scheduler running in a container?): %w: %s", c.Network, err, lastLines(out, 2))
 	}
 	ip, err := d.output(ctx, listTimeout, "inspect", "--type", "container", "--format",
 		`{{with index .NetworkSettings.Networks "`+c.Network+`"}}{{.IPAddress}}{{end}}`, self)
 	if err != nil {
-		return "", fmt.Errorf("docker inspect %s: %w", self, err)
+		return CacheNet{}, fmt.Errorf("docker inspect %s: %w", self, err)
 	}
 	addr := strings.TrimSpace(string(ip))
 	if net.ParseIP(addr) == nil {
-		return "", fmt.Errorf("no address of this container on %s (%q)", c.Network, addr)
+		return CacheNet{}, fmt.Errorf("no address of this container on %s (%q)", c.Network, addr)
 	}
-	return addr, nil
+	n := CacheNet{IP: addr}
+	// The first subnet that holds the address, with its gateway.
+	cfg, err := d.output(ctx, listTimeout, "network", "inspect", "--format",
+		`{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}};{{end}}`, c.Network)
+	if err != nil {
+		return CacheNet{}, fmt.Errorf("docker network inspect %s: %w", c.Network, err)
+	}
+	for _, line := range strings.Split(string(cfg), ";") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		_, sub, err := net.ParseCIDR(f[0])
+		gw := net.ParseIP(f[1])
+		if err == nil && gw != nil && sub.Contains(net.ParseIP(addr)) {
+			n.Subnet, n.Gateway = sub, gw
+			break
+		}
+	}
+	return n, nil
 }
