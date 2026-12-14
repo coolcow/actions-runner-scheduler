@@ -122,6 +122,9 @@ jobs:
     runs-on: [self-hosted, linux, check]
 ```
 
+Many repositories to move? `arsch -migrate` lists their `runs-on` and opens the pull requests
+([Moving workflows over](docs/configuration.md#moving-workflows-over)).
+
 [docs/deployment.md](docs/deployment.md) walks through it step by step, adds several nodes, a
 reverse proxy with login and a checklist before anyone else can reach the page. A node without
 overview, with its own `host.json`, is in [docs/configuration.md](docs/configuration.md#a-node-on-its-own).
@@ -228,6 +231,7 @@ go run . -view examples/view.json -demo     # overview page with demo data on :8
 | `internal/config`, `internal/capacity`, `internal/runtime` | `host.json`, measuring the node, the Docker CLI |
 | `internal/override`, `internal/update` | the override file at GitHub, updates of a node and of the overview (`updater.go`) |
 | `internal/view`, `internal/api` | the overview page and its REST API |
+| `internal/migrate` | `-migrate`: moving the `runs-on` of workflows to the labels of classes |
 | `examples/` | example configurations, and the MCP server as an example client of the API |
 | `docs/` | the documentation, from deployment to troubleshooting |
 

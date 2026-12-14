@@ -4,6 +4,15 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Moving workflows over:** `arsch -migrate owner/repo,…` lists the `runs-on` of a repository's
+  workflows; with `-map from=to` it shows which jobs move to a class's labels, and with
+  `-open-pr` it opens one pull request per repository. Public repositories are skipped
+  ([Moving workflows over](docs/configuration.md#moving-workflows-over)).
+
 ## 0.11.1 – 2026-12-14
 
 ### Fixed
