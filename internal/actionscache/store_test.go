@@ -338,3 +338,27 @@ func TestNoCommitWhileABlockIsWritten(t *testing.T) {
 	_ = pw2.Close()
 	<-done
 }
+
+func TestShrinkGivesUpTheLeastRecentlyUsedFirst(t *testing.T) {
+	ts := newTestStore(t, Limits{MaxBytes: 1 << 20})
+	a := ts.save(t, mainJob, "a", "aaaa")
+	b := ts.save(t, mainJob, "b", "bbbb")
+	c := ts.save(t, mainJob, "c", "cccc")
+	if _, ok := ts.Lookup(mainJob, "a", nil, "v1"); !ok {
+		t.Fatal("a not found")
+	}
+	if freed := ts.Shrink(5); freed != 8 {
+		t.Fatalf("freed %d, want 8 (b and c, a was just used)", freed)
+	}
+	for _, e := range []Entry{b, c} {
+		if _, _, err := ts.Open(e.ID); err == nil {
+			t.Errorf("%s still there", e.Key)
+		}
+	}
+	if ts.read(t, a.ID) != "aaaa" {
+		t.Error("a went")
+	}
+	if freed := ts.Shrink(100); freed != 4 || ts.Stats().Entries != 0 {
+		t.Fatalf("freed %d, entries %d", freed, ts.Stats().Entries)
+	}
+}

@@ -451,6 +451,11 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 			fmt.Printf("actions cache  up to %g GB in %s, keeps %g GB free on the disk, entries unused for %d days go\n",
 				a.MaxGB, a.Dir, float64(a.MinFreeBytes())/1e9, a.MaxAgeDays)
 		}
+		if g := host.Guard(); g != nil {
+			fmt.Print(describeDiskGuard(g))
+		} else {
+			fmt.Println("disk guard     off: keep a cleanup of Docker's disk of your own (docs/disk-guard.md)")
+		}
 		for _, cl := range offered {
 			if cl.ActionsCache && host.ActionsCache == nil {
 				fmt.Printf("note     %-20s asks for the actions cache, but this node has none (actionsCache in host.json): GitHub's cache\n", cl.Name)
@@ -512,6 +517,16 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	mgr := manager.New(host, c, docker, jit, log)
 	if cache != nil {
 		mgr.CacheStats = cache.stats
+	}
+	var shrink func(int64) int64
+	if cache != nil {
+		shrink = cache.shrink
+	}
+	if guard := newDiskGuard(host, docker, shrink, log.With("part", "disk")); guard != nil {
+		mgr.DiskStats = guard.Stats
+		go watchDisk(ctx, guard)
+	} else {
+		log.Warn("disk guard off (diskGuard.off in host.json): keep a cleanup of Docker's disk of your own")
 	}
 	mgr.Release = release
 	if coord != nil {
