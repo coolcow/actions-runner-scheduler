@@ -60,7 +60,7 @@ an unprivileged user, a read-only file system, no capabilities, 64 MB.
 | `forgetDays` | a temporary or signed-off node leaves the page after this many silent days (default 7) |
 | `maxHosts` | how many nodes the page keeps (default 64); a report of one more is refused |
 | `projectUrl` | where the source link in the footer goes (default: the project) |
-| `alert` | post a message when a node falls silent and when it is back, see [Alerts](#alerts) |
+| `alert` | post a message (ntfy or any webhook) when a node falls silent, jobs wait long, a class does not reach GitHub, runners fail to start or a job runs out of memory, see [Alerts](#alerts) |
 | `updates` | `true` puts an **Update** button on nodes that run another scheduler than the page and allows `POST /api/v1/hosts/{name}/update` ([updates.md](updates.md)). Off by default |
 | `api` | serve the REST API under `/api/v1`, see [api.md](api.md). Off by default |
 
@@ -152,17 +152,51 @@ their next report, within seconds, and the graphs start empty. Nothing needs a b
 
 ## Alerts
 
-With `alert` in `view.json`, the page posts a message when a node turns to "no report" and
-when it reports again:
+With `alert` in `view.json`, the page posts a message to [ntfy](https://ntfy.sh) or any other
+webhook when something needs you, and one more when it is over:
+
+| Kind | Message when | Over when |
+|---|---|---|
+| `node` | a node turns to "no report" | it reports again |
+| `wait` | the oldest waiting job of a class on a node has waited `waitMinutes` (default 30); the message says why it waits | no job of the class waits that long |
+| `offline` | a class has not reached GitHub for `offlineMinutes` (default 10), with the reason | it reaches GitHub again |
+| `start` | `startFailures` runner starts of a class failed in a row (default 3) | a runner of the class started |
+| `oom` | the kernel killed a process in a runner because the runner ran out of memory, with the job | (a single event) |
 
 ```json
-"alert": {"url": "https://ntfy.sh/<your-topic>", "tokenEnv": "RUNNER_SCHEDULER_ALERT_TOKEN"}
+"alert": {
+  "url": "https://ntfy.sh/<your-topic>",
+  "tokenEnv": "RUNNER_SCHEDULER_ALERT_TOKEN",
+  "waitMinutes": 30,
+  "offlineMinutes": 10,
+  "startFailures": 3,
+  "mute": ["wait"]
+}
 ```
 
-The body is plain text with `Title`, `Priority` and `Tags` headers, so [ntfy](https://ntfy.sh)
-shows it as a push notification and any other webhook gets the text. `tokenEnv` names an
-optional variable with a Bearer token for the URL. A node that is already silent when the
-page starts raises no alert, and a temporary node that is merely off never does.
+Only `url` is needed. `tokenEnv` names an optional variable with a Bearer token for the URL.
+`mute` switches the kinds you do not want off. The body is plain text with `Title`, `Priority`
+and `Tags` headers, so ntfy shows it as a push notification with an icon, and any other webhook
+gets the text.
+
+**It does not spam you.** A problem gives one message when it starts and one when it is over,
+nothing in between. Out-of-memory kills of one class on one node give at most one message per
+15 minutes; the next one says how many more there were. All kinds together give at most 10
+messages a minute, and what is over goes out as one message that lists the titles.
+
+What it cannot see:
+
+- A node that is already silent when the page starts raises no alert, and a temporary node
+  that is merely off never does.
+- `wait` counts the jobs a node holds. A job that no node took yet waits at GitHub, and the
+  page does not see how long; the node with room kept for it does hold it.
+- The node notices an out-of-memory kill at its next measurement of the runner, every 15
+  seconds, from the `oom_kill` counter of the runner's cgroup (`memory.events`, cgroup v2). When
+  the kernel kills the runner process itself, the container is gone before that: the job fails
+  without an alert. Kills inside the job's own containers of `runner.docker` are not counted.
+  Every kill also shows in the node's decision log as "Memory".
+
+The same rules for Prometheus, if you run it: `examples/deploy/monitoring/alerts.yml`.
 
 ## Login
 

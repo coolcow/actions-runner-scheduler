@@ -4,6 +4,18 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **More push notifications:** `alert` in `view.json` now also tells you when jobs of a class
+  wait longer than `waitMinutes` (30), a class does not reach GitHub for `offlineMinutes` (10),
+  `startFailures` (3) runner starts fail in a row, or a job runs out of memory, each once when it
+  starts and once when it is over, at most 10 messages a minute. Anyone with `alert` set gets
+  these new messages after the update; `"mute": ["wait", "offline", "start", "oom"]` keeps the
+  old behaviour. Out-of-memory kills need the node updated too: it logs them as the new event
+  `oom` and reports `oomKills` in a runner's usage (docs/overview.md, "Alerts").
+
 ## 0.11.1 – 2026-12-14
 
 ### Fixed
