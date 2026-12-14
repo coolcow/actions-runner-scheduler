@@ -91,6 +91,11 @@ The engineering skills of [mattpocock/skills](https://github.com/mattpocock/skil
 
 GitHub Issues of this repository. See `docs/agents/issue-tracker.md`.
 
+### Pull requests
+
+An agent prepares the change on a branch and lets the Claude app open the pull request. See
+`docs/agents/pull-requests.md`.
+
 ### Triage labels
 
 The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). Rejected ideas are recorded in `.out-of-scope/`. See `docs/agents/triage-labels.md`.
