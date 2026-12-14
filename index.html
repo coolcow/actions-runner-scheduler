@@ -143,7 +143,8 @@ footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;ma
   <div class="txt"><div class="no">01 · How it works</div><h2>Many repositories, one machine, a clear order</h2>
     <p>GitHub hands each job to whichever runner is idle. It doesn't know how busy the machine already is or which job matters more. Heavy jobs end up timing out next to light ones while other queues keep growing.</p>
     <p>With the scheduler, a job waits in GitHub's queue until a machine has room for it. Time spent there doesn't count against the job's timeout.</p>
-    <p>If you like, a machine also keeps the Actions cache of its jobs on its own disk: restores come from there instead of over the internet, each repository and branch stays apart as at GitHub, and the cache never grows past the size you give it.</p></div>
+    <p>If you like, a machine also keeps the Actions cache of its jobs on its own disk: restores come from there instead of over the internet, each repository and branch stays apart as at GitHub, and the cache never grows past the size you give it.</p>
+    <p>Every machine also watches its own disk. When space runs low, it clears out what jobs left behind, then old build cache and unused images, oldest first, until there is room again. Running jobs, volumes and the images your classes use stay; no cron job needed.</p></div>
   <div class="rules" id="rules"></div>
 </div></section>
 
