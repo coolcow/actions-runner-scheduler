@@ -66,7 +66,11 @@ _Avoid_: pool, standby runner, min runners
 How much a job may do inside its **Runner**, chosen per **Class** by a preset (`standard`, `strict`, `off`).
 
 **Host access**:
-What a **Class** has when it reaches into its **Node** (volumes, devices, extra `docker run` flags); such a class runs only where the node itself allows it.
+What a **Class** has when it reaches into its **Node** (volumes, devices, extra `docker run` flags, a privileged **Job daemon**); such a class runs only where the node itself allows it.
+
+**Job daemon**:
+The Docker daemon a **Runner** of a **Class** with `runner.docker` gets for itself, in a container beside it that goes when the job ends. Rootless by default, which is no **Host access**.
+_Avoid_: sidecar, DinD container
 
 **Public repository class**:
 A **Class** whose repository anyone can see. A **Node** runs it only when the class opts in, because a stranger's pull request would run on the node.

@@ -9,7 +9,9 @@ What to watch out for, what each reason for a waiting job means, and the known l
   classes only for private repositories whose contributors you trust; do not use the scheduler
   for public repositories ([SECURITY.md](../SECURITY.md#self-hosted-runners-and-public-repositories)).
 - **A class with the Docker socket in `volumes` gives its jobs root on the node.** The same
-  holds for `--privileged` and for devices in `extraArgs`.
+  holds for `--privileged` and for devices in `extraArgs`, and for `"docker": {"mode":
+  "privileged"}`. Jobs that need Docker get a rootless daemon of their own with
+  `"docker": {}` ([Docker in a job](configuration.md#docker-in-a-job)).
 - **Whoever can change the class catalog controls your nodes** ([Shared classes](configuration.md#shared-classes)).
   The override file is harmless by comparison: it can reorder and pause for at most a week.
 - **The scheduler itself has root:** it holds the Docker socket and a GitHub token that may
@@ -45,6 +47,8 @@ the same reasons.
 | `max` | the class runs its maximum number of runners | raise `max` if the node has room |
 | `paused` | an override pauses the class or the node | `prio list`, then `prio clear -id …` |
 | `backoff` | runners of the class fail to start | the log names the cause: image missing, wrong `command`, a runner that exits at once |
+| "the Docker daemon of … did not answer" | a class with `runner.docker` whose daemon does not start; the log has its last lines | rootless: `/dev/net/tun` missing, or user namespaces blocked; on Ubuntu 23.10 and newer `sysctl kernel.apparmor_restrict_unprivileged_userns=0` (or an AppArmor profile for Docker), else `"mode": "privileged"` with host access |
+| a job's `docker` says it cannot connect | the runner image has no Docker CLI, or the job overrides `DOCKER_HOST` | use an image with the CLI (the official runner image has one) and keep `DOCKER_HOST` |
 | "no connection to GitHub" on a class | its listener cannot reach GitHub; the reason is shown | usually an expired token or one without access to that repository |
 | "the coordinator does not answer" on a class | a coordinated node cannot reach the coordinator | check the coordinator and the node's `report.url` |
 | a job is queued at GitHub, no class shows it | no scale set matches its labels or runner group | compare `runs-on` with the labels of the class |

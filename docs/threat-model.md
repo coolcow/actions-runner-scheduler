@@ -60,7 +60,9 @@ Configuration:
 
 The software:
 - Every runner is a new container that is removed when its job ends (`docker run --rm`), so
-  nothing a job leaves in the container reaches the next job.
+  nothing a job leaves in the container reaches the next job. The same holds for a class's own
+  Docker daemon (`runner.docker`) and everything pulled and built there; it listens only inside
+  the runner's network.
 - CPU quota, memory limit without extra swap, and a limit of 8192 processes per runner.
 - Hardening by default (`runner.hardening`, preset `standard`): no gain of privileges through
   setuid programs such as `sudo`, and no raw sockets, device files or audit log. `strict` drops
@@ -96,13 +98,26 @@ scheduler's token.
 Configuration:
 - Leave `"hostAccess": false` in every node's own `host.json` unless a class there truly
   needs it. The coordinator cannot turn it on; only the node can.
-- If a class needs to build images, prefer a builder that needs no socket (rootless BuildKit,
-  Kaniko, Buildah) over mounting `/var/run/docker.sock`.
+- If a class needs to build or run images, give it a Docker daemon of its own
+  (`runner.docker`, rootless by default; [Docker in a job](configuration.md#docker-in-a-job)) or a
+  builder that needs no socket (rootless BuildKit, Kaniko, Buildah), never
+  `/var/run/docker.sock`. `"mode": "privileged"` is host access like the socket: the job's own
+  privileged containers can reach the node's devices.
 - Put classes that need host access on a node (or VM) of their own, for repositories you
   trust like the node itself.
 
-The software: a class with `volumes`, `devices` or `extraArgs` that comes from the
-coordinator is skipped on a node without `"hostAccess": true`, and the page says so.
+The software: a class with `volumes`, `devices` or `extraArgs`, or with a Docker daemon of its
+own that is privileged or not Docker's official image, that comes from the coordinator is skipped
+on a node without `"hostAccess": true`, and the page says so.
+
+A rootless daemon (`runner.docker` with Docker's official image) is not host access. Its
+container runs without `--privileged` but with seccomp, AppArmor and the masked `/proc` paths
+off, and with `/dev/net/tun`, which rootlesskit needs for its namespaces. It runs as an
+unprivileged user, and the job reaches it only through its API: the job's containers get Docker's
+guards again and run in a user namespace that maps their root to that user. To become root on
+the node, job code needs a hole in the kernel, as from any unprivileged user; keep the node's
+kernel current. The image is fixed to Docker's own because any other image would run with those
+guards off.
 
 ### T4 Poisoned caches and shared volumes
 
@@ -348,6 +363,11 @@ Configuration ([Disk space](deployment.md#disk-space)):
 - A limit for the build cache (`builder.gc` in `daemon.json`) and a daily cleanup of unused
   images (`examples/deploy/maintenance/docker-cleanup.sh`).
 - Docker's data on a partition of its own, so that a full Docker does not fill the system.
+
+The software: the Docker daemon of a class with `runner.docker` keeps its images and build cache
+in anonymous volumes that are deleted with it when the job ends; every minute the scheduler
+removes daemons whose runner is gone, with their volumes. While a job runs, nothing limits what
+it writes, there or in its runner container.
 
 ### T20 The coordinator is down
 

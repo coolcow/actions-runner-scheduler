@@ -1744,6 +1744,11 @@
             "type": "string",
             "description": "How the class's runners are hardened: the preset (standard, strict or off) and the switches that depart from it, e.g. \"standard (sudo allowed)\". Absent from nodes that predate hardening."
           },
+          "docker": {
+            "type": "string",
+            "enum": ["rootless", "privileged"],
+            "description": "The mode of the Docker daemon each runner of the class gets for itself (`runner.docker`): rootless, or privileged (root on the node). Absent when the class has none."
+          },
           "priority": {
             "type": "integer",
             "description": "The priority in force, with overrides. Smaller starts first."

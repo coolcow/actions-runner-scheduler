@@ -16,6 +16,17 @@ What changed for people who run the scheduler. The format follows
   coordinator, a node with a warm runner for a class gets its next job first. The default 0
   changes nothing. Update all nodes before you set it: older nodes refuse a configuration with
   `warm`.
+- **Docker in a job without the node's socket:** `"docker": {}` in a class's `runner` gives every
+  runner a Docker daemon of its own, rootless and without `--privileged`, that goes with the job,
+  together with everything pulled and built there. Jobs find it through `DOCKER_HOST`. Such a
+  class needs no host access; `"mode": "privileged"` (for kind, k3d) does. `weight` and `memoryMB` cover
+  runner and daemon together ([Docker in a job](docs/configuration.md#docker-in-a-job)). Classes
+  that mount `/var/run/docker.sock` can switch to it.
+
+### Changed
+
+- Removing a runner also removes the anonymous volumes of its container (`docker rm -v`); named
+  volumes, such as caches, stay.
 
 ## 0.10.0 – 2026-12-13
 

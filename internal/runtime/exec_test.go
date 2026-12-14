@@ -103,7 +103,7 @@ func TestRemoveForcesAndAcceptsAContainerThatIsGone(t *testing.T) {
 	if err := d.Remove(context.Background(), "gone"); err != nil {
 		t.Fatalf("a container that is already gone is no error: %v", err)
 	}
-	if calls()[0] != "rm -f gone" {
+	if calls()[0] != "rm -f -v gone" {
 		t.Fatalf("calls %v", calls())
 	}
 	d, _, _ = fakeDocker(t, `echo "permission denied" >&2; exit 1`)

@@ -868,6 +868,9 @@ type ClassStatus struct {
 	Weight int    `json:"weight"`
 	// Hardening says how the runners are hardened (config.Runner.HardeningSummary).
 	Hardening string `json:"hardening,omitempty"`
+	// Docker is the mode of the runners' own Docker daemon (config.Runner.DockerSummary):
+	// rootless or privileged; empty without one.
+	Docker string `json:"docker,omitempty"`
 	// Priority is the priority in force, with overrides; ConfiguredPriority is set when an
 	// override changed it.
 	Priority           int  `json:"priority"`
@@ -994,7 +997,7 @@ func (m *Manager) status() Status {
 		s := m.classes[n]
 		m.expire(s)
 		pc, ids := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, active)
-		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, Hardening: s.cfg.Runner.HardeningSummary(), Priority: pc.Priority,
+		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, Hardening: s.cfg.Runner.HardeningSummary(), Docker: s.cfg.Runner.DockerSummary(), Priority: pc.Priority,
 			Exclusive: pc.Exclusive, Paused: pc.Paused, Overrides: ids, Assigned: s.assigned, Runners: len(s.runners), Waiting: s.waiting(),
 			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm}
 		if s.offline != nil {
