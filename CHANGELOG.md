@@ -8,6 +8,21 @@ What changed for people who run the scheduler. The format follows
 
 ### Added
 
+- **Disk guard:** every node now watches the disk of Docker's data once a minute. Below
+  `minFree` (default 10 %) it cleans up in steps until `targetFree` (default 20 %) is free:
+  stopped runner containers, dangling images and old build cache first, then all build cache,
+  then images no container uses (oldest first), and the node's Actions cache last. Running jobs,
+  volumes, the images of the node's classes and `keepImages` stay (docs/disk-guard.md). It is
+  **on without any setting**: if you keep images on a node that no container uses and that must
+  survive a full disk, name them in `diskGuard.keepImages`, or switch the guard off with
+  `"diskGuard": {"off": true}`. A node that runs it no longer needs the daily
+  `docker-cleanup.sh` from cron. The page warns "Disk low" and shows the node's disk and its
+  last cleanup; the API has `disk` in the node's state, `/metrics` `runner_scheduler_disk_*`,
+  and the example alerts `RunnerSchedulerDiskLow`.
+- **Moving workflows over:** `arsch -migrate owner/repo,…` lists the `runs-on` of a repository's
+  workflows; with `-map from=to` it shows which jobs move to a class's labels, and with
+  `-open-pr` it opens one pull request per repository. Public repositories are skipped
+  ([Moving workflows over](docs/configuration.md#moving-workflows-over)).
 - **Job statistics with suggested reservations:** every node keeps its jobs of the last 30 days
   (at most 2000, in `/var/lib/arsch/jobs.jsonl`, below a megabyte) with how long each waited and
   ran and the CPU and memory its runner used, and whether it ran out of memory. The job flow

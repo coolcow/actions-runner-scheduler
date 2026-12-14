@@ -11,6 +11,7 @@ import (
 
 	"github.com/coolcow/arsch/internal/actionscache"
 	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/diskguard"
 	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
@@ -61,6 +62,11 @@ func fixtureHosts() []view.Host {
 		Used:     plan.Budget{CPU: 4, MemoryMB: 6144},
 		ActionsCache: &actionscache.Stats{MaxBytes: 20e9, UsedBytes: 7_340_032_000, FreeBytes: &cacheFree, MinFreeBytes: 5e9,
 			Entries: 37, Repositories: 2, Hits: 412, Misses: 58, Saves: 61, Evictions: 9},
+		Disk: &diskguard.Stats{Path: "/var/lib/arsch", TotalBytes: 250e9, FreeBytes: 61_200_000_000, MinFreeBytes: 25e9, TargetFreeBytes: 50e9,
+			Cleanups: 1, FreedBytes: 38_900_000_000, Last: &diskguard.Cleanup{Start: at(-26 * time.Hour), End: at(-26*time.Hour + 41*time.Second),
+				FreeBefore: 22_300_000_000, FreeAfter: 61_200_000_000, Reached: true, Steps: []diskguard.Step{
+					{Name: diskguard.StepLeftovers, FreedBytes: 4_100_000_000}, {Name: diskguard.StepBuildCache, FreedBytes: 17_600_000_000},
+					{Name: diskguard.StepImages, FreedBytes: 17_200_000_000, Removed: 6}}}},
 		Classes: []manager.ClassStatus{
 			{Name: "release-build", Repo: "example-org/app", Weight: 4, Priority: 1, ConfiguredPriority: &five, Exclusive: true, ActionsCache: true,
 				Overrides: []string{"release"}, Assigned: 1, Runners: 1, Busy: 1,

@@ -47,6 +47,37 @@
           "evictions": 9,
           "refused": 0
         },
+        "disk": {
+          "path": "/var/lib/arsch",
+          "totalBytes": 250000000000,
+          "freeBytes": 61200000000,
+          "minFreeBytes": 25000000000,
+          "targetFreeBytes": 50000000000,
+          "cleanups": 1,
+          "freedBytes": 38900000000,
+          "lastCleanup": {
+            "start": "2026-11-08T10:00:00Z",
+            "end": "2026-11-08T10:00:41Z",
+            "freeBefore": 22300000000,
+            "freeAfter": 61200000000,
+            "reached": true,
+            "steps": [
+              {
+                "name": "leftovers",
+                "freedBytes": 4100000000
+              },
+              {
+                "name": "build-cache",
+                "freedBytes": 17600000000
+              },
+              {
+                "name": "images",
+                "freedBytes": 17200000000,
+                "removed": 6
+              }
+            ]
+          }
+        },
         "classes": [
           {
             "name": "release-build",

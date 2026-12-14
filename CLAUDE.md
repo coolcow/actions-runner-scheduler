@@ -6,7 +6,7 @@ the coordinator decides which node takes which job. Optionally there is
 also an overview page with a REST API for all nodes, and a coordinator next to it that holds the
 nodes' configuration, the GitHub App's key and, if you want, the jobs. Start with `README.md`;
 the details are in `docs/` (`how-it-works.md`, `configuration.md`, `coordinator.md`,
-`overrides.md`, `actions-cache.md`, `job-statistics.md`, `updates.md`, `deployment.md`, `overview.md`, `api.md`, `troubleshooting.md`,
+`overrides.md`, `actions-cache.md`, `disk-guard.md`, `job-statistics.md`, `updates.md`, `deployment.md`, `overview.md`, `api.md`, `troubleshooting.md`,
 `threat-model.md`) and `SECURITY.md`.
 
 ## Layout
@@ -18,7 +18,9 @@ the details are in `docs/` (`how-it-works.md`, `configuration.md`, `coordinator.
   `internal/capacity`: what a node can give. `internal/runtime`: the Docker CLI.
 - `internal/jobstats`: the jobs a node kept, summed up per class, with suggested reservations.
 - `internal/actionscache`: a node's own Actions cache (cache service v2, store with a size
-  limit). `internal/override`: priority overrides. `internal/update`: updates of nodes and of the
+  limit). `internal/diskguard`: cleans up the disk of Docker's data when it runs low.
+  `internal/override`: priority overrides. `internal/migrate`: `-migrate`, which moves
+  workflows' `runs-on` to class labels. `internal/update`: updates of nodes and of the
   overview stack.
 - `internal/view`: the overview page. `internal/api`: its REST API (`/api/v1`, described by
   `internal/api/openapi.json`).

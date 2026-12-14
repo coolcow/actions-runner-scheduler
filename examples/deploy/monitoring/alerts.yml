@@ -39,6 +39,15 @@ groups:
           summary: "Runners of {{ $labels.class }} on {{ $labels.host }} fail to start"
           description: "{{ $value }} failed starts in a row. The node's log says why (image, Docker, memory)."
 
+      - alert: RunnerSchedulerDiskLow
+        expr: runner_scheduler_disk_free_bytes < runner_scheduler_disk_min_free_bytes
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The disk of {{ $labels.host }} stays low"
+          description: "The node's disk guard cleaned up and could not free enough: something else fills the disk (logs, volumes, files outside Docker). The node's page shows the last cleanup."
+
       - alert: RunnerSchedulerMetricsMissing
         expr: up{job="runner-scheduler"} == 0
         for: 5m
