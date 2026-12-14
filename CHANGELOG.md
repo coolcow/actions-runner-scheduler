@@ -8,6 +8,14 @@ What changed for people who run the scheduler. The format follows
 
 ### Added
 
+- **Warm runners:** `warm` on a class (on the page: "Warm runners" in the class's form) keeps
+  that many idle runners started on each node that offers it, so a job starts within seconds
+  instead of waiting for `docker run` and the runner's registration. They take only room no
+  waiting job needs: a job of any class that does not fit makes idle runners give way, and so do
+  an exclusive class, a closed time window, a pause and load beside the runners. With the
+  coordinator, a node with a warm runner for a class gets its next job first. The default 0
+  changes nothing. Update all nodes before you set it: older nodes refuse a configuration with
+  `warm`.
 - **Docker in a job without the node's socket:** `"docker": {}` in a class's `runner` gives every
   runner a Docker daemon of its own, rootless and without `--privileged`, that goes with the job,
   together with everything pulled and built there. Jobs find it through `DOCKER_HOST`. Such a

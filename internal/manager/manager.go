@@ -55,6 +55,9 @@ type runner struct {
 	busySince time.Time
 	// usage is the latest measurement of its container (nil before the first one).
 	usage *Usage
+	// leaving: the runner is idle and on its way out (retire); it still counts against the
+	// budget, but no longer as idle.
+	leaving bool
 }
 
 type classState struct {
@@ -459,21 +462,46 @@ func (m *Manager) plan(ctx context.Context) {
 		name  string
 	}
 	var todo []pending
+	var out []pending
 	m.mu.Lock()
 	states := m.planStates()
 	d := plan.Explain(m.budget, states, m.now())
 	m.explain(d)
-	for _, st := range d.Starts {
-		s := m.classes[st.Name]
-		m.record(Event{Kind: EventStart, Class: st.Name, Count: st.Count})
-		for range st.Count {
-			name := m.host.ScaleSetName(s.cfg) + "-" + suffix()
-			s.runners[name] = &runner{started: m.now()}
-			todo = append(todo, pending{s.cfg, name})
+	add := func(starts []plan.Start, reason string) {
+		for _, st := range starts {
+			s := m.classes[st.Name]
+			m.record(Event{Kind: EventStart, Class: st.Name, Count: st.Count, Reason: reason})
+			for range st.Count {
+				name := m.host.ScaleSetName(s.cfg) + "-" + suffix()
+				s.runners[name] = &runner{started: m.now()}
+				todo = append(todo, pending{s.cfg, name})
+			}
+			m.updateWaiting(s)
 		}
-		m.updateWaiting(s)
+	}
+	add(d.Starts, "")
+	add(d.Warm, ReasonWarm)
+	for _, r := range d.Retire {
+		s := m.classes[r.Name]
+		names := m.idleRunners(s, r.Count)
+		if len(names) > 0 {
+			m.record(Event{Kind: EventRetire, Class: r.Name, Count: len(names), Reason: r.Reason, Blocker: r.For})
+		}
+		for _, n := range names {
+			s.runners[n].leaving = true
+			out = append(out, pending{s.cfg, n})
+		}
 	}
 	m.mu.Unlock()
+
+	for _, p := range out {
+		m.starting.Add(1)
+		go func() {
+			defer m.starting.Done()
+			m.retire(ctx, p.class.Name, p.name)
+			m.wake()
+		}()
+	}
 
 	for _, p := range todo {
 		m.starting.Add(1)
@@ -590,8 +618,17 @@ func (m *Manager) planStates() []plan.ClassState {
 		if since.IsZero() {
 			since = s.demandSince
 		}
+		if !m.warmAllowed(s) {
+			pc.Warm = 0
+		}
+		leaving := 0
+		for _, r := range s.runners {
+			if r.leaving {
+				leaving++
+			}
+		}
 		states = append(states, plan.ClassState{
-			Class: pc, Assigned: assigned, Runners: len(s.runners), Expected: expected, WaitingSince: since,
+			Class: pc, Assigned: assigned, Runners: len(s.runners), Expected: expected, WaitingSince: since, Leaving: leaving,
 		})
 	}
 	return states
@@ -658,15 +695,31 @@ func (m *Manager) reconcile(ctx context.Context) {
 		// A job that was cancelled before its runner took it leaves an idle runner behind that
 		// would hold budget forever. Idle runners older than the grace time beyond the demand go;
 		// so do adopted ones, once GitHub can say that they have no job.
-		over := len(s.runners) - s.assigned
-		for n, r := range s.runners {
-			if over <= 0 {
-				break
+		// Warm runners stay, as many as the class keeps now; an adopted runner is not one of
+		// them before GitHub said that it has no job.
+		over := len(s.runners) - s.assigned - m.keepWarm(s)
+		if m.Release != nil {
+			adopted := 0
+			for _, r := range s.runners {
+				if r.adopted {
+					adopted++
+				}
 			}
-			idleNow := !r.busy || r.adopted && m.Release != nil
-			if idleNow && !r.ready.IsZero() && m.now().Sub(r.started) > m.StartGrace {
-				surplus = append(surplus, idle{s.cfg.Name, n})
-				over--
+			over = max(over, min(adopted, len(s.runners)-s.assigned))
+		}
+		// Adopted runners first: GitHub has yet to say whether they have a job, and a warm
+		// runner the class keeps stays.
+		for _, adopted := range []bool{true, false} {
+			for n, r := range s.runners {
+				if over <= 0 {
+					break
+				}
+				idleNow := !r.busy || r.adopted && m.Release != nil
+				if r.adopted == adopted && idleNow && !r.leaving && !r.ready.IsZero() && m.now().Sub(r.started) > m.StartGrace {
+					r.leaving = true
+					surplus = append(surplus, idle{s.cfg.Name, n})
+					over--
+				}
 			}
 		}
 		m.updateWaiting(s)
@@ -694,6 +747,11 @@ func (m *Manager) retire(ctx context.Context, class, name string) bool {
 		cancel()
 		if err != nil {
 			log.Warn("idle runner kept: GitHub did not say whether it has a job", "error", err)
+			m.mu.Lock()
+			if r, ok := m.classes[class].runners[name]; ok {
+				r.leaving = false
+			}
+			m.mu.Unlock()
 			return false
 		}
 		if busy {
@@ -702,7 +760,7 @@ func (m *Manager) retire(ctx context.Context, class, name string) bool {
 				if !r.busy || r.busySince.IsZero() {
 					r.busySince = m.now()
 				}
-				r.busy, r.adopted = true, false
+				r.busy, r.adopted, r.leaving = true, false, false
 			}
 			m.mu.Unlock()
 			log.Info("runner has a job after all, kept")
@@ -719,6 +777,40 @@ func (m *Manager) retire(ctx context.Context, class, name string) bool {
 		log.Warn("remove idle runner", "error", err)
 	}
 	return true
+}
+
+// ReasonWarm marks the start of warm runners in the decision log (EventStart).
+const ReasonWarm = "warm"
+
+// warmAllowed reports whether the class may keep warm runners now: it has some, the node takes
+// jobs (its schedule) and the class does not back off after failed starts. The caller holds m.mu.
+func (m *Manager) warmAllowed(s *classState) bool {
+	return s.cfg.Warm > 0 && m.host.Schedule.Open(m.now()) && !m.now().Before(s.retryAt)
+}
+
+// keepWarm is how many idle runners the class keeps now; the caller holds m.mu.
+func (m *Manager) keepWarm(s *classState) int {
+	if !m.warmAllowed(s) {
+		return 0
+	}
+	pc, _ := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, m.overrides.Active(m.now()))
+	if pc.Paused {
+		return 0
+	}
+	return s.cfg.Warm
+}
+
+// idleRunners picks up to n idle runners of a class to retire, the oldest first. A runner that
+// is still starting is not one of them. The caller holds m.mu.
+func (m *Manager) idleRunners(s *classState, n int) []string {
+	var names []string
+	for name, r := range s.runners {
+		if !r.busy && !r.adopted && !r.leaving && !r.ready.IsZero() {
+			names = append(names, name)
+		}
+	}
+	sort.Slice(names, func(i, j int) bool { return s.runners[names[i]].started.Before(s.runners[names[j]].started) })
+	return names[:min(n, len(names))]
 }
 
 // Connected records that the class's listener has a session with GitHub.
@@ -784,6 +876,10 @@ type ClassStatus struct {
 	Priority           int  `json:"priority"`
 	ConfiguredPriority *int `json:"configuredPriority,omitempty"`
 	Exclusive          bool `json:"exclusive,omitempty"`
+	// Warm is how many idle runners the class keeps for jobs to come (config.Class.Warm); Idle
+	// is how many runners wait for a job now, without those on their way out.
+	Warm int `json:"warm,omitempty"`
+	Idle int `json:"idle,omitempty"`
 	// Paused: an override pauses the class on this host; it starts no new runner.
 	Paused bool `json:"paused,omitempty"`
 	// Coordinated: the class takes its jobs from the coordinator (Manager.Coordinated).
@@ -903,7 +999,7 @@ func (m *Manager) status() Status {
 		pc, ids := override.Apply(s.cfg.PlanClass(), override.RepoOf(s.cfg.Repo), m.host.Name, active)
 		cs := ClassStatus{Name: n, Repo: override.RepoOf(s.cfg.Repo), Weight: s.cfg.Weight, Hardening: s.cfg.Runner.HardeningSummary(), Docker: s.cfg.Runner.DockerSummary(), Priority: pc.Priority,
 			Exclusive: pc.Exclusive, Paused: pc.Paused, Overrides: ids, Assigned: s.assigned, Runners: len(s.runners), Waiting: s.waiting(),
-			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n]}
+			Available: s.available, Expected: s.expected, Coordinated: m.Coordinated[n], Warm: s.cfg.Warm}
 		if s.offline != nil {
 			o := *s.offline
 			cs.Offline = &o
@@ -912,10 +1008,14 @@ func (m *Manager) status() Status {
 			p := s.cfg.Priority
 			cs.ConfiguredPriority = &p
 		}
+		leaving := 0
 		for n, r := range s.runners {
 			rs := RunnerStatus{Name: n, Started: r.started, Busy: r.busy, Job: r.job, Usage: r.usage}
 			if r.busy {
 				cs.Busy++
+			}
+			if r.leaving {
+				leaving++
 			}
 			if !r.busySince.IsZero() {
 				t := r.busySince
@@ -923,6 +1023,7 @@ func (m *Manager) status() Status {
 			}
 			cs.RunnerList = append(cs.RunnerList, rs)
 		}
+		cs.Idle = max(0, len(s.runners)-leaving-s.assigned)
 		sort.Slice(cs.RunnerList, func(i, j int) bool { return cs.RunnerList[i].Started.Before(cs.RunnerList[j].Started) })
 		if s.hold != nil {
 			h := *s.hold

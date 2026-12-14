@@ -212,3 +212,31 @@ func TestAssignSaysWhyWithWeights(t *testing.T) {
 		t.Fatalf("got %+v\nwant %q", got, want)
 	}
 }
+
+func TestAssignPrefersAWarmRunner(t *testing.T) {
+	// b is faster and has more free room, but a has a warm runner waiting: the job starts there at
+	// once, and the second job goes by weight again.
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}, {Request: 2, Class: "check", QueuedAt: at(1)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 2, Start: 2, Idle: 1, Weight: 1, Fresh: true},
+		{Machine: "b", Class: "check", Room: 4, Start: 4, Weight: 2, Fresh: true},
+	}
+	got := Assign(jobs, places)
+	if !slices.Equal(noWhy(got), []Move{{Request: 1, To: "a"}, {Request: 2, To: "b"}}) {
+		t.Fatalf("got %v", got)
+	}
+	if got[0].Why != "a has a warm runner for it (priority 0); b has no warm runner" {
+		t.Fatalf("why %q", got[0].Why)
+	}
+}
+
+func TestAssignKeepsAReserveWithAWarmRunnerForLast(t *testing.T) {
+	jobs := []Waiting{{Request: 1, Class: "check", QueuedAt: at(0)}}
+	places := []Place{
+		{Machine: "a", Class: "check", Room: 1, Start: 1, Idle: 1, Weight: 0, Fresh: true},
+		{Machine: "b", Class: "check", Room: 3, Start: 3, Weight: 1, Fresh: true},
+	}
+	if got := Assign(jobs, places); !slices.Equal(noWhy(got), []Move{{Request: 1, To: "b"}}) {
+		t.Fatalf("got %v: a reserve gets a job only when no other machine would start it", got)
+	}
+}

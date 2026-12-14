@@ -184,3 +184,132 @@ func TestSimulationKeepsThePlaceOfJobsTakenBack(t *testing.T) {
 		}
 	}
 }
+
+// simulateWarm runs the day with warm runners for check and docs: a job that arrives while its
+// class has an idle runner starts on it at once, as GitHub hands it to that runner. Idle runners
+// the planner retires are gone by the next step. It returns the longest wait per class and how
+// many jobs started on a warm runner.
+func simulateWarm(t *testing.T, seed int64) (map[string]time.Duration, int) {
+	t.Helper()
+	const budget = 6
+	const step = 10 * time.Second
+	classes := simClasses()
+	for i := range classes {
+		switch classes[i].Name {
+		case "check":
+			classes[i].Warm = 2
+		case "docs":
+			classes[i].Warm = 1
+		}
+	}
+	jobs := simTrace(seed)
+	maxWait := map[string]time.Duration{}
+	idle := map[string]int{}
+	onWarm := 0
+	base := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
+	weight := map[string]int{}
+	for _, c := range classes {
+		weight[c.Name] = c.Weight
+	}
+	for now := time.Duration(0); now < 30*time.Hour; now += step {
+		for _, j := range jobs {
+			if j.arrive > now || j.done {
+				continue
+			}
+			if j.started && now >= j.start+j.duration {
+				j.done = true
+				continue
+			}
+			if !j.started && idle[j.class] > 0 {
+				idle[j.class]--
+				j.started, j.start = true, now
+				onWarm++
+				if w := now - j.arrive; w > maxWait[j.class] {
+					maxWait[j.class] = w
+				}
+			}
+		}
+		used := 0
+		var states []ClassState
+		for _, c := range classes {
+			s := ClassState{Class: c, Runners: idle[c.Name]}
+			for _, j := range jobs {
+				if j.class != c.Name || j.arrive > now || j.done {
+					continue
+				}
+				s.Assigned++
+				if j.started {
+					s.Runners++
+				} else if s.WaitingSince.IsZero() {
+					s.WaitingSince = base.Add(j.arrive)
+				}
+			}
+			used += s.Runners * c.Weight
+			states = append(states, s)
+		}
+		if used > budget {
+			t.Fatalf("seed %d: at %v the host uses %d of %d", seed, now, used, budget)
+		}
+		d := Explain(Budget{CPU: budget, MemoryMB: 1 << 20}, states, base.Add(now))
+		for _, r := range d.Retire {
+			if r.Count > idle[r.Name] {
+				t.Fatalf("seed %d: at %v the planner retires %d runners of %s, which has %d idle", seed, now, r.Count, r.Name, idle[r.Name])
+			}
+			idle[r.Name] -= r.Count
+		}
+		for _, st := range d.Starts {
+			used += st.Count * weight[st.Name]
+			for n := st.Count; n > 0; {
+				found := false
+				for _, j := range jobs {
+					if j.class == st.Name && !j.started && j.arrive <= now {
+						j.started, j.start = true, now
+						if w := now - j.arrive; w > maxWait[j.class] {
+							maxWait[j.class] = w
+						}
+						n--
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Fatalf("seed %d: at %v the planner starts a runner of %s for a job that is not there", seed, now, st.Name)
+				}
+			}
+		}
+		for _, w := range d.Warm {
+			if len(d.Retire) > 0 {
+				t.Fatalf("seed %d: at %v the planner warms %s while it retires idle runners", seed, now, w.Name)
+			}
+			idle[w.Name] += w.Count
+			used += w.Count * weight[w.Name]
+		}
+		if used > budget {
+			t.Fatalf("seed %d: at %v the starts bring the host to %d of %d", seed, now, used, budget)
+		}
+	}
+	for _, j := range jobs {
+		if !j.done {
+			t.Fatalf("seed %d: job of class %s arriving at %v never finished", seed, j.class, j.arrive)
+		}
+	}
+	return maxWait, onWarm
+}
+
+// Warm runners keep the budget and the limits of waiting, and jobs do start on them.
+func TestSimulationWithWarmRunners(t *testing.T) {
+	for seed := int64(1); seed <= 8; seed++ {
+		maxWait, onWarm := simulateWarm(t, seed)
+		if seed == 1 {
+			t.Logf("longest wait per class: %v; %d jobs started on a warm runner", maxWait, onWarm)
+		}
+		if onWarm == 0 {
+			t.Errorf("seed %d: no job started on a warm runner", seed)
+		}
+		for c, w := range maxWait {
+			if w > simLimits[c] {
+				t.Errorf("seed %d: class %s waited %v, more than %v", seed, c, w, simLimits[c])
+			}
+		}
+	}
+}

@@ -34,6 +34,8 @@ func TestInvalidConfigsNameTheProblem(t *testing.T) {
 		`"name":"check"`:                       `"name":"Check!"`,
 		`"command":["/actions-runner/run.sh"]`: `"command":[]`,
 		`"priority":6`:                         `"priority":6,"unknown":1`,
+		`"weight":1,`:                          `"weight":1,"warm":-1,`,
+		`"weight":1,"priority"`:                `"weight":1,"warm":21,"priority"`,
 	}
 	for from, to := range cases {
 		if _, err := Parse([]byte(strings.Replace(valid, from, to, 1))); err == nil {
@@ -147,5 +149,15 @@ func TestPreferencePerNodeAndClass(t *testing.T) {
 		if _, err := Parse([]byte(strings.Replace(valid, `"reserveCpus":2`, `"reserveCpus":2,"preference":`+bad, 1))); err == nil {
 			t.Errorf("preference %s accepted", bad)
 		}
+	}
+}
+
+func TestWarmRunnersReachThePlanner(t *testing.T) {
+	h, err := Parse([]byte(strings.Replace(valid, `"weight":1,`, `"weight":1,"warm":2,`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Classes[0].PlanClass().Warm; got != 2 {
+		t.Fatalf("warm %d", got)
 	}
 }

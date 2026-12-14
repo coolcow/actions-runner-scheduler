@@ -59,7 +59,8 @@ function reason(c) {
 }
 function eventText(e) {
   switch (e.kind) {
-    case "start": return e.count + " runner(s) started";
+    case "start": return e.reason === "warm" ? e.count + " warm runner(s) started, ready for jobs to come" : e.count + " runner(s) started";
+    case "retire": return e.count + " idle runner(s) gave way – " + ({ room: "room for " + e.blocker, exclusive: e.blocker + " exclusive", budget: "budget shrank" }[e.reason] || e.reason);
     case "hold": return e.count + " waiting – " + ({ budget: "budget full", reserved: "behind " + e.blocker, max: "maximum reached",
       exclusive: e.blocker + " exclusive", backoff: "backing off", paused: "paused" }[e.reason] || e.reason);
     case "backoff": return (e.reason === "start" ? "Runner could not be started" : "Runner exited without a job") + ", the class pauses (failure " + e.count + ")";
@@ -70,7 +71,7 @@ function eventText(e) {
     default: return e.kind;
   }
 }
-const kindLabel = { "start": "Start", "hold": "Hold", "backoff": "Backoff", "job-start": "Job", "job-finish": "Done", "job-gone": "Gone", "override": "Override" };
+const kindLabel = { "start": "Start", "retire": "Freed", "hold": "Hold", "backoff": "Backoff", "job-start": "Job", "job-finish": "Done", "job-gone": "Gone", "override": "Override" };
 // A finished job is labelled with its result; GitHub reports it in varying case and spelling.
 function jobResult(e) {
   const r = String(e.result || "").toLowerCase();
@@ -994,7 +995,12 @@ function classTable(classes) {
       el("td", {}, c.coordinated ? "coordinator" : "GitHub"),
       el("td", c.hardening && c.hardening !== "standard" ? { class: "warn", title: "departs from the preset standard" } : {}, el("span", {}, c.hardening || "—",
         c.docker ? el("span", { class: c.docker === "privileged" ? "warn" : "small", title: c.docker === "privileged" ? "the job's Docker daemon is root on the node" : "every runner has a Docker daemon of its own" }, " · own Docker, " + c.docker) : "")),
-      el("td", { class: "sm2" + (c.offline ? " bad" : "") }, c.offline ? "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "") : reason(c) || (c.busy ? "running" : "idle")))))));
+      el("td", { class: "sm2" + (c.offline ? " bad" : "") }, c.offline ? "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "") : reason(c) || (c.busy ? "running" : "idle") + warmText(c)))))));
+}
+// warmText says how many idle runners of a class wait for its next jobs.
+function warmText(c) {
+  if (!c.warm) return "";
+  return " · " + (c.idle || 0) + " of " + c.warm + " warm";
 }
 // The decision log, newest first: the first 15, all on request.
 function eventTable(events, withHost, key) {
@@ -1208,6 +1214,7 @@ function classForm(c, all, changed) {
       f("max", "At most at once", { kind: "number", placeholder: "no limit" }),
       f("runner.burst", "may use idle cores (burst)", { kind: "bool" }),
       f("exclusive", "exclusive: others wait while it has jobs", { kind: "bool" }),
+      f("warm", "Warm runners", { kind: "number", placeholder: "0", hint: "kept started for a quick job start; they give way to waiting jobs" }),
       hardeningField(c, check),
       dockerField(c, check)),
     el("details", {}, el("summary", {}, "More: start, environment, aging, needs"),
@@ -1240,7 +1247,7 @@ function classEditorList(doc, state, changed, coordinatedDefault) {
       const tr = el("tr", { class: open ? "open" : "" },
         el("td", {}, el("b", {}, c.name || "(new class)")), el("td", {}, (c.repo || "").replace("https://github.com/", "")),
         el("td", {}, String(c.weight || 1) + (c.runner && c.runner.burst ? " · burst" : "")), el("td", {}, (c.memoryMB || 1024) + " MB"),
-        el("td", {}, String(c.priority || 0)), el("td", {}, c.max ? String(c.max) : "–"),
+        el("td", {}, String(c.priority || 0)), el("td", {}, (c.max ? String(c.max) : "–") + (c.warm ? " · " + c.warm + " warm" : "")),
         el("td", {}, coordinatedDefault == null ? "" : coord ? "coordinator" : "own"));
       const b = el("button", { type: "button", class: "lnk" }, open ? "Close" : "Edit");
       b.onclick = () => { state.open = open ? -1 : i; draw(); };

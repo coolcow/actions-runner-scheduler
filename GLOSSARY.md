@@ -58,6 +58,10 @@ _Avoid_: cost, size, cores
 **Burst**:
 A **Class** whose **Runners** may use idle cores beyond their **Weight**, while still counting only their weight.
 
+**Warm runner**:
+An idle **Runner** a **Class** keeps started ahead of its jobs, so the next job starts at once. It takes only room no waiting job needs.
+_Avoid_: pool, standby runner, min runners
+
 **Hardening**:
 How much a job may do inside its **Runner**, chosen per **Class** by a preset (`standard`, `strict`, `off`).
 

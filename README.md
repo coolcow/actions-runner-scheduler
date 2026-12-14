@@ -196,6 +196,8 @@ this project adds as a combination:
 - **GPU-aware classes:** a class that requires a GPU is only offered where one is.
 - **Docker per job without the node's socket:** a rootless Docker daemon of its own for every
   runner, gone with the job, so image builds need no root on the node.
+- **Warm runners that give way:** a class can keep a few idle runners for a quick start, and
+  they leave the moment a waiting job of any class needs their room.
 
 Prefer **ARC** if you already run Kubernetes, **GARM** for fleets of cloud VMs, **Zoomies** if you
 want a complete fleet product (GitHub App, web UI with configuration, several operating systems,

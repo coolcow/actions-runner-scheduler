@@ -152,6 +152,7 @@ error, so a typo does not pass silently.
 | `classes[].name`, `repo`, `labels` | job kind, repository URL, labels for `runs-on` |
 | `classes[].weight`, `memoryMB` | CPU units and memory of one runner (memory default 1024 MB) |
 | `classes[].priority`, `max`, `agingMinutes`, `exclusive` | priority (smaller first), maximum runners, aging step, exclusive mode |
+| `classes[].warm` | idle runners the node keeps started for the class, so a job starts at once (0 to 20, default 0). They count against the budget and `max`, and give way to any waiting job ([warm runners](how-it-works.md#warm-runners)) |
 | `classes[].allowPublicRepository` | `true` lets the class run jobs of a **public** repository. Without it the scheduler asks GitHub (without a token) whether the repository is public, at most once an hour, and refuses a public one: anyone could run code on the node through a pull request. Do not set it unless you have read [SECURITY.md](../SECURITY.md#self-hosted-runners-and-public-repositories) |
 | `classes[].requires` | node features the class needs, e.g. `gpu`, `gpu:nvidia`, `gpu:wsl` |
 | `classes[].runner` | `image`, `command` (starts the runner with `ACTIONS_RUNNER_INPUT_JITCONFIG`), `user`, `env`, `volumes`, `devices`, `gpus` (`docker run --gpus`), `memory`, `cpus`, `burst` (CPU shares by weight instead of a hard quota: the runner may use idle cores, the planner still counts only its weight), `extraArgs` (more `docker run` flags; the last one wins, so `["--pids-limit", "-1"]` lifts the default limit of 8192 processes), `hardening` (below) |
