@@ -21,6 +21,7 @@ import (
 	"github.com/coolcow/arsch/internal/central"
 	"github.com/coolcow/arsch/internal/dispatch"
 	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/version"
 	"github.com/coolcow/arsch/internal/view"
 )
@@ -44,6 +45,25 @@ func centralPaths() []string {
 	}
 }
 
+// overridePaths are what the coordinator answers in addition when it keeps the overrides
+// (view.Config.OverridesAtCoordinator): the nodes' reading, the API's operations and, with
+// api.pageOverrides, the page's form.
+func overridePaths(cfg *view.Config) []string {
+	paths := []string{override.HostPath}
+	if cfg.API != nil {
+		paths = append(paths, api.Prefix+"/overrides", api.Prefix+"/overrides/")
+		if cfg.API.PageOverrides {
+			paths = append(paths, api.PagePrefix, api.PagePrefix+"/")
+		}
+	}
+	return paths
+}
+
+// vouched are the page's paths the overview vouches for at the coordinator.
+func vouched(path string) bool {
+	return strings.HasPrefix(path, api.PageConfigPrefix+"/") || path == api.PagePrefix || strings.HasPrefix(path, api.PagePrefix+"/")
+}
+
 // forwardTo passes requests on to the coordinator at target, headers and all: the service
 // checks the tokens itself. The page's settings carry no token of their own (the page sits
 // behind a login), so the overview vouches for them with view.OverviewKeyHeader, derived from
@@ -58,7 +78,7 @@ func forwardTo(target, secret string, log *slog.Logger) (http.Handler, error) {
 			r.SetURL(u)
 			r.SetXForwarded()
 			r.Out.Header.Del(view.OverviewKeyHeader)
-			if secret != "" && strings.HasPrefix(r.In.URL.Path, api.PageConfigPrefix+"/") {
+			if secret != "" && vouched(r.In.URL.Path) {
 				r.Out.Header.Set(view.OverviewKeyHeader, view.OverviewKey(secret))
 			}
 		},
@@ -157,6 +177,11 @@ func centralService(ctx context.Context, cfg *view.Config, env func(string) stri
 			})
 		}
 	}
+	keepOverrides := cfg.OverridesAtCoordinator()
+	if keepOverrides {
+		mux.Handle(override.HostPath, &view.HostOverrides{Hosts: machines, File: store.Overrides(), Log: log.With("part", "overrides")})
+		log.Info("the coordinator keeps the priority overrides; nodes read them at " + override.HostPath)
+	}
 	if cfg.API != nil {
 		meta := view.Meta{Version: version.Get(), Config: cfg.API.PageConfig}
 		rest := api.New(cfg, secret, nil, nil, "", meta, log.With("part", "api"))
@@ -167,6 +192,16 @@ func centralService(ctx context.Context, cfg *view.Config, env func(string) stri
 		if cfg.API.PageConfig {
 			mux.Handle(api.PageConfigPrefix+"/", fromOverview(secret, rest.ConfigPage()))
 			log.Info("the page reads and changes the configuration at " + api.PageConfigPrefix + "; keep it behind a login")
+		}
+		if keepOverrides {
+			rest.KeepOverrides(store.Overrides())
+			mux.Handle(api.Prefix+"/overrides", rest)
+			mux.Handle(api.Prefix+"/overrides/", rest)
+			if cfg.API.PageOverrides {
+				page := fromOverview(secret, rest.Page())
+				mux.Handle(api.PagePrefix, page)
+				mux.Handle(api.PagePrefix+"/", page)
+			}
 		}
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {

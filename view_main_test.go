@@ -16,6 +16,7 @@ import (
 
 	"github.com/coolcow/arsch/internal/api"
 	"github.com/coolcow/arsch/internal/ghapp"
+	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/view"
 )
 
@@ -424,5 +425,76 @@ func TestThePagesSettingsReachTheCoordinatorOnlyThroughTheOverview(t *testing.T)
 	fwd.ServeHTTP(httptest.NewRecorder(), req)
 	if k := <-got; k != "" {
 		t.Errorf("a node's request forwarded with the overview key %q", k)
+	}
+}
+
+// Without api.overrides the coordinator keeps the overrides: the API, the page and the nodes
+// reach them through the overview, and nothing needs a repository or a GitHub token.
+func TestTheCoordinatorKeepsTheOverrides(t *testing.T) {
+	env := map[string]string{"RUNNER_SCHEDULER_REPORT_TOKEN": "secret"}
+	h, _ := serve(t, `{"coordinator":{"dir":"`+t.TempDir()+`"},"api":{"pageOverrides":true}}`, false, env)
+	send := func(method, path, token, body string, header ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	write := view.APIToken("secret", "agent", view.APIWrite)
+	var info api.Info
+	if rec := send("GET", "/api/v1", write, ""); rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &info) != nil ||
+		!info.Overrides.Enabled || !info.Overrides.Writable || info.Overrides.Store != "coordinator" || info.Overrides.Repo != "" {
+		t.Fatalf("info: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send("PUT", "/api/v1/overrides/release", write, `{"classes":["release"],"exclusive":true,"duration":"1h","why":"v2"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("set through the API: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send("PUT", "/api/v1/overrides/x", view.APIToken("secret", "viewer", view.APIRead), `{"hosts":["box"],"pause":true,"duration":"1h","why":"x"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("a read token set an override: %d", rec.Code)
+	}
+	page := []string{"X-Requested-By", "overview", "Sec-Fetch-Site", "same-origin"}
+	if rec := send("PUT", "/api/overrides/laptop-off", "", `{"hosts":["laptop"],"pause":true,"duration":"2h","by":"ana","why":"needs it"}`, page...); rec.Code != http.StatusCreated {
+		t.Fatalf("set on the page: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send("PUT", "/api/overrides/evil", "", `{"hosts":["laptop"],"pause":true,"duration":"2h","why":"x"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("a change not from the page: %d", rec.Code)
+	}
+	// A node reads them with its report token, as it would read the file at GitHub.
+	rec := send("GET", "/api/host/overrides", view.HostToken("secret", "laptop"), "")
+	f, err := override.Parse(rec.Body.Bytes())
+	if rec.Code != 200 || err != nil || len(f.Overrides) != 2 {
+		t.Fatalf("a node reads: %d %s %v", rec.Code, rec.Body, err)
+	}
+	if rec := send("GET", "/api/host/overrides", "laptop.forged", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("a forged node token: %d", rec.Code)
+	}
+	if rec := send("DELETE", "/api/v1/overrides/release", write, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("end: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send("GET", "/api/overrides", "", ""); rec.Code != 200 || strings.Contains(rec.Body.String(), `"release"`) || !strings.Contains(rec.Body.String(), `"laptop-off"`) {
+		t.Fatalf("the page's list: %d %s", rec.Code, rec.Body)
+	}
+
+	// With api.overrides the repository stays where they live, and the coordinator keeps none.
+	cfg, _ := view.Parse([]byte(`{"coordinator":{"dir":"` + t.TempDir() + `"},"api":{"overrides":{"repo":"o/r"}}}`))
+	if cfg.OverridesAtCoordinator() {
+		t.Fatal("the coordinator keeps the overrides beside api.overrides")
+	}
+	c, err := centralService(context.Background(), cfg, func(k string) string { return env[k] }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := request(c, "GET", "/api/host/overrides", view.HostToken("secret", "laptop")); rec.Code != http.StatusNotFound {
+		t.Fatalf("the coordinator answers overrides it does not keep: %d", rec.Code)
+	}
+	// An overview without a coordinator answers 404: for its nodes, no overrides.
+	h, _ = serve(t, `{}`, false, env)
+	if rec := request(h, "GET", "/api/host/overrides", view.HostToken("secret", "laptop")); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), override.NotKeptCode) {
+		t.Fatalf("an overview without coordinator: %d %s", rec.Code, rec.Body)
 	}
 }

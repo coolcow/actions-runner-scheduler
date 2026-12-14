@@ -64,16 +64,16 @@ The API is off until `view.json` has an `api` section ([`examples/view-api.json`
 | Key | Meaning |
 | --- | --- |
 | `api` | `{}` is enough to serve the hosts and the history. |
-| `api.overrides.repo` | The repository with the override file, the same one the hosts read (`overrides` in their `host.json`). Without it every `/overrides` operation answers 501. |
+| `api.overrides.repo` | The repository with the override file, the same one the hosts read (`overrides` in their `host.json`). Without it the coordinator keeps the overrides, when `view.json` has `coordinator` ([overrides.md](overrides.md)); with neither, every `/overrides` operation answers 501. |
 | `api.overrides.branch`, `.path` | Default `priority` and `priority.json`. |
 | `api.overrides.tokenEnv` | The environment variable with a GitHub token for that repository (fine-grained, **Contents: Read and write**, only this repository). Without a token the API can list the overrides of a public repository and change nothing. |
 | `api.revoked` | Client names whose tokens are no longer accepted. |
 | `api.requestsPerMinute` | Requests one client may send per minute (default 120). |
 | `api.pageConfig` | `true` gives the overview page its settings: the nodes' configuration, the shared classes, their earlier versions, and a form that adds a node and shows its token and `host.json`. Like an admin token, for a page behind a login. Needs `coordinator`. |
-| `api.pageOverrides` | `true` gives the overview page a form to set and end overrides, with the same rules as `PUT` and `DELETE /overrides/{id}`. The page has no token, so this is for a page behind a login ([overview.md](overview.md#login)). Needs `api.overrides`. |
+| `api.pageOverrides` | `true` gives the overview page a form to set and end overrides, with the same rules as `PUT` and `DELETE /overrides/{id}`. The page has no token, so this is for a page behind a login ([overview.md](overview.md#login)). Needs `api.overrides` or `coordinator`. |
 | `updates` | Outside `api`, because it also puts the Update button on the page: with it, `POST /hosts/{name}/update` works. |
 
-Keep the override file in a repository that holds configuration only, not code, and give the
+With overrides at GitHub, keep the override file in a repository that holds configuration only, not code, and give the
 overview a token for that repository alone. Then a leaked token of the overview can reorder the
 queue for at most a week and nothing else. [SECURITY.md](../SECURITY.md) has the whole picture.
 
@@ -134,7 +134,7 @@ auth $API
   "version": "v1.2.0",
   "time": "2026-11-09T12:00:00Z",
   "client": { "name": "release-bot", "level": "write" },
-  "overrides": { "enabled": true, "writable": true, "repo": "example-org/runner-config",
+  "overrides": { "enabled": true, "writable": true, "store": "github", "repo": "example-org/runner-config",
                  "branch": "priority", "path": "priority.json", "maxDurationSeconds": 604800 },
   "updates": { "enabled": true }
 }
@@ -172,8 +172,9 @@ An override selects classes with `classes`, `repos` and `hosts` (at least one) a
 with `priority`, `exclusive` and `pause` (at least one). It always ends: after `duration`, or at
 `until` (RFC 3339), at most seven days ahead. `why` is required, `by` defaults to the client's name.
 The answer is the override as stored, `201` for a new one and `200` when it replaced one with the
-same id. The hosts apply it within a minute. The overview writes each change as one commit to the
-override file, so the history of that file says who changed what.
+same id. The hosts apply it within a minute. At GitHub the overview writes each change as one
+commit to the override file, so the history of that file says who changed what; the coordinator
+keeps the last 20 versions with who changed them. `overrides.store` of `GET /api/v1` says which.
 
 **Pause a host before maintenance, then end the override early:**
 

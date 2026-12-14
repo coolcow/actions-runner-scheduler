@@ -76,6 +76,12 @@ type Config struct {
 	OldCentral *CentralConfig `json:"central,omitempty"`
 }
 
+// OverridesAtCoordinator says whether the coordinator keeps the priority overrides: there is a
+// coordinator, and api.overrides names no repository at GitHub instead (docs/overrides.md).
+func (c *Config) OverridesAtCoordinator() bool {
+	return c.Central != nil && (c.API == nil || c.API.Overrides == nil)
+}
+
 // CentralConfig is the coordinator: where it listens, where the overview reaches it and
 // where it keeps the machines' configuration.
 type CentralConfig struct {
@@ -153,6 +159,9 @@ func Parse(b []byte) (*Config, error) {
 	}
 	if c.GitHubApp != nil && c.Central == nil {
 		return nil, errors.New("view config: githubApp needs central: the coordinator holds the app's key")
+	}
+	if c.API != nil && c.API.PageOverrides && c.API.Overrides == nil && c.Central == nil {
+		return nil, errors.New("view config: api.pageOverrides needs api.overrides or the coordinator, where the overrides the page changes live")
 	}
 	if c.API != nil && c.API.PageConfig && c.Central == nil {
 		return nil, errors.New("view config: api.pageConfig needs central, the configuration the page changes")

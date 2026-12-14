@@ -438,7 +438,7 @@ func TestInfoNamesTheCallerAndTheFeatures(t *testing.T) {
 	info.Time = time.Time{}
 	want := Info{Name: "arsch", Version: "v1.2.0", SchedulerVersion: "abc1234",
 		Client:    Client{Name: "ci", Level: "write"},
-		Overrides: OverridesInfo{Enabled: true, Writable: true, Repo: "o/r", Branch: "priority", Path: "priority.json", MaxDurationSeconds: 7 * 24 * 3600},
+		Overrides: OverridesInfo{Enabled: true, Writable: true, Store: "github", Repo: "o/r", Branch: "priority", Path: "priority.json", MaxDurationSeconds: 7 * 24 * 3600},
 		Updates:   UpdatesInfo{Enabled: true}}
 	if info != want {
 		t.Fatalf("info\n got %+v\nwant %+v", info, want)

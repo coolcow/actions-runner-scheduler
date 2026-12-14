@@ -14,8 +14,9 @@ import (
 // API is the optional REST API of the overview (docs/api.md): /api/v1 serves the state of every
 // host that reports here, and the priority overrides, to clients with an API token.
 type API struct {
-	// Overrides names the override file the API reads and changes. Without it the API offers
-	// the hosts only.
+	// Overrides names an override file in a GitHub repository that the API reads and changes.
+	// Without it the coordinator keeps the overrides, when there is one (Config.OverridesAtCoordinator);
+	// with neither, the API offers the hosts only.
 	Overrides *APIOverrides `json:"overrides,omitempty"`
 	// Revoked lists client names whose tokens are no longer accepted.
 	Revoked []string `json:"revoked,omitempty"`
@@ -23,7 +24,7 @@ type API struct {
 	RequestsPerMinute int `json:"requestsPerMinute,omitempty"`
 	// PageOverrides lets the overview page set and end overrides with a form, through the same
 	// rules as the API. Off by default: the page has no login of its own, so this belongs behind
-	// one (docs/overview.md "Login"). Needs Overrides.
+	// one (docs/overview.md "Login"). Needs Overrides or the coordinator.
 	PageOverrides bool `json:"pageOverrides,omitempty"`
 	// PageConfig lets the overview page read and change the machines' configuration and issue
 	// report tokens for new machines, like an admin token. Off by default, and only behind a
@@ -82,9 +83,6 @@ func (a *API) check() error {
 		case !filePath.MatchString(o.Path) || strings.Contains(o.Path, ".."):
 			return errors.New("view config: api.overrides.path must be a path inside the repository")
 		}
-	}
-	if a.PageOverrides && a.Overrides == nil {
-		return errors.New("view config: api.pageOverrides needs api.overrides, the file the page changes")
 	}
 	if a.RequestsPerMinute <= 0 {
 		a.RequestsPerMinute = 120

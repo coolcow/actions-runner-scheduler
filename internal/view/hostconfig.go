@@ -83,3 +83,39 @@ func (c *HostConfigs) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		brokerError(w, http.StatusMethodNotAllowed, "method_not_allowed", "GET or POST")
 	}
 }
+
+// HostOverrides serves override.HostPath to the nodes, with their report tokens: the
+// overrides the coordinator keeps, as the file the nodes would read at GitHub.
+type HostOverrides struct {
+	Hosts *Registry
+	File  *central.OverrideFile
+	Log   *slog.Logger
+}
+
+func (o *HostOverrides) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	switch _, status := o.Hosts.Authenticate(req); status {
+	case http.StatusUnauthorized:
+		brokerError(w, status, "unauthorized", "a machine's report token is needed")
+		return
+	case http.StatusForbidden:
+		brokerError(w, status, "revoked", "this machine's token is revoked")
+		return
+	}
+	if req.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		brokerError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET")
+		return
+	}
+	raw, _, err := o.File.Get(req.Context())
+	if err != nil {
+		o.Log.Error("overrides not read", "error", err)
+		brokerError(w, http.StatusInternalServerError, "internal", "the overrides could not be read")
+		return
+	}
+	if raw == nil {
+		raw = []byte(`{"overrides":[]}` + "\n")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(raw)
+}

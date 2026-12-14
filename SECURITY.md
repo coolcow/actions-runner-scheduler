@@ -69,8 +69,8 @@ What follows from the table:
   file. The override branch is meant to be written by workflows, people and assistants; the
   catalog is root configuration. The defaults put both on a branch called `priority`, and the
   scheduler warns at start when a node reads both from the same branch.
-- **Keep the override file in a repository that holds nothing else,** and give the overview a
-  token for that repository alone. A fine-grained token cannot be limited to a branch, so
+- **Keep the overrides at the coordinator, or the override file in a repository that holds
+  nothing else,** and give the overview a token for that repository alone. A fine-grained token cannot be limited to a branch, so
   everything else in that repository is within its reach.
 - **Give API tokens level read unless a client must change something,** one token per client, so
   that a client can be locked out alone (`api.revoked` in `view.json`) and the log tells them

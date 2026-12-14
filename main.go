@@ -345,12 +345,24 @@ func overview(cfg *view.Config, demo bool, meta view.Meta, env func(string) stri
 	handler := view.Handler(src, report, updates, meta)
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
+	if !cfg.OverridesAtCoordinator() || demo {
+		// Says to the nodes that there are none here, so they do not keep old ones.
+		mux.HandleFunc(override.HostPath, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"` + override.NotKeptCode + `","message":"this overview keeps no overrides"}}` + "\n"))
+		})
+	}
 	if c := cfg.Central; c != nil && !demo {
 		fwd, err := forwardTo(c.URL, secret, log.With("part", "coordinator"))
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, p := range centralPaths() {
+		paths := centralPaths()
+		if cfg.OverridesAtCoordinator() {
+			paths = append(paths, overridePaths(cfg)...)
+		}
+		for _, p := range paths {
 			mux.Handle(p, fwd)
 		}
 		log.Info("the coordinator at "+c.URL+" answers the machines' sign-in and configuration and the settings; this overview forwards them",
@@ -381,11 +393,16 @@ func overview(cfg *view.Config, demo bool, meta view.Meta, env func(string) stri
 		// Only the demo: elsewhere /api/v1/config goes to the coordinator.
 		rest.SetCentral(store)
 	}
+	forwarded := cfg.OverridesAtCoordinator() && !demo
+	if forwarded {
+		// The coordinator keeps the overrides; their operations go there (overridePaths).
+		rest.OverridesAtCoordinator()
+	}
 	overrides, writable, upd := rest.Features()
 	log.Info("API at "+api.Prefix, "overrides", overrides, "overridesWritable", writable, "updates", upd, "demo", demo)
 	mux.Handle(api.Prefix, rest)
 	mux.Handle(api.Prefix+"/", rest)
-	if cfg.API.PageOverrides {
+	if cfg.API.PageOverrides && !forwarded {
 		page := rest.Page()
 		mux.Handle(api.PagePrefix, page)
 		mux.Handle(api.PagePrefix+"/", page)
@@ -679,6 +696,14 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		token, tokenFunc := auth.reader(o.TokenEnv, o.Repo)
 		src := &override.Source{Repo: o.Repo, Branch: o.Branch, Path: o.Path, Token: token, TokenFunc: tokenFunc}
 		go override.Watch(ctx, src, time.Duration(o.IntervalSeconds)*time.Second, mgr.SetOverrides, log.With("part", "overrides"))
+	} else if r := host.Report; r != nil {
+		// Without a repository of its own, a node follows the overrides the coordinator keeps.
+		u, err := overviewURL(r.URL, override.HostPath)
+		if err != nil {
+			return err
+		}
+		src := &override.Coordinator{URL: u, Token: os.Getenv(r.TokenEnv)}
+		go override.Watch(ctx, src, time.Minute, mgr.SetOverrides, log.With("part", "overrides"))
 	}
 
 	if !windowsNode {

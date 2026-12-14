@@ -42,14 +42,19 @@ type centralWatch struct {
 
 // configURL is the configuration endpoint of the overview that takes reports at reportURL.
 func configURL(reportURL string) (string, error) {
+	return overviewURL(reportURL, view.HostConfigPath)
+}
+
+// overviewURL is path at the overview that takes reports at reportURL.
+func overviewURL(reportURL, path string) (string, error) {
 	u, err := url.Parse(reportURL)
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("report url %q is no URL", reportURL)
 	}
 	if base, ok := strings.CutSuffix(u.Path, "/api/report"); ok {
-		u.Path = base + view.HostConfigPath
+		u.Path = base + path
 	} else {
-		u.Path = view.HostConfigPath
+		u.Path = path
 	}
 	u.RawQuery, u.Fragment = "", ""
 	return u.String(), nil
