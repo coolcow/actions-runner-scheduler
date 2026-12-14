@@ -18,7 +18,7 @@ name: ars-coordinator
 
 services:
   coordinator:
-    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.13.0}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.13.1}
     restart: unless-stopped
     command: ["-coordinator", "/etc/arsch/view.json"]
     environment:
