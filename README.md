@@ -146,6 +146,7 @@ overview, with its own `host.json`, is in [docs/configuration.md](docs/configura
 | [docs/overview.md](docs/overview.md) | the page: views, `view.json`, login, alerts, demo |
 | [docs/overrides.md](docs/overrides.md) | changing priorities for an afternoon |
 | [docs/actions-cache.md](docs/actions-cache.md) | keeping `actions/cache` on the node, with a size limit |
+| [docs/job-statistics.md](docs/job-statistics.md) | what each class's jobs wait, run and use, and what to reserve for them |
 | [docs/disk-guard.md](docs/disk-guard.md) | how a node keeps its disk from filling up |
 | [docs/api.md](docs/api.md) | the REST API, its tokens and the Prometheus metrics |
 | [docs/updates.md](docs/updates.md) | updating nodes, the overview and the coordinator without stopping a job |

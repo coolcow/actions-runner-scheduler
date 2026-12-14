@@ -19,6 +19,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/diskguard"
 	"github.com/coolcow/arsch/internal/imagecache"
+	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -214,6 +215,9 @@ var schemaOf = map[reflect.Type]string{
 	reflect.TypeFor[manager.State]():         "HostState",
 	reflect.TypeFor[capacity.Capacity]():     "Capacity",
 	reflect.TypeFor[capacity.Speed]():        "Speed",
+	reflect.TypeFor[jobstats.Summary]():      "JobStats",
+	reflect.TypeFor[jobstats.Spread]():       "Spread",
+	reflect.TypeFor[jobstats.Suggestion]():   "Suggestion",
 	reflect.TypeFor[actionscache.Stats]():    "ActionsCache",
 	reflect.TypeFor[imagecache.Stats]():      "ImageCache",
 	reflect.TypeFor[diskguard.Stats]():       "Disk",

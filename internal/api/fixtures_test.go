@@ -13,6 +13,7 @@ import (
 	"github.com/coolcow/arsch/internal/capacity"
 	"github.com/coolcow/arsch/internal/diskguard"
 	"github.com/coolcow/arsch/internal/imagecache"
+	"github.com/coolcow/arsch/internal/jobstats"
 	"github.com/coolcow/arsch/internal/manager"
 	"github.com/coolcow/arsch/internal/override"
 	"github.com/coolcow/arsch/internal/plan"
@@ -75,10 +76,18 @@ func fixtureHosts() []view.Host {
 				RunnerList: []manager.RunnerStatus{{Name: "release-build-build-1-7f3a", Started: at(-12 * time.Minute), Busy: true,
 					BusySince: ptr(at(-11 * time.Minute)), Job: job,
 					Usage: &manager.Usage{CPUPercent: 310, CPUs: 4, MemoryMB: 5200, MemoryLimitMB: 6144, MemoryMaxEvents: 3, Throttled: true}}}},
-			{Name: "app-check", Repo: "example-org/app", Weight: 2, Priority: 5, Assigned: 2, Waiting: 2, Available: 1, Expected: 1,
+			{Name: "app-check", Repo: "example-org/app", Weight: 2, MemoryMB: 1536, Priority: 5, Assigned: 2, Waiting: 2, Available: 1, Expected: 1,
 				WaitingSince: ptr(at(-4 * time.Minute)),
 				Hold: &plan.Hold{Name: "app-check", Waiting: 2, Effective: 4, Reason: plan.ReasonExclusive, Blocker: "release-build",
-					Free: plan.Budget{CPU: 2, MemoryMB: 3656}, Need: plan.Budget{CPU: 2, MemoryMB: 3072}}},
+					Free: plan.Budget{CPU: 2, MemoryMB: 3656}, Need: plan.Budget{CPU: 2, MemoryMB: 3072}},
+				JobStats: &jobstats.Summary{Jobs: 214, Since: at(-9 * 24 * time.Hour), Failed: 6,
+					WaitSeconds:     &jobstats.Spread{P50: 8, P90: 95, P95: 160, Max: 1240},
+					DurationSeconds: jobstats.Spread{P50: 312, P90: 540, P95: 610, Max: 1105}, Measured: 209,
+					CPUMean:  &jobstats.Spread{P50: 0.7, P90: 1.2, P95: 1.4, Max: 1.9},
+					CPUMax:   &jobstats.Spread{P50: 1.6, P90: 1.9, P95: 2, Max: 2},
+					MemoryMB: &jobstats.Spread{P50: 640, P90: 980, P95: 1100, Max: 1460}, OOMJobs: 1,
+					Suggestion: &jobstats.Suggestion{Weight: 2, WeightWhy: "the runners use their whole limit of 2 cores; burst would let them use idle cores",
+						MemoryMB: 1536, MemoryWhy: "1 of 214 jobs ran out of memory"}}},
 			{Name: "docs", Repo: "example-org/docs", Weight: 1, Priority: 7, Assigned: 1, Waiting: 1, Failures: 2,
 				RetryAt: ptr(at(4 * time.Minute)), WaitingSince: ptr(at(-2 * time.Minute)),
 				Hold: &plan.Hold{Name: "docs", Waiting: 1, Effective: 7, Reason: manager.ReasonBackoff,
