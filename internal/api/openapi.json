@@ -2308,6 +2308,11 @@
           "throttled": {
             "type": "boolean",
             "description": "The counter rose since the measurement before: the runner works at its memory limit now and is slower than it could be."
+          },
+          "oomKills": {
+            "type": "integer",
+            "description": "How many processes the kernel killed in the runner since it started because it ran out of memory; -1 when unknown, absent when none (or from an older node).",
+            "format": "int64"
           }
         }
       },
@@ -2327,7 +2332,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`start`: runners were started for waiting jobs (`count`), or with `reason` `warm` ahead of jobs to come. `retire`: idle runners left (`count`) because a waiting job of `blocker` fits in their room (`reason` `room`), the exclusive class `blocker` runs (`exclusive`), or the budget shrank (`budget`). `hold`: a class with waiting jobs starts nothing (`reason`, `blocker`). `backoff`: a runner did not start (`reason` `start`) or exited before it took a job (`reason` `exit`), and the class waits before the next try. `job-start`, `job-finish`: a runner took or finished a job (`runner`, `job`, `result`). `job-gone`: a job left before a runner had it, because it was cancelled or GitHub assigns it anew. `override`: an override began (`result` `on`) or ended (`off`) for the class; `reason` is its id. More kinds may be added.",
+            "description": "`start`: runners were started for waiting jobs (`count`), or with `reason` `warm` ahead of jobs to come. `retire`: idle runners left (`count`) because a waiting job of `blocker` fits in their room (`reason` `room`), the exclusive class `blocker` runs (`exclusive`), or the budget shrank (`budget`). `hold`: a class with waiting jobs starts nothing (`reason`, `blocker`). `backoff`: a runner did not start (`reason` `start`) or exited before it took a job (`reason` `exit`), and the class waits before the next try. `job-start`, `job-finish`: a runner took or finished a job (`runner`, `job`, `result`). `job-gone`: a job left before a runner had it, because it was cancelled or GitHub assigns it anew. `override`: an override began (`result` `on`) or ended (`off`) for the class; `reason` is its id. `oom`: the kernel killed `count` processes of `runner` because it ran out of memory, during `job`. More kinds may be added.",
             "examples": [
               "job-start"
             ]

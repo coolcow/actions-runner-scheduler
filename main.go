@@ -263,7 +263,7 @@ func runView(path string, demo bool, log *slog.Logger) error {
 		go reg.WatchJournal(ctx, cfg.Central.URL, 5*time.Second)
 	}
 	if a := cfg.Alert; a != nil && !demo {
-		al := &view.Alerter{URL: a.URL, Log: log.With("part", "alert")}
+		al := &view.Alerter{URL: a.URL, Rules: *a, Log: log.With("part", "alert")}
 		if a.TokenEnv != "" {
 			al.Token = os.Getenv(a.TokenEnv)
 		}
@@ -682,7 +682,7 @@ func watchUsage(ctx context.Context, mgr *manager.Manager, log *slog.Logger) {
 		} else {
 			byName := make(map[string]manager.Usage, len(usage))
 			for n, u := range usage {
-				byName[n] = manager.Usage{CPUPercent: u.CPUPercent, MemoryMB: u.MemoryMB, MemoryLimitMB: u.MemoryLimitMB, MemoryMaxEvents: u.MemoryMaxEvents, CPUs: u.CPUs}
+				byName[n] = manager.Usage{CPUPercent: u.CPUPercent, MemoryMB: u.MemoryMB, MemoryLimitMB: u.MemoryLimitMB, MemoryMaxEvents: u.MemoryMaxEvents, OOMKills: u.OOMKills, CPUs: u.CPUs}
 			}
 			mgr.ObserveUsage(byName)
 		}

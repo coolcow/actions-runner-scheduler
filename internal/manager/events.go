@@ -39,6 +39,9 @@ const (
 	// EventOverride: a priority override began (Result "on") or ended ("off") for the class;
 	// Reason holds the override ID.
 	EventOverride = "override"
+	// EventOOM: the kernel killed processes of a runner because it ran out of memory (Count of
+	// them), seen at the runner's next measurement (ObserveUsage); Job is the job it ran.
+	EventOOM = "oom"
 )
 
 // ReasonBackoff: the class pauses after runners did not start or exited without a job (broken

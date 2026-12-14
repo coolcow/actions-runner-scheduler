@@ -15,6 +15,13 @@ What changed for people who run the scheduler. The format follows
   before. It never grows past `maxGB`, keeps `minFreeGB` (default 5) free on its disk and drops
   what nobody pulled for `maxAgeDays` (default 14). The node's page, the REST API (`imageCache`
   in a host's state) and the metrics (`runner_scheduler_image_cache_*`) show it.
+- **More push notifications:** `alert` in `view.json` now also tells you when jobs of a class
+  wait longer than `waitMinutes` (30), a class does not reach GitHub for `offlineMinutes` (10),
+  `startFailures` (3) runner starts fail in a row, or a job runs out of memory, each once when it
+  starts and once when it is over, at most 10 messages a minute. Anyone with `alert` set gets
+  these new messages after the update; `"mute": ["wait", "offline", "start", "oom"]` keeps the
+  old behaviour. Out-of-memory kills need the node updated too: it logs them as the new event
+  `oom` and reports `oomKills` in a runner's usage (docs/overview.md, "Alerts").
 - **Disk guard:** every node now watches the disk of Docker's data once a minute. Below
   `minFree` (default 10 %) it cleans up in steps until `targetFree` (default 20 %) is free:
   stopped runner containers, dangling images and old build cache first, then all build cache,

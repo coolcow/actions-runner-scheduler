@@ -51,7 +51,8 @@ type Config struct {
 	MaxHosts int `json:"maxHosts"`
 	// ProjectURL is the source link in the page footer (default: the build's project URL).
 	ProjectURL string `json:"projectUrl"`
-	// Alert, when set, posts a message when a host falls silent and when it is back.
+	// Alert, when set, posts a message when a host falls silent, jobs wait long, a class does not
+	// reach GitHub, runners fail to start or a job runs out of memory, and when it is over.
 	Alert *Alert `json:"alert,omitempty"`
 	// Updates shows an Update button on hosts that run another scheduler than this page and
 	// have `update` in their host.json (docs/updates.md). Off by default: the page is
@@ -162,6 +163,9 @@ func Parse(b []byte) (*Config, error) {
 	if a := c.Alert; a != nil {
 		if u, err := url.Parse(a.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return nil, errors.New("view config: alert.url must be an http(s) URL")
+		}
+		if err := a.check(); err != nil {
+			return nil, err
 		}
 	}
 	if c.API != nil {

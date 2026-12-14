@@ -84,6 +84,15 @@ func TestParseMaxEvents(t *testing.T) {
 	}
 }
 
+func TestParseOOMKills(t *testing.T) {
+	if n := ParseOOMKills("low 0\nhigh 0\nmax 11048\noom 3\noom_kill 2\n"); n != 2 {
+		t.Fatalf("oom_kill = %d", n)
+	}
+	if n := ParseOOMKills("max 1\n"); n != -1 {
+		t.Fatalf("missing = %d", n)
+	}
+}
+
 func TestParseCPUMax(t *testing.T) {
 	for in, want := range map[string]float64{"300000 100000\n": 3, "max 100000": 0, "": 0, "50000 100000": 0.5} {
 		if got := ParseCPUMax(in); got != want {
