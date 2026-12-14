@@ -72,6 +72,10 @@ What a **Class** has when it reaches into its **Node** (volumes, devices, extra 
 The Docker daemon a **Runner** of a **Class** with `runner.docker` gets for itself, in a container beside it that goes when the job ends. Rootless by default, which is no **Host access**.
 _Avoid_: sidecar, DinD container
 
+**Process class**:
+A **Class** with `runner.kind` `process`: a Windows **Node** starts its **Runner** as a process in a directory of its own instead of a container. Always **Host access**.
+_Avoid_: native runner, bare-metal runner
+
 **Public repository class**:
 A **Class** whose repository anyone can see. A **Node** runs it only when the class opts in, because a stranger's pull request would run on the node.
 

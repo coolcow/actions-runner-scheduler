@@ -1255,6 +1255,19 @@ function dockerField(c, onchange) {
   };
   return el("label", {}, "Docker for jobs", sel, el("span", { class: "hint2" }, "a daemon per runner, gone with the job"));
 }
+// How a class's runners start (runner.kind): a container, or the runner as a process on a
+// Windows node (docs/windows.md), which has no image and counts as access to the node.
+const kindChoices = [["", "container"], ["process", "Windows process"]];
+function kindField(c, onchange) {
+  const sel = el("select", {}, ...kindChoices.map(([v, t]) => el("option", { value: v }, t)));
+  sel.value = (c.runner && c.runner.kind) || "";
+  sel.onchange = () => {
+    c.runner = c.runner || {};
+    if (sel.value) c.runner.kind = sel.value; else delete c.runner.kind;
+    onchange();
+  };
+  return el("label", {}, "Runs as", sel, el("span", { class: "hint2" }, "Windows process: no container, host access; private repositories only"));
+}
 // classProblems checks a class the way the coordinator will, as far as the page can.
 function classProblems(c, all) {
   const p = [];
@@ -1262,7 +1275,11 @@ function classProblems(c, all) {
   else if (all.filter((x) => x.name === c.name).length > 1) p.push("name: another class has it");
   if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(c.repo || "")) p.push("repository: https://github.com/owner/repo");
   if (!(c.labels || []).length) p.push("labels: at least one, as in runs-on");
-  if (!(c.runner && c.runner.image)) p.push("image: the runner image");
+  const proc = c.runner && c.runner.kind === "process";
+  if (!proc && !(c.runner && c.runner.image)) p.push("image: the runner image");
+  if (proc && c.runner.image) p.push("image: a process class has none (runner.kind process)");
+  if (proc && c.allowPublicRepository) p.push("a process class never runs a public repository's jobs");
+  if (!proc && c.runner && c.runner.version) p.push("runner version: for process classes only");
   return p;
 }
 // classForm is the form of one class. hostAccess says whether the node allows volumes, devices
@@ -1285,6 +1302,7 @@ function classForm(c, all, changed) {
       f("exclusive", "exclusive: others wait while it has jobs", { kind: "bool" }),
       f("warm", "Warm runners", { kind: "number", placeholder: "0", hint: "kept started for a quick job start; they give way to waiting jobs" }),
       f("actionsCache", "Actions cache on the node, where it has one", { kind: "bool" }),
+      kindField(c, check),
       hardeningField(c, check),
       dockerField(c, check)),
     el("details", {}, el("summary", {}, "More: start, environment, aging, needs"),
@@ -1294,7 +1312,8 @@ function classForm(c, all, changed) {
         f("runner.env", "Environment", { kind: "env", wide: true, placeholder: "KEY=value", hint: "one per line; no secrets: everyone with the settings reads them" }),
         f("agingMinutes", "Aging, minutes", { kind: "number", hint: "a waiting job gains a priority step this often" }),
         f("requires", "Needs", { kind: "words", placeholder: "gpu", hint: "node features, such as gpu" }),
-        f("runner.gpus", "GPUs", { placeholder: "all" }))),
+        f("runner.gpus", "GPUs", { placeholder: "all" }),
+        f("runner.version", "Runner version", { placeholder: "latest", hint: "process classes: the actions/runner release, such as 2.330.0" }))),
     el("details", {}, el("summary", {}, "Access to the node: volumes, devices, docker arguments"),
       el("p", { class: "small" }, "A class with any of these runs only on nodes whose own host.json allows it (coordinator.hostAccess); the coordinator cannot grant it."),
       el("div", { class: "grid4" },

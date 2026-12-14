@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -16,7 +17,7 @@ type Central struct {
 	// overview, and whoever can change its configuration, cannot gain root on this machine.
 	HostAccess bool `json:"hostAccess"`
 	// CacheFile keeps the last configuration from the overview, so the machine can start while
-	// the overview is down (default /var/lib/arsch/central.json).
+	// the overview is down (default central.json in StateDir).
 	CacheFile string `json:"cacheFile"`
 	// IntervalSeconds between two reads of the configuration (default 60).
 	IntervalSeconds int `json:"intervalSeconds"`
@@ -24,7 +25,7 @@ type Central struct {
 
 func (c *Central) defaults() {
 	if c.CacheFile == "" {
-		c.CacheFile = "/var/lib/arsch/central.json"
+		c.CacheFile = filepath.Join(StateDir, "central.json")
 	}
 	if c.IntervalSeconds <= 0 {
 		c.IntervalSeconds = 60
@@ -38,9 +39,10 @@ var LocalKeys = []string{"name", "report", "githubApp", "coordinator", "central"
 
 // HostAccess says whether the class reaches into the machine beyond an ordinary container:
 // volumes (such as the Docker socket), devices, extra arguments of docker run (such as
-// --privileged), or a Docker daemon of its own that is privileged or not Docker's official one.
+// --privileged), a Docker daemon of its own that is privileged or not Docker's official one, or
+// no container at all (runner.kind "process").
 func (c Class) HostAccess() bool {
-	return len(c.Runner.Volumes) > 0 || len(c.Runner.Devices) > 0 || len(c.Runner.ExtraArgs) > 0 ||
+	return c.Runner.IsProcess() || len(c.Runner.Volumes) > 0 || len(c.Runner.Devices) > 0 || len(c.Runner.ExtraArgs) > 0 ||
 		c.Runner.dockerHostAccess()
 }
 

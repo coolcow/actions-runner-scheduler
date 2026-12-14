@@ -8,10 +8,11 @@ import (
 	"time"
 
 	"github.com/coolcow/arsch/internal/capacity"
+	"github.com/coolcow/arsch/internal/config"
 )
 
 // speedFile keeps the node's measured speed across restarts, beside the cached configuration.
-var speedFile = "/var/lib/arsch/speed.json"
+var speedFile = filepath.Join(config.StateDir, "speed.json")
 
 // speedWatch measures the node's speed of one core whenever it is quiet: no runner runs a job
 // and the load is low (capacity.Quiet). It keeps the best value (capacity.Keep), so a busy

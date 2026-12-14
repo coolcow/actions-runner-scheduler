@@ -106,9 +106,15 @@ Configuration:
 - Put classes that need host access on a node (or VM) of their own, for repositories you
   trust like the node itself.
 
-The software: a class with `volumes`, `devices` or `extraArgs`, or with a Docker daemon of its
-own that is privileged or not Docker's official image, that comes from the coordinator is skipped
-on a node without `"hostAccess": true`, and the page says so.
+The software: a class with `volumes`, `devices` or `extraArgs`, with a Docker daemon of its
+own that is privileged or not Docker's official image, or a process class (`runner.kind`
+`process`, [Windows nodes](windows.md)), that comes from the coordinator is skipped on a node
+without `"hostAccess": true`, and the page says so.
+
+A process class has no container at all: its job runs with the rights of the user that runs
+`arsch.exe` and reaches the machine and its network. The node refuses it for public
+repositories, even with `allowPublicRepository`. Run such a node as a user without
+administrator rights, on a machine that holds nothing a job of the class must not see.
 
 A rootless daemon (`runner.docker` with Docker's official image) is not host access. Its
 container runs without `--privileged` but with seccomp, AppArmor and the masked `/proc` paths

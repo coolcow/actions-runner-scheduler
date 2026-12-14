@@ -8,6 +8,12 @@ What changed for people who run the scheduler. The format follows
 
 ### Added
 
+- **Windows nodes:** `arsch.exe` on Windows starts the runners of classes with
+  `"runner": {"kind": "process"}` as processes: the official runner, downloaded and checked
+  once, copied into a fresh directory per job, capped in memory and CPU by a job object, and
+  deleted when it ends. Such a class is host access and never runs a public repository's jobs.
+  Existing classes are untouched; a Linux node skips process classes (docs/windows.md).
+
 - **More push notifications:** `alert` in `view.json` now also tells you when jobs of a class
   wait longer than `waitMinutes` (30), a class does not reach GitHub for `offlineMinutes` (10),
   `startFailures` (3) runner starts fail in a row, or a job runs out of memory, each once when it

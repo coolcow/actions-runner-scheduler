@@ -202,9 +202,14 @@ type Class struct {
 	ActionsCache bool `json:"actionsCache,omitempty"`
 }
 
-// Runner is how a runner container of a class is started.
+// Runner is how a runner of a class is started: as a container (the default) or, on a Windows
+// node, as a process (Kind, process.go).
 type Runner struct {
-	Image string `json:"image"`
+	// Kind is "container" (the default) or "process".
+	Kind string `json:"kind,omitempty"`
+	// Version is the actions/runner version of a process class: "latest" (the default) or x.y.z.
+	Version string `json:"version,omitempty"`
+	Image   string `json:"image"`
 	// Command runs the runner with the JIT configuration in ACTIONS_RUNNER_INPUT_JITCONFIG,
 	// e.g. ["/actions-runner/run.sh"] in the myoung34 image, ["/home/runner/run.sh"] in the
 	// official one.
@@ -447,9 +452,7 @@ func (h *Host) validate() error {
 		if c.Warm > maxWarm {
 			errs = append(errs, fmt.Errorf("%s: warm %d: at most %d", at, c.Warm, maxWarm))
 		}
-		if c.Runner.Image == "" || len(c.Runner.Command) == 0 {
-			errs = append(errs, fmt.Errorf("%s: runner.image and runner.command are required", at))
-		}
+		errs = append(errs, c.validateKind(at)...)
 		if c.Runner.CPUs < 0 {
 			errs = append(errs, fmt.Errorf("%s: runner.cpus must not be negative", at))
 		}
@@ -547,11 +550,13 @@ func (h *Host) Offer(c capacity.Capacity) (offered []Class, skipped map[string]s
 				missing = append(missing, f)
 			}
 		}
-		switch {
+		switch why := cl.offeredOn(c.OS()); {
+		case why != "":
+			skipped[cl.Name] = why
 		case len(missing) > 0:
 			skipped[cl.Name] = "host lacks " + strings.Join(missing, ", ")
 		case h.noHostAccess && cl.HostAccess():
-			skipped[cl.Name] = "has access to the machine (volumes, devices, extraArgs, or a privileged or unofficial Docker daemon), which central.hostAccess in its host.json does not allow"
+			skipped[cl.Name] = "has access to the machine (volumes, devices, extraArgs, a privileged or unofficial Docker daemon, or runner.kind process), which central.hostAccess in its host.json does not allow"
 		case cl.Weight > b.CPU:
 			skipped[cl.Name] = fmt.Sprintf("weight %d exceeds the CPU budget %d", cl.Weight, b.CPU)
 		case cl.MemoryMB > b.MemoryMB:
