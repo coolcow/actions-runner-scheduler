@@ -1376,7 +1376,7 @@ function cfgEditor(box, path, isHost, title) {
           field(doc, "lifetime", "Lifetime", { choices: [["", "permanent: a server"], ["temporary", "temporary: comes and goes"]], onchange: changed }),
           field(doc, "update.auto", "updates itself to the overview's version", { kind: "bool", onchange: changed }),
           field(doc, "coordinated", "takes its jobs from the coordinator", { kind: "bool", onchange: () => { changed(); draw(); } })),
-        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, and whether classes may reach into the node (volumes, devices).")));
+        el("p", { class: "small" }, "Set once on the node itself, not here: the overview's address, the node's token, whether classes may reach into the node (volumes, devices), and its Actions cache.")));
       parts.push(preferenceCard(doc, decodeURIComponent(path.split("/").pop()), coord, changed));
       if (cfgShared.length) {
         const used = new Set((doc.catalog && doc.catalog.classes) || []);
