@@ -7,7 +7,7 @@ The overview shows all nodes; the coordinator beside it keeps their configuratio
 One page for all nodes: budget and use, running and waiting jobs with the reason for every
 wait, the overrides in force, the latest decisions, and graphs of the load over the last day.
 The same binary runs it with `-view view.json`: no runners, no Docker access, and no GitHub token
-unless its API may change overrides. Nodes register themselves by reporting to it every ten
+unless its API may change an override file at GitHub. Nodes register themselves by reporting to it every ten
 seconds; there is no list of nodes to keep.
 
 ```bash
@@ -80,6 +80,11 @@ behind a login and admin tokens few.
 socket), `devices` or `extraArgs` reaches into the node; whoever may change the overview's
 configuration could otherwise get root on every node. The node skips such classes, and
 says so on the page, unless its own `host.json` has `"hostAccess": true`.
+
+**The priority overrides live here too,** unless `api.overrides` in `view.json` names a file at
+GitHub. Every node that reports to the overview and has no `overrides` of its own reads them
+once a minute; you set them on the page, through the API or with the MCP server
+([overrides.md](overrides.md)).
 
 ## One coordinator for all nodes
 

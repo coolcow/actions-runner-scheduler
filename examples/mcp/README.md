@@ -19,7 +19,7 @@ it in one sitting, copy it, or write the same thing in another language.
 | `update` | ask for an update: `what=overview` (overview, coordinator and MCP server together), `what=<host>`, or `what=all` (the overview first if it is behind, otherwise every host that is behind) | `POST /services/update`, `POST /hosts/{name}/update` | write |
 
 A session only sees the tools its token can use: with level read, `prio_set`, `prio_clear` and
-`update` are not offered. The override tools need an overview with an override file, `update` one
+`update` are not offered. The override tools need an overview with overrides (kept by the coordinator or in a file at GitHub), `update` one
 with `"updates": true` in its `view.json`.
 
 ## How it fits together
@@ -27,8 +27,9 @@ with `"updates": true` in its `view.json`.
 ```
  assistant ── MCP ──▶ arsch-mcp ── REST, /api/v1 ──▶ overview ◀── reports ── schedulers
  (its API token)      no secret, no state      (the same token)    │                    on the hosts
-                                                                   └──▶ override file at GitHub
-                                                                        (the hosts read it)
+                                                                   └──▶ overrides at the coordinator
+                                                                        or in a file at GitHub
+                                                                        (the hosts read them)
 ```
 
 The server acts for whoever calls it, with the caller's own API token and nothing else. It has no

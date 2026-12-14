@@ -51,8 +51,12 @@ type Server struct {
 	overrides Overrides
 	writable  bool
 	github    *override.Source
-	meta      view.Meta
-	log       *slog.Logger
+	// store says where the overrides live: "github", "coordinator", or "" in the demo.
+	// remote: the coordinator keeps them and the overview forwards their operations there.
+	store  string
+	remote bool
+	meta   view.Meta
+	log    *slog.Logger
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 
@@ -87,7 +91,7 @@ func New(cfg *view.Config, secret string, hosts view.Source, updates view.Reques
 		mux: http.NewServeMux(), limit: rateLimit{per: cfg.API.RequestsPerMinute, window: time.Minute}}
 	if o := cfg.API.Overrides; o != nil {
 		s.github = &override.Source{Repo: o.Repo, Branch: o.Branch, Path: o.Path, Token: githubToken}
-		s.overrides, s.writable = s.github, githubToken != ""
+		s.overrides, s.writable, s.store = s.github, githubToken != "", "github"
 	}
 	s.limit.now = func() time.Time { return s.Now() }
 
@@ -156,7 +160,20 @@ func (s *Server) SetOverridesAPI(base string) {
 // SetOverrides makes the API keep its overrides in o, which it may change, instead of in a file
 // at GitHub: the demo of the overview has them in memory.
 func (s *Server) SetOverrides(o Overrides) {
-	s.overrides, s.writable, s.github = o, true, nil
+	s.overrides, s.writable, s.github, s.store, s.remote = o, true, nil, "", false
+}
+
+// KeepOverrides makes the API of the coordinator keep its overrides in o (the coordinator's
+// store), which it may change.
+func (s *Server) KeepOverrides(o Overrides) {
+	s.SetOverrides(o)
+	s.store = "coordinator"
+}
+
+// OverridesAtCoordinator tells the overview's API that the coordinator keeps the overrides: the
+// overview forwards their operations there, and GET /api/v1 says so.
+func (s *Server) OverridesAtCoordinator() {
+	s.overrides, s.writable, s.github, s.store, s.remote = nil, true, nil, "coordinator", true
 }
 
 // Routes lists the operations of the API, sorted by path and method.
@@ -173,7 +190,7 @@ func (s *Server) Routes() []Route {
 
 // Features says what this API can do, for the start-up log.
 func (s *Server) Features() (overrides, writable, updates bool) {
-	return s.overrides != nil, s.writable, s.updates != nil
+	return s.overrides != nil || s.remote, s.writable, s.updates != nil
 }
 
 // Client is who calls: the name and level of its token.
@@ -309,7 +326,9 @@ type OverridesInfo struct {
 	// change it.
 	Enabled  bool `json:"enabled"`
 	Writable bool `json:"writable"`
-	// Repo, Branch and Path name the override file.
+	// Store says where the overrides live: "github" (a file in a repository) or "coordinator".
+	Store string `json:"store,omitempty"`
+	// Repo, Branch and Path name the override file at GitHub.
 	Repo   string `json:"repo,omitempty"`
 	Branch string `json:"branch,omitempty"`
 	Path   string `json:"path,omitempty"`
@@ -325,8 +344,8 @@ type UpdatesInfo struct {
 func (s *Server) getInfo(w http.ResponseWriter, _ *http.Request, c Client) {
 	info := Info{Name: "arsch", Version: s.meta.Version, SchedulerVersion: s.meta.SchedulerVersion,
 		Time: s.Now().UTC().Truncate(time.Second), Client: c, Updates: UpdatesInfo{Enabled: s.updates != nil}}
-	if s.overrides != nil {
-		info.Overrides = OverridesInfo{Enabled: true, Writable: s.writable, MaxDurationSeconds: int(override.MaxDuration / time.Second)}
+	if s.overrides != nil || s.remote {
+		info.Overrides = OverridesInfo{Enabled: true, Writable: s.writable, Store: s.store, MaxDurationSeconds: int(override.MaxDuration / time.Second)}
 		if o := s.github; o != nil {
 			info.Overrides.Repo, info.Overrides.Branch, info.Overrides.Path = o.Repo, o.Branch, o.Path
 		}
@@ -513,7 +532,7 @@ var overrideID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 // file reads the override file. It answers itself when that fails and returns ok false.
 func (s *Server) file(ctx context.Context, w http.ResponseWriter) (f override.File, sha string, ok bool) {
 	if s.overrides == nil {
-		fail(w, http.StatusNotImplemented, "not_enabled", `this overview has no override file ("api.overrides" in its view.json)`)
+		fail(w, http.StatusNotImplemented, "not_enabled", `this overview keeps no overrides ("api.overrides" or "coordinator" in its view.json)`)
 		return f, "", false
 	}
 	raw, sha, err := s.overrides.Get(ctx)
@@ -522,7 +541,7 @@ func (s *Server) file(ctx context.Context, w http.ResponseWriter) (f override.Fi
 	}
 	if err != nil {
 		s.log.Warn("override file not read", "error", err)
-		fail(w, http.StatusBadGateway, "upstream", "the override file could not be read from GitHub: "+err.Error())
+		fail(w, http.StatusBadGateway, "upstream", "the override file could not be read from "+s.where()+": "+err.Error())
 		return f, "", false
 	}
 	return f, sha, true
@@ -559,7 +578,7 @@ func (s *Server) getOverride(w http.ResponseWriter, r *http.Request, _ Client) {
 func (s *Server) canWrite(w http.ResponseWriter) bool {
 	switch {
 	case s.overrides == nil:
-		fail(w, http.StatusNotImplemented, "not_enabled", `this overview has no override file ("api.overrides" in its view.json)`)
+		fail(w, http.StatusNotImplemented, "not_enabled", `this overview keeps no overrides ("api.overrides" or "coordinator" in its view.json)`)
 	case !s.writable:
 		fail(w, http.StatusNotImplemented, "not_enabled", `this overview has no GitHub token to change the override file ("api.overrides.tokenEnv" in its view.json)`)
 	default:
@@ -668,6 +687,14 @@ func (s *Server) deleteOverride(w http.ResponseWriter, r *http.Request, c Client
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// where names the place of the override file in errors.
+func (s *Server) where() string {
+	if s.store == "coordinator" {
+		return "the coordinator's store"
+	}
+	return "GitHub"
+}
+
 // write stores the override file; it answers itself when that fails and returns false.
 func (s *Server) write(ctx context.Context, w http.ResponseWriter, c Client, what, id string, f override.File, sha, message string) bool {
 	err := s.overrides.Put(ctx, f.Marshal(), sha, message)
@@ -677,7 +704,7 @@ func (s *Server) write(ctx context.Context, w http.ResponseWriter, c Client, wha
 	case errors.Is(err, override.ErrConflict):
 		fail(w, http.StatusConflict, "conflict", override.ErrConflict.Error())
 	default:
-		fail(w, http.StatusBadGateway, "upstream", "the override file could not be written to GitHub: "+err.Error())
+		fail(w, http.StatusBadGateway, "upstream", "the override file could not be written to "+s.where()+": "+err.Error())
 	}
 	s.log.Warn("override change failed", "client", c.Name, "change", what, "id", id, "error", err)
 	return false

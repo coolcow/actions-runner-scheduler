@@ -173,38 +173,58 @@ func (s *Source) ensureBranch(ctx context.Context) error {
 	return err
 }
 
+// Reader reads an override file: at GitHub (Source) or at the coordinator (Coordinator).
+type Reader interface {
+	Get(ctx context.Context) (content []byte, version string, err error)
+	String() string
+}
+
+func (s *Source) String() string {
+	return "the repository " + s.Repo + ", branch " + s.Branch + ", file " + s.Path
+}
+
 // Watch reads the file every interval and hands each successfully read file to apply. A failed
 // read keeps the last file (its overrides still end on time) and is logged once until it works.
-func Watch(ctx context.Context, src *Source, interval time.Duration, apply func(File), log *slog.Logger) {
+// A source that keeps no overrides (ErrNotKept) means none.
+func Watch(ctx context.Context, src Reader, interval time.Duration, apply func(File), log *slog.Logger) {
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
-	failing, invalid, first := false, "", true
+	failing, invalid, first, notKept := false, "", true, false
 	for {
 		raw, _, err := src.Get(ctx)
-		var f File
-		if err == nil {
-			f, err = Parse(raw)
-		}
-		switch {
-		case err != nil && !errors.Is(err, context.Canceled):
-			if !failing {
-				log.Warn("reading the overrides failed, keeping the last ones", "error", err)
+		if errors.Is(err, ErrNotKept) {
+			if !notKept {
+				log.Info("no overrides: the overview keeps none")
 			}
-			failing = true
-		case err == nil:
-			if failing {
-				log.Info("reading the overrides works again")
+			notKept, failing, first = true, false, true
+			apply(File{})
+		} else {
+			notKept = false
+			var f File
+			if err == nil {
+				f, err = Parse(raw)
 			}
-			failing = false
-			if first {
-				log.Info("reading the overrides works", "repo", src.Repo, "branch", src.Branch, "path", src.Path, "entries", len(f.Overrides))
-				first = false
+			switch {
+			case err != nil && !errors.Is(err, context.Canceled):
+				if !failing {
+					log.Warn("reading the overrides failed, keeping the last ones", "error", err)
+				}
+				failing = true
+			case err == nil:
+				if failing {
+					log.Info("reading the overrides works again")
+				}
+				failing = false
+				if first {
+					log.Info("reading the overrides works", "from", src.String(), "entries", len(f.Overrides))
+					first = false
+				}
+				if got := strings.Join(f.Invalid, ", "); got != invalid && got != "" {
+					log.Warn("override file has invalid entries, they are ignored", "entries", got)
+					invalid = got
+				}
+				apply(f)
 			}
-			if got := strings.Join(f.Invalid, ", "); got != invalid && got != "" {
-				log.Warn("override file has invalid entries, they are ignored", "entries", got)
-				invalid = got
-			}
-			apply(f)
 		}
 		select {
 		case <-ctx.Done():

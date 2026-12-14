@@ -4,6 +4,24 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Overrides at the coordinator:** without `api.overrides` in `view.json`, the coordinator keeps
+  the priority overrides itself (`overrides.json` in its directory, with the last 20 versions).
+  Page, REST API and MCP server set them as before, with no repository and no GitHub token, and
+  every node that reports to the overview and has no `overrides` in its `host.json` reads them
+  once a minute at `/api/host/overrides`. `GET /api/v1` names the place in `overrides.store`.
+  A proxy with a login must let that path pass like the other `/api/host/…` paths.
+
+### Changed
+
+- **Override file at GitHub** stays as it was, for nodes without a coordinator and for writers
+  outside your network: with `api.overrides` the coordinator keeps none, and a node with
+  `overrides` in its `host.json` reads only that file. To move to the coordinator, set the
+  overrides in force again there, then remove `api.overrides` and the nodes' `overrides`.
+
 ## 0.13.1 – 2026-12-14
 
 ### Fixed

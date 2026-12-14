@@ -210,7 +210,8 @@ page and the API can go back to one. Host access stays the node's decision (T3).
 ### T7 Someone changes the override file
 
 *Who:* whoever can write to the override file (the page with `"pageOverrides": true`, an API
-token of level `write`, an AI assistant with such a token, or the repository).
+token of level `write`, an AI assistant with such a token, or the repository when the file is at
+GitHub). Overrides the coordinator keeps change only through the API and the page.
 *Gain:* reorder or pause classes and nodes for at most seven days. No code runs, no running
 job is stopped.
 

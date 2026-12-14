@@ -9,17 +9,29 @@ with the same class takes them, and jobs it already holds wait until the pause e
 alone pauses a whole node ("free the laptop until 18:00"). Every override has an end (at most
 7 days), says who set it and why. Running jobs are never stopped.
 
-Overrides live in one JSON file on a dedicated branch of a repository (default branch `priority`,
-file `priority.json`). Changing it triggers no CI, the commit history records who changed what,
-and anyone who may write there can set them: a person, a workflow, or an AI agent that cannot
-reach your network. Use a repository that holds nothing else, so a token for it can do nothing
-else. Every node with `overrides` in its `host.json` reads the file once a minute. If GitHub
-is unreachable, the last overrides stay in force until they end. An invalid entry is skipped and
-logged; the others apply.
+Overrides live in one of two places:
 
-There are four ways to set one. They write the same file and follow the same rules.
+- **At the coordinator** (the default when you run one). It keeps them in `overrides.json` in its
+  directory (`/var/lib/arsch`), with the last 20 versions and who changed them. Nothing else to
+  set up: no repository, no GitHub token. Every node that reports to the overview and has no
+  `overrides` in its `host.json` reads them there once a minute, with its report token
+  (`/api/host/overrides`; a proxy with a login lets it pass like the other `/api/host/…` paths).
+  You set them through the REST API, the MCP server or the page.
+- **In a repository at GitHub,** for nodes without a coordinator, or when someone who cannot
+  reach your network (a workflow, an AI agent elsewhere) should set them. One JSON file on a
+  dedicated branch (default branch `priority`, file `priority.json`); changing it triggers no CI,
+  and the commit history records who changed what. Use a repository that holds nothing else, so
+  a token for it can do nothing else. Nodes with `overrides` in their `host.json` read that file
+  once a minute; the overview's API changes it when `view.json` names it in `api.overrides`,
+  and then the coordinator keeps none.
 
-**With the command line** of the scheduler binary and a GitHub token for the override repository:
+If the overview or GitHub is unreachable, the last overrides stay in force until they end. An
+invalid entry is skipped and logged; the others apply.
+
+There are four ways to set one. They follow the same rules.
+
+**With the command line** of the scheduler binary and a GitHub token for the override repository
+(only for overrides at GitHub):
 
 ```bash
 export RUNNER_SCHEDULER_PRIORITY_REPO=example-org/runner-config
@@ -45,10 +57,12 @@ curl -X PUT https://runners.example.org/api/v1/overrides/release -H "Authorizati
 
 **On the overview page,** with a form under "Priority overrides" that ticks classes and hosts,
 picks the effect and the duration, and ends an override with one click. It is off until
-`view.json` has `"pageOverrides": true` in its `api` section, because whoever reaches the page
+`view.json` has `"pageOverrides": true` in its `api` section (with the coordinator or
+`api.overrides`), because whoever reaches the page
 can then change priorities: keep the page behind a login ([Overview page](coordinator.md#the-overview)).
 
-**By hand** or through the GitHub API, in the file itself:
+**By hand** or through the GitHub API, in the file itself (at GitHub; the coordinator's file
+has the same shape):
 
 ```json
 {"overrides": [{"id": "release", "classes": ["release"], "priority": 1, "exclusive": true,

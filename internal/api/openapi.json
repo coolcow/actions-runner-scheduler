@@ -467,7 +467,7 @@
           "Overrides"
         ],
         "summary": "The overrides in force",
-        "description": "Reads the override file from GitHub. The schedulers read the same file once a minute, so what a host applies (`state.overrides` of the host) can be up to a minute behind.",
+        "description": "Reads the override file from GitHub or from the coordinator (`overrides.store` of `GET /api/v1`). The schedulers read the same overrides once a minute, so what a host applies (`state.overrides` of the host) can be up to a minute behind.",
         "x-token-level": "read",
         "responses": {
           "200": {
@@ -1266,7 +1266,7 @@
             "example": {
               "error": {
                 "code": "not_enabled",
-                "message": "this overview has no override file (\"api.overrides\" in its view.json)"
+                "message": "this overview keeps no overrides (\"api.overrides\" or \"coordinator\" in its view.json)"
               }
             }
           }
@@ -1440,11 +1440,16 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "description": "The server reads an override file (`api.overrides` in its `view.json`). Without it every `/overrides` operation answers 501."
+            "description": "The server reads an override file: in a repository at GitHub (`api.overrides` in its `view.json`) or kept by the coordinator (`coordinator` without `api.overrides`). Without either every `/overrides` operation answers 501."
           },
           "writable": {
             "type": "boolean",
-            "description": "The server also has a GitHub token to change the file. Whether the caller may is a matter of its token's level."
+            "description": "The server can also change the file: the coordinator always can, a file at GitHub needs a GitHub token. Whether the caller may is a matter of its token's level."
+          },
+          "store": {
+            "type": "string",
+            "description": "Where the overrides live: `github` (a file in a repository, named by `repo`, `branch` and `path`) or `coordinator` (kept by the coordinator beside the overview). An open list: clients must accept other values.",
+            "example": "coordinator"
           },
           "repo": {
             "type": "string",

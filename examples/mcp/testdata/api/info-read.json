@@ -10,6 +10,7 @@
   "overrides": {
     "enabled": true,
     "writable": true,
+    "store": "github",
     "repo": "o/r",
     "branch": "priority",
     "path": "priority.json",
