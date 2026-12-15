@@ -489,7 +489,7 @@ func TestPollsCarryTheVersionsAndAChangeWakesThem(t *testing.T) {
 // no longer has is not refused (and is no attention for the overview) during configGrace; a
 // node that stays behind longer is refused as before.
 func TestNodeBehindItsConfigurationIsNotRefusedForAMoment(t *testing.T) {
-	c, _, now := newTest(t)
+	c, gh, now := newTest(t)
 	c.Allowed = func(string) (map[string]bool, bool) { return map[string]bool{check.Key(): true}, true }
 	c.Versions = func(string) Versions { return Versions{Config: "c2"} }
 	refused := func() int {
@@ -512,6 +512,7 @@ func TestNodeBehindItsConfigurationIsNotRefusedForAMoment(t *testing.T) {
 	if _, ok := a.Classes["check"]; !ok {
 		t.Fatalf("check not taken: %+v", a.Classes)
 	}
+	gh.listener(t, "check") // connected: it reads the clock no more
 	*now = now.Add(configGrace + time.Second)
 	if a := poll("a", "c1"); !strings.Contains(a.Classes["e2e"].Offline, "configuration") || refused() != 1 {
 		t.Fatalf("still behind after the grace: %+v, %d entries", a.Classes, refused())
