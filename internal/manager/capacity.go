@@ -68,7 +68,7 @@ func (m *Manager) room(s *classState) (start, wait, idle int) {
 	probe := slices.Clone(states)
 	probe[i].Assigned += m.maxRunners(s.cfg)
 	more := starts(probe) - base
-	if more == 0 && idle == 0 && s.waiting() == 0 && m.waitsFirst(states, i) {
+	if more == 0 && idle == 0 && s.waiting() == 0 && m.waitsFirst(states, i, m.Coordinated[s.cfg.Name]) {
 		// Take one job to wait here: the planner sees it and keeps freed budget for it, so a big
 		// job is not overtaken forever by smaller ones that always fit (docs/how-it-works.md,
 		// reservation).
@@ -129,7 +129,12 @@ func (m *Manager) Rooms(classes []string) []Room {
 // once the runners of less urgent classes finish. A class that is only short of room because of
 // equally or more urgent runners (or other containers) takes no job to wait, so another host with
 // the same class can run it.
-func (m *Manager) waitsFirst(states []plan.ClassState, i int) bool {
+//
+// A coordinated class (coordinated) waits whenever it is the class the host keeps its freed
+// budget for: the coordinator gives it a job to wait only when no node would start it at once,
+// and moves the job when one would. Without that, a big class beside equally urgent small ones
+// never took a job, so it never reserved, and the small jobs took every core that freed up.
+func (m *Manager) waitsFirst(states []plan.ClassState, i int, coordinated bool) bool {
 	c := states[i].Class
 	probe := slices.Clone(states)
 	probe[i].Assigned++
@@ -142,6 +147,9 @@ func (m *Manager) waitsFirst(states []plan.ClassState, i int) bool {
 	}
 	if !held {
 		return false
+	}
+	if coordinated {
+		return c.Weight <= m.budget.CPU && c.MemoryMB <= m.budget.MemoryMB
 	}
 	cpu, mem := m.budget.CPU, m.budget.MemoryMB
 	for _, s := range states {

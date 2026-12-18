@@ -29,8 +29,8 @@ type GitHub interface {
 
 // Listener is what the session of one class tells the coordinator.
 type Listener interface {
-	// Capacity is how many jobs the class's scale set takes now: those it has and the room of
-	// the machines.
+	// Capacity is how many jobs the class's scale set takes now: those it has, the room of the
+	// machines, and the jobs GitHub holds for it, so that none waits unseen at GitHub.
 	Capacity() int
 	Connected()
 	Disconnected(reason string)
@@ -635,19 +635,29 @@ func (h *handle) Capacity() int {
 		}
 	}
 	rooms := map[string]int{}
+	offered := false
 	for _, m := range c.machines {
 		o, ok := m.offers[h.key]
 		if !ok {
 			continue
 		}
+		offered = true
 		room += o.Room
 		rooms[m.name] = o.Room
 		held += c.assigned(m, h.key) - c.jobsOn(m, h.key)
 	}
+	// The jobs GitHub holds back (its statistics) count too: while every machine is full, the
+	// coordinator still takes them, keeps them in the order of priority and queue time, and
+	// hands the most urgent one out when a machine has room. Left at GitHub, it would not know
+	// them, and GitHub would offer whichever class had room first. Not while no machine offers
+	// the class: the listener is about to stop, and jobs it took would wait for nobody.
 	n := held + max(0, room-unheld)
+	if offered {
+		n += cl.available
+	}
 	if n != cl.told {
 		c.log.Info("capacity told to GitHub", "class", cl.spec.Name, "capacity", n, "held", held, "unheld", unheld,
-			"room", rooms)
+			"room", rooms, "available", cl.available)
 		cl.told = n
 	}
 	return n
