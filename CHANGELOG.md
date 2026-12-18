@@ -4,6 +4,16 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Changed
+
+- **Smaller scheduler and updater images without a shell:** both now hold only their binary, the
+  Docker CLI and its Compose plugin on an empty base, instead of all of Docker's CLI image (busybox,
+  Buildx). That removes most of the image scan's findings. Nothing to do, unless you open a shell
+  in these containers (`docker exec … sh`): that is no longer possible; use `docker logs` and
+  the status page instead.
+
 ## 0.17.0 – 2026-12-18
 
 ### Changed
