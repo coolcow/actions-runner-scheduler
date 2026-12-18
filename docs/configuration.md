@@ -147,7 +147,7 @@ error, so a typo does not pass silently.
 | `coordinated` | take the jobs from the coordinator instead of listening to GitHub ([One coordinator for all nodes](coordinator.md#one-coordinator-for-all-nodes)); `classes[].coordinated` overrides it per class |
 | `githubApp` | sign in as a GitHub App ([GitHub App](#github-app)): `clientId`, `privateKeyFile` (path in the container), `installationId` (optional) |
 | `tokenEnv` | without `githubApp`: environment variable with the token (default `GITHUB_RUNNER_ACCESS_TOKEN`) |
-| `statusAddr` | address of `GET /status`, `/api/state` and `/healthz`, e.g. `127.0.0.1:8095` |
+| `statusAddr` | address of the node's status page (`GET /`) and of `/status`, `/api/state` and `/healthz`, e.g. `127.0.0.1:8095`; with `report` the page has a button to this node in the overview; a Windows node takes `127.0.0.1:8095` without it ([windows.md](windows.md#status-page-and-icon)) |
 | `report` | report to an overview page: `url`, `tokenEnv` (default `RUNNER_SCHEDULER_REPORT_TOKEN`), `intervalSeconds` (default 10; a job that starts or ends is reported at once, at most every 2 seconds) |
 | `catalog` | read the classes shared by all nodes (see [Shared classes](#shared-classes)): `repo`, `branch` (default `priority`), `path` (default `classes.json`), `classes` (the names this node offers; empty = all it can run), `tokenEnv`, `intervalSeconds` (default 60) |
 | `overrides` | read priority overrides from a repository at GitHub (without it, a node with `report` follows the overrides the coordinator keeps, [overrides.md](overrides.md)): `repo` (`owner/repo`), `branch` (default `priority`), `path` (default `priority.json`), `tokenEnv` (default: the node's token, or the GitHub App), `intervalSeconds` (default 60) |

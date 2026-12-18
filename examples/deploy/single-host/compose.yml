@@ -35,7 +35,7 @@ services:
   # loopback interface: put a login in front of it before anyone else reaches it.
   view:
     <<: *hardened
-    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.16.4}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.17.1}
     restart: unless-stopped
     command: ["-view", "/etc/arsch/view.json"]
     environment:
@@ -60,7 +60,7 @@ services:
   # published port; only the overview reaches it, over the network "scheduler".
   coordinator:
     <<: *hardened
-    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.16.4}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.17.1}
     restart: unless-stopped
     command: ["-coordinator", "/etc/arsch/view.json"]
     environment:
@@ -82,7 +82,7 @@ services:
   # each request brings its sender's API token, which it passes on to the overview.
   mcp:
     <<: *hardened
-    image: ghcr.io/coolcow/arsch-mcp:${TAG:-v0.16.4}
+    image: ghcr.io/coolcow/arsch-mcp:${TAG:-v0.17.1}
     profiles: [mcp]
     restart: unless-stopped
     depends_on: [view]
@@ -104,7 +104,7 @@ services:
   # goes back with all of them when one does not stay up. It holds the Docker socket and no
   # port, and starts only when asked for: docker compose --profile updater up -d
   updater:
-    image: ghcr.io/coolcow/arsch-updater:${TAG:-v0.16.4}
+    image: ghcr.io/coolcow/arsch-updater:${TAG:-v0.17.1}
     profiles: [updater]
     restart: unless-stopped
     command: ["-updater", "http://view:8080"]
@@ -124,7 +124,7 @@ services:
   # It needs no GitHub key of its own: it signs in through the coordinator with its
   # node token, and reaches the overview over the network "scheduler", without the proxy.
   scheduler:
-    image: ghcr.io/coolcow/arsch:${TAG:-v0.16.4}
+    image: ghcr.io/coolcow/arsch:${TAG:-v0.17.1}
     restart: always
     # Stopping the scheduler stops no job.
     stop_grace_period: 10s

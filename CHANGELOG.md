@@ -6,6 +6,13 @@ What changed for people who run the scheduler. The format follows
 
 ## Unreleased
 
+### Added
+
+- **A node's status page leads to the overview:** a node that reports to an overview shows a
+  button there that opens this node in it: *Edit in the overview* at the node's settings when the
+  coordinator keeps its configuration, else *Open in the overview* in the job flow. The status
+  page itself still changes nothing. Nothing to do.
+
 ### Fixed
 
 - **Internet only (`lan`: `false`):** a class with it can no longer mount the node's Docker
@@ -13,6 +20,32 @@ What changed for people who run the scheduler. The format follows
   have started a container outside the block. Nodes refuse such a class, so check yours before
   updating. The runner also does not start any more while its namespace has an IPv6 link-local
   address; IPv6 is now off for interfaces made later too.
+
+## 0.17.1 – 2026-12-18
+
+### Changed
+
+- **Smaller scheduler and updater images without a shell:** both now hold only their binary, the
+  Docker CLI and its Compose plugin on an empty base, instead of all of Docker's CLI image (busybox,
+  Buildx). That removes most of the image scan's findings. Nothing to do, unless you open a shell
+  in these containers (`docker exec … sh`): that is no longer possible; use `docker logs` and
+  the status page instead.
+
+## 0.17.0 – 2026-12-18
+
+### Changed
+
+- **Windows nodes run without a console window:** started from the Startup file, Explorer or an
+  update, the node shows an icon in the notification area instead (status in its tooltip, *Open
+  status page*, *Open log file*, *Quit node…* with a question first), writes its log to
+  `C:\arsch\arsch.log` (at most 10 MB) and serves a status page at `http://127.0.0.1:8095/`.
+  Nothing to do: installed nodes switch at their next start. To stop a node, quit it from its icon
+  instead of closing its window ([windows.md](docs/windows.md#status-page-and-icon)).
+
+### Added
+
+- **Status page of a node** at `/` of its `statusAddr`: classes, running and waiting jobs, why they
+  wait, the budget in use, and on a Windows node the end of its log.
 
 ## 0.16.4 – 2026-12-18
 
