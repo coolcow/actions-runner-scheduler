@@ -89,25 +89,41 @@ func TestTheRunnerAndItsDaemonShareWorkAndExternals(t *testing.T) {
 	}
 }
 
-// Root in a job's container is the daemon's user outside: a rootless daemon runs as the
-// runner's user, so the job writes the runner's checkout and the runner removes what it wrote.
-func TestARootlessDaemonRunsAsTheRunnersUser(t *testing.T) {
+// The daemon keeps its own unprivileged user; the runner's user is mapped to itself in the job's
+// containers, so a container user of that uid (a devcontainer adopts the runner's uid) owns the
+// checkout, and root there may write it too.
+func TestARootlessDaemonKeepsItsOwnUser(t *testing.T) {
 	joined := strings.Join(DaemonArgs(runnerClass(t, ""), "img-1", Owner{UID: 1001, GID: 123}), " ")
-	for _, want := range []string{"--user 1001:123", "-e HOME=/home/rootless"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("missing %q in %s", want, joined)
-		}
+	if !strings.Contains(joined, "--user rootless") || strings.Contains(joined, "HOME=") {
+		t.Errorf("daemon user: %s", joined)
 	}
-	if strings.Contains(joined, "--user rootless") {
-		t.Errorf("still rootless' user: %s", joined)
-	}
-	// A runner that runs as root keeps the daemon's own unprivileged user: never root.
-	if joined := strings.Join(DaemonArgs(runnerClass(t, ""), "img-1", Owner{}), " "); !strings.Contains(joined, "--user rootless") {
-		t.Errorf("root runner: %s", joined)
+	// A runner of the rootless user's own uid: the daemon takes another one, never root.
+	joined = strings.Join(DaemonArgs(runnerClass(t, ""), "img-1", Owner{UID: 1000, GID: 1000}), " ")
+	if !strings.Contains(joined, "--user 1001:1001 -e HOME=/home/rootless") {
+		t.Errorf("runner of uid 1000: %s", joined)
 	}
 	// A privileged daemon is root anyway.
 	if joined := strings.Join(DaemonArgs(runnerClass(t, "privileged"), "img-1", Owner{UID: 1001, GID: 1001}), " "); strings.Contains(joined, "--user") {
 		t.Errorf("privileged: %s", joined)
+	}
+}
+
+func TestSubIDsMapTheRunnersIDToItself(t *testing.T) {
+	for _, c := range []struct {
+		id   int
+		want string
+	}{
+		{1001, "1000:100000:1000\n1000:1001:1\n1000:101001:64535\n"},
+		{1, "1000:1:1\n1000:100001:65535\n"},
+		{65536, "1000:100000:65535\n1000:65536:1\n"},
+		{70000, "1000:100000:65536\n1000:70000:1\n"},
+		{100500, "1000:200000:65536\n1000:100500:1\n"},
+		{0, "1000:100000:65536\n"},    // root's group: never mapped
+		{1000, "1000:100000:65536\n"}, // the daemon's own id is root inside already
+	} {
+		if got := subIDs(1000, c.id); got != c.want {
+			t.Errorf("%d: %q, want %q", c.id, got, c.want)
+		}
 	}
 }
 
@@ -128,9 +144,9 @@ func TestParseOwner(t *testing.T) {
 }
 
 // The start of a rootless runner with its daemon: volumes made by the runner's creation, the
-// runner's user read from it, the work volume given to that user, the daemon created as that
-// user with the files it needs for it, then started.
-func TestStartGivesTheDaemonTheRunnersUser(t *testing.T) {
+// runner's user read from it, the work volume given to that user, the daemon created with ranges
+// of ids that map the runner's ids to themselves, then started.
+func TestStartMapsTheRunnersUserIntoTheDaemon(t *testing.T) {
 	d, dir, calls := fakeDocker(t, `case "$1 $2" in
   "inspect --format"*) echo runner;;
   "cp img-1:/etc/passwd") cat "$DIR/runner-passwd.tar";;
@@ -154,11 +170,11 @@ esac`)
 	for _, c := range calls() {
 		f := strings.Fields(c)
 		verbs = append(verbs, f[0])
-		if f[0] == "create" && strings.Contains(c, "--name img-1-docker") && !strings.Contains(c, "--user 1001:123") {
-			t.Errorf("daemon not as the runner's user: %s", c)
+		if f[0] == "create" && strings.Contains(c, "--name img-1-docker") && !strings.Contains(c, "--user rootless") {
+			t.Errorf("daemon not as its own user: %s", c)
 		}
 	}
-	if !slices.Equal(verbs, []string{"create", "inspect", "cp", "cp", "create", "cp", "cp", "cp", "cp", "cp", "start", "exec", "start"}) {
+	if !slices.Equal(verbs, []string{"create", "inspect", "cp", "cp", "create", "cp", "start", "exec", "start"}) {
 		t.Fatalf("calls %v", calls())
 	}
 	// The runner's work volume belongs to the runner's user.
@@ -167,23 +183,19 @@ esac`)
 	if h := heads["home/runner/_work/"]; h == nil || h.Uid != 1001 || h.Gid != 123 {
 		t.Fatalf("runner's work dir %+v", heads)
 	}
-	// The daemon knows the user and has a home and a runtime directory it owns.
+	// The daemon keeps its user: its ranges of ids give the runner's ids to themselves.
 	b, _ = os.ReadFile(filepath.Join(dir, "in-img-1-docker.tar"))
-	heads, files := entries(t, b)
+	_, files := entries(t, b)
 	for name, want := range map[string]string{
-		"etc/passwd": "rootless:x:1000:1000::/home/rootless:/bin/sh\narsch-runner:x:1001:123:arsch runner:/home/rootless:/bin/sh\n",
-		"etc/group":  "rootless:x:1000:\narsch-runner:x:123:\n",
-		"etc/subuid": "rootless:100000:65536\n1001:100000:65536\n",
-		"etc/subgid": "rootless:100000:65536\n1001:100000:65536\n",
+		"etc/subuid": "1000:100000:1000\n1000:1001:1\n1000:101001:64535\n",
+		"etc/subgid": "1000:100000:122\n1000:123:1\n1000:100123:65413\n",
 	} {
-		if !strings.HasSuffix(files[name], want) {
-			t.Errorf("%s = %q, want it to end in %q", name, files[name], want)
+		if files[name] != want {
+			t.Errorf("%s = %q, want %q", name, files[name], want)
 		}
 	}
-	for _, dirName := range []string{"home/rootless/", "home/rootless/.local/share/docker/", "run/user/1001/"} {
-		if h := heads[dirName]; h == nil || h.Uid != 1001 || h.Gid != 123 || h.Typeflag != tar.TypeDir {
-			t.Errorf("%s: %+v", dirName, h)
-		}
+	if _, ok := files["etc/passwd"]; ok {
+		t.Error("passwd rewritten for the daemon's own user")
 	}
 }
 

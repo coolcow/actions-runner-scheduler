@@ -243,8 +243,8 @@ func (d Docker) runWithJIT(ctx context.Context, name, jitConfig string, args []s
 func DaemonName(runner string) string { return runner + "-docker" }
 
 // DaemonArgs are the arguments of `docker run` for the Docker daemon of one runner of a class
-// with runner.docker. owner is the runner's user (runnerOwner): a rootless daemon runs as that
-// user, unless it is root (workdir.go).
+// with runner.docker. owner is the runner's user (runnerOwner): a rootless daemon maps its ids
+// into the job's containers (workdir.go).
 //
 // The daemon listens only on 127.0.0.1 of its network, which the runner joins, without TLS: the
 // runner reaches it, other jobs and the node's other containers do not. Ports that jobs publish
@@ -271,9 +271,10 @@ func DaemonArgs(class config.Class, runner string, owner Owner) []string {
 		args = append(args, "--privileged")
 	} else {
 		user := []string{"--user", "rootless"}
-		if owner.UID > 0 {
-			// The runner's user, prepared in the container before it starts (prepareDaemonUser).
-			user = []string{"--user", strconv.Itoa(owner.UID) + ":" + strconv.Itoa(owner.GID), "-e", "HOME=/" + daemonHome}
+		if du := daemonUser(owner.UID); owner.UID > 0 && du != rootlessUID {
+			// Another unprivileged user, prepared in the container before it starts
+			// (prepareDaemonUser): the runner has the image's own.
+			user = []string{"--user", strconv.Itoa(du) + ":" + strconv.Itoa(du), "-e", "HOME=/" + daemonHome}
 		}
 		// Never root, whatever the image's tag: an image without this user does not start.
 		args = append(args, user...)
@@ -303,7 +304,7 @@ func (d Docker) startDaemon(ctx context.Context, class config.Class, runner stri
 		}
 	}
 	args := DaemonArgs(class, runner, owner)
-	// A daemon that runs as the runner's user needs files for it before it starts.
+	// A rootless daemon gets the ranges of ids for the runner's user before it starts.
 	prepare := class.Runner.Docker.Mode != config.DockerPrivileged && owner.UID > 0
 	if prepare {
 		args = append([]string{"create"}, args[2:]...)
