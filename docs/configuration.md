@@ -281,14 +281,20 @@ LAN from there: routers, admin pages, the other nodes. Keep such classes out of 
   start, in that namespace, without the right to change its routes. If the routes cannot be set
   or checked, the runner does not start. They live as long as the runner: nothing on the node
   to set up, and nothing to restore after a restart of the node or Docker. IPv6 is switched off
-  for these runners. Runners without a cache are on a Docker network of their own,
+  for these runners, link-local addresses included: the runner does not start while its
+  namespace has any IPv6 address but loopback. Runners without a cache are on a Docker network of their own,
   `arsch-internet`.
 - **With [Docker in a job](#docker-in-a-job):** the daemon is in the same namespace, so the
   job's containers are kept out too. Rootless only: a privileged daemon could change the routes.
 - **Not with:** `runner.kind` `process`, the preset `off` or `keepCapabilities` `NET_RAW` (a raw
   socket sends frames past the routes), `extraArgs` that touch the network (`--network`, `-p`,
   `--add-host`, `--dns` and the like) or add `NET_ADMIN`, `NET_RAW`, `SYS_ADMIN` or all
-  capabilities, or `--privileged`. The node refuses such a class.
+  capabilities, or `--privileged`, and mounts that could hand over the socket of the node's
+  container engine: `volumes`, `-v`, `--volume` or `--mount` of a `.sock` file or of `/`, `/run`,
+  `/var/run` or a directory in them, and `--volumes-from`. Through that socket a job could start a
+  container outside the block. The node refuses such a class. It cannot tell a socket elsewhere
+  inside a mounted directory (say a home directory with a rootless daemon's socket): mount only
+  what the jobs need.
 - **Limits:** the node's public address, and whatever you publish on the internet, is reached
   like any other internet host. Broadcast and multicast on the runner's own Docker network are
   not covered: a job can still send such a datagram to the node and the containers there

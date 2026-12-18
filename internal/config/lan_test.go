@@ -30,6 +30,17 @@ func TestLANBlockIsChecked(t *testing.T) {
 		{`{"image":"i","command":["run"],"hardening":{"lan":false,"sudo":true}}`, ""},
 		{`{"image":"i","command":["run"],"hardening":{"lan":false},"docker":{"mode":"privileged","image":"docker:29-dind","cpus":1,"memoryMB":1024}}`, "privileged"},
 		{`{"image":"i","command":["run"],"hardening":{"lan":false},"docker":{"mode":"rootless","image":"docker:29-dind-rootless","cpus":1,"memoryMB":1024}}`, ""},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"volumes":["/var/run/docker.sock:/var/run/docker.sock"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"volumes":["/run:/host-run:ro"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"volumes":["/:/host"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"volumes":["/run/user/1000/docker.sock:/d.sock"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"volumes":["/srv/agent/podman.sock:/p.sock"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"extraArgs":["-v","/var/run/docker.sock:/var/run/docker.sock"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"extraArgs":["--volume=/var/run:/x"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"extraArgs":["--mount","type=bind,source=/run/docker.sock,target=/d"]}`, "Docker socket"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"extraArgs":["--volumes-from","other"]}`, "--volumes-from"},
+		{`{"image":"i","command":["run"],"hardening":{"lan":false},"volumes":["pnpm-store:/pnpm","/srv/cache/ww:/cache"]}`, ""},
+		{`{"image":"i","command":["run"],"volumes":["/var/run/docker.sock:/var/run/docker.sock"]}`, ""},
 	} {
 		err := parseClassRunner(c.runner)
 		if c.want == "" {

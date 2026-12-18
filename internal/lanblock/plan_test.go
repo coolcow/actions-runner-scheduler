@@ -138,3 +138,20 @@ func TestTheGatewayStaysANextHopButNoDestination(t *testing.T) {
 		t.Errorf("an allowed gateway needs no guard: %v", g)
 	}
 }
+
+func TestIPv6LinkLocalCountsAsLeft(t *testing.T) {
+	for _, c := range []struct {
+		ip   string
+		left bool
+	}{
+		{"fe80::42:acff:fe11:2", true},
+		{"2001:db8::1", true},
+		{"fd00::5", true},
+		{"::1", false},
+		{"172.17.0.2", false},
+	} {
+		if got := IPv6Left(net.ParseIP(c.ip)); got != c.left {
+			t.Errorf("%s: %v, want %v", c.ip, got, c.left)
+		}
+	}
+}

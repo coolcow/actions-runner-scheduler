@@ -4,6 +4,16 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- **Internet only (`lan`: `false`):** a class with it can no longer mount the node's Docker
+  socket, or `/`, `/run`, `/var/run`, another `.sock` file or `--volumes-from`: a job could
+  have started a container outside the block. Nodes refuse such a class, so check yours before
+  updating. The runner also does not start any more while its namespace has an IPv6 link-local
+  address; IPv6 is now off for interfaces made later too.
+
 ## 0.16.4 – 2026-12-18
 
 ### Fixed

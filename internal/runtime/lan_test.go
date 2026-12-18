@@ -62,7 +62,7 @@ func TestARunnerWithoutLANStartsInItsHoldersNamespace(t *testing.T) {
 	}
 	holder := all[3]
 	for _, want := range []string{"run -d --rm --name deps-1-net", "--label " + DaemonLabel + "=deps-1", "--network arsch-internet",
-		"--sysctl net.ipv6.conf.all.disable_ipv6=1", "--cap-drop ALL", "--read-only", "--entrypoint " + Binary + " sha256:self -hold"} {
+		"--sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1", "--cap-drop ALL", "--read-only", "--entrypoint " + Binary + " sha256:self -hold"} {
 		if !strings.Contains(holder, want) {
 			t.Errorf("missing %q in holder %s", want, holder)
 		}

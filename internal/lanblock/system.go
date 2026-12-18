@@ -13,7 +13,8 @@ import (
 )
 
 // Interfaces lists the IPv4 addresses of this network namespace, and says whether any interface
-// has an IPv6 address other than link-local (IPv6 is meant to be off).
+// has an IPv6 address other than loopback (IPv6 is meant to be off: a link-local fe80:: address
+// would reach the neighbours on the runner's network, which the routes do not cover).
 func Interfaces() (ifaces []Iface, ipv6 bool, err error) {
 	list, err := net.Interfaces()
 	if err != nil {
@@ -31,12 +32,18 @@ func Interfaces() (ifaces []Iface, ipv6 bool, err error) {
 			}
 			if n.IP.To4() != nil {
 				ifaces = append(ifaces, Iface{Index: i.Index, Addr: n})
-			} else if !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+			} else if IPv6Left(n.IP) {
 				ipv6 = true
 			}
 		}
 	}
 	return ifaces, ipv6, nil
+}
+
+// IPv6Left says whether an IPv6 address of the namespace leaves the block open: any but loopback,
+// link-local included.
+func IPv6Left(ip net.IP) bool {
+	return ip.To4() == nil && !ip.IsLoopback()
 }
 
 // DefaultGateway reads the IPv4 default route of this namespace from /proc/net/route.
@@ -104,7 +111,7 @@ func Block(allow []*net.IPNet) ([]Route, error) {
 		return nil, err
 	}
 	if ipv6 {
-		return nil, errors.New("the namespace has IPv6, which this block does not cover (run the container with net.ipv6.conf.all.disable_ipv6=1)")
+		return nil, errors.New("the namespace has IPv6, which this block does not cover (run the container with net.ipv6.conf.all.disable_ipv6=1 and net.ipv6.conf.default.disable_ipv6=1)")
 	}
 	gw, idx, err := DefaultGateway()
 	if err != nil {
