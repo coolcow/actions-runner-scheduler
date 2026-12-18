@@ -82,7 +82,10 @@ func halves(n *net.IPNet) []*net.IPNet {
 //     when it lies in that interface's network (the scheduler on the cache's network), otherwise
 //     through the default gateway.
 //
-// The default route stays: the gateway is only the next hop there, never a destination.
+// The default route stays. Its gateway, the node, is the one address of the own networks that
+// keeps a route: the kernel looks it up for its own needs (answering the gateway's ARP, the reverse
+// path of what it sends), and a refused gateway made the internet fail now and then. Rules
+// refuse it as the destination of the job's traffic instead (Guards, ProtocolsGuarded).
 func Plan(ifaces []Iface, gateway net.IP, gatewayIndex int, allow []*net.IPNet) ([]Route, error) {
 	var routes []Route
 	coveredByAllow := func(n *net.IPNet) bool {
@@ -106,6 +109,11 @@ func Plan(ifaces []Iface, gateway net.IP, gatewayIndex int, allow []*net.IPNet) 
 				routes = append(routes, Route{Dst: h, Prohibit: true})
 			}
 		}
+	}
+	// The gateways keep a route: rules refuse them as a destination (Guards).
+	for _, g := range Guards(ifaces, gateway, allow) {
+		at := slices.IndexFunc(own, func(i Iface) bool { return i.Addr.Contains(g) })
+		routes = append(routes, Route{Dst: &net.IPNet{IP: g, Mask: net.CIDRMask(32, 32)}, Index: own[at].Index})
 	}
 	for _, a := range allow {
 		a = &net.IPNet{IP: a.IP.To4().Mask(a.Mask), Mask: a.Mask}
@@ -132,6 +140,34 @@ func Plan(ifaces []Iface, gateway net.IP, gatewayIndex int, allow []*net.IPNet) 
 		return prefix(x.Dst) - prefix(y.Dst)
 	})
 	return slices.CompactFunc(routes, func(x, y Route) bool { return x.Dst.String() == y.Dst.String() }), nil
+}
+
+// ProtocolsGuarded are the IP protocols whose packets to a guarded gateway the rules refuse:
+// everything a job can send without raw sockets (NET_RAW is dropped for these classes).
+var ProtocolsGuarded = []uint8{1 /* ICMP (ping sockets) */, 6 /* TCP */, 17 /* UDP */, 33 /* DCCP */, 132 /* SCTP */, 136 /* UDP-Lite */}
+
+// Guards are the gateways of the namespace's own networks that are not allowed: the default
+// gateway, and the first address of every other own network, where Docker puts the node.
+func Guards(ifaces []Iface, gateway net.IP, allow []*net.IPNet) []net.IP {
+	var out []net.IP
+	for _, i := range ifaces {
+		ip := i.Addr.IP.To4()
+		if ip == nil || ip.IsLoopback() || prefix(i.Addr) >= 31 {
+			continue
+		}
+		subnet := &net.IPNet{IP: ip.Mask(i.Addr.Mask), Mask: i.Addr.Mask}
+		g := slices.Clone(subnet.IP)
+		g[3]++
+		if gw := gateway.To4(); gw != nil && subnet.Contains(gw) {
+			g = gw
+		}
+		if g.Equal(ip) || slices.ContainsFunc(allow, func(a *net.IPNet) bool { return a.Contains(g) }) ||
+			slices.ContainsFunc(out, g.Equal) {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 // Probes are the addresses that tell whether the routes hold: each blocked range, each own

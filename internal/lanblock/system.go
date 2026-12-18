@@ -114,7 +114,7 @@ func Block(allow []*net.IPNet) ([]Route, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := Apply(routes); err != nil {
+	if err := Apply(routes, Guards(ifaces, gw, allow)); err != nil {
 		return nil, err
 	}
 	refused, open := Probes(ifaces, allow)
