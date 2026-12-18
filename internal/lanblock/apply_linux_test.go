@@ -20,18 +20,29 @@ func TestApplyInANewNamespace(t *testing.T) {
 			return
 		}
 		routes := []Route{{Dst: cidr("192.168.0.0/16"), Prohibit: true}, {Dst: cidr("10.0.0.0/8"), Prohibit: true}}
-		if err := Apply(routes); err != nil {
+		guards := []net.IP{net.ParseIP("10.9.9.9").To4()}
+		if err := Apply(routes, guards); err != nil {
 			done <- err
 			return
 		}
-		// Again: routes that exist are no error.
-		if err := Apply(routes); err != nil {
+		// Again: routes and rules that exist are no error.
+		if err := Apply(routes, guards); err != nil {
 			done <- err
 			return
 		}
 		_, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.ParseIP("192.168.1.1"), Port: 9})
 		if !errors.Is(err, syscall.EACCES) {
 			done <- errors.New("192.168.1.1 not refused: " + errString(err))
+			return
+		}
+		// 10.9.9.9 is refused by its rule before the routes; 10.0.0.0/8 is refused anyway, so
+		// check the rule alone with an address no route refuses.
+		if err := Apply(nil, []net.IP{net.ParseIP("203.0.113.9").To4()}); err != nil {
+			done <- err
+			return
+		}
+		if _, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.ParseIP("203.0.113.9"), Port: 9}); !errors.Is(err, syscall.EACCES) {
+			done <- errors.New("203.0.113.9 not refused by its rule: " + errString(err))
 			return
 		}
 		done <- Verify([]net.IP{net.ParseIP("10.1.2.3"), net.ParseIP("192.168.5.5")}, nil)

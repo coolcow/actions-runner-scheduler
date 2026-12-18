@@ -38,7 +38,7 @@ func TestPlanRefusesTheLANAndTheOwnNetwork(t *testing.T) {
 		}
 	}
 	for _, r := range got {
-		if strings.HasPrefix(r, "prohibit 127.") || !strings.HasPrefix(r, "prohibit") {
+		if strings.HasPrefix(r, "prohibit 127.") || !strings.HasPrefix(r, "prohibit") && r != "172.18.0.1/32 dev #2" {
 			t.Errorf("unexpected %q", r)
 		}
 	}
@@ -115,5 +115,26 @@ func TestPlanAllowedHalfOfOwnNetwork(t *testing.T) {
 	got := strs(routes)
 	if slices.Contains(got, "prohibit 172.20.3.0/25") || !slices.Contains(got, "172.20.3.0/25 dev #3") || !slices.Contains(got, "prohibit 172.20.3.128/25") {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestTheGatewayStaysANextHopButNoDestination(t *testing.T) {
+	ifaces := []Iface{{Index: 2, Addr: cidr("172.18.0.5/16")}}
+	routes, err := Plan(ifaces, net.ParseIP("172.18.0.1"), 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The kernel checks its own lookups of the gateway (ARP, reverse path) against the routes:
+	// a refused gateway makes the default route fail now and then. So the gateway keeps a
+	// route, and rules refuse it as a destination of real traffic.
+	if got := strs(routes); !slices.Contains(got, "172.18.0.1/32 dev #2") {
+		t.Errorf("no route to the gateway in %v", got)
+	}
+	g := Guards(ifaces, net.ParseIP("172.18.0.1"), nil)
+	if len(g) != 1 || !g[0].Equal(net.ParseIP("172.18.0.1")) {
+		t.Errorf("guards %v", g)
+	}
+	if g := Guards(ifaces, net.ParseIP("172.18.0.1"), []*net.IPNet{cidr("172.18.0.1/32")}); len(g) != 0 {
+		t.Errorf("an allowed gateway needs no guard: %v", g)
 	}
 }

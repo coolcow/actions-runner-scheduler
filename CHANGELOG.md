@@ -4,6 +4,16 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- **Internet only lost the internet now and then:** the block refused the node's address on the
+  runner's own Docker network, which is also the gateway to the internet; the kernel checks its
+  own lookups of the gateway against the routes, and connections failed at random. The gateway now
+  keeps its route, and rules refuse it as the destination of a job's traffic (TCP, UDP, ICMP and
+  the like). Update the nodes before you set `"lan": false` again.
+
 ## 0.16.1 – 2026-12-18
 
 ### Fixed

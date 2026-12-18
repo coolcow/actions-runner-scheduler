@@ -4,13 +4,15 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"net"
 	"syscall"
 	"unsafe"
 )
 
 // Apply adds the routes to the main table of this process's network namespace through
-// rtnetlink (needs NET_ADMIN there). A route that exists already is no error.
-func Apply(routes []Route) error {
+// rtnetlink (needs NET_ADMIN there), and for every guarded address a rule per protocol that
+// refuses packets to it (ProtocolsGuarded). A route or rule that exists already is no error.
+func Apply(routes []Route, guards []net.IP) error {
 	fd, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, syscall.NETLINK_ROUTE)
 	if err != nil {
 		return fmt.Errorf("netlink: %w", err)
@@ -19,12 +21,54 @@ func Apply(routes []Route) error {
 	if err := syscall.Bind(fd, &syscall.SockaddrNetlink{Family: syscall.AF_NETLINK}); err != nil {
 		return fmt.Errorf("netlink: %w", err)
 	}
-	for i, r := range routes {
-		if err := request(fd, uint32(i+1), routeMessage(r, uint32(i+1))); err != nil && !errors.Is(err, syscall.EEXIST) {
+	seq := uint32(0)
+	for _, r := range routes {
+		seq++
+		if err := request(fd, seq, routeMessage(r, seq)); err != nil && !errors.Is(err, syscall.EEXIST) {
 			return fmt.Errorf("route %s: %w", r, err)
 		}
 	}
+	for _, g := range guards {
+		for _, proto := range ProtocolsGuarded {
+			seq++
+			if err := request(fd, seq, ruleMessage(g, proto, seq)); err != nil && !errors.Is(err, syscall.EEXIST) {
+				return fmt.Errorf("rule prohibit to %s ipproto %d: %w", g, proto, err)
+			}
+		}
+	}
 	return nil
+}
+
+// Netlink values of fib rules (linux/fib_rules.h), which package syscall leaves out.
+const (
+	fraDst         = 1
+	fraPriority    = 6
+	fraIPProto     = 22
+	frActProhibit  = 8
+	sizeofRuleHdr  = 12
+	rulePriority   = 100
+	rtmNewRuleType = syscall.RTM_NEWRULE
+)
+
+// ruleMessage is the RTM_NEWRULE request that refuses packets of one IP protocol to an address,
+// ahead of the main table (priority 100). The kernel's own lookups name no protocol and pass.
+func ruleMessage(dst net.IP, proto uint8, seq uint32) []byte {
+	hdr := make([]byte, sizeofRuleHdr)
+	hdr[0] = syscall.AF_INET
+	hdr[1] = 32            // dst_len
+	hdr[7] = frActProhibit // action
+	prio := make([]byte, 4)
+	binary.NativeEndian.PutUint32(prio, rulePriority)
+	body := append(hdr, attr(fraDst, dst.To4())...)
+	body = append(body, attr(fraPriority, prio)...)
+	body = append(body, attr(fraIPProto, []byte{proto})...)
+	msg := make([]byte, syscall.NLMSG_HDRLEN, syscall.NLMSG_HDRLEN+len(body))
+	msg = append(msg, body...)
+	binary.NativeEndian.PutUint32(msg[0:4], uint32(len(msg)))
+	binary.NativeEndian.PutUint16(msg[4:6], rtmNewRuleType)
+	binary.NativeEndian.PutUint16(msg[6:8], syscall.NLM_F_REQUEST|syscall.NLM_F_ACK|syscall.NLM_F_CREATE|syscall.NLM_F_EXCL)
+	binary.NativeEndian.PutUint32(msg[8:12], seq)
+	return msg
 }
 
 func attr(typ uint16, data []byte) []byte {
