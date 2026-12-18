@@ -4,7 +4,7 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
-## 0.16.2 – 2026-12-18
+## 0.16.3 – 2026-12-18
 
 ### Fixed
 
@@ -13,6 +13,10 @@ What changed for people who run the scheduler. The format follows
   its daemon now share `_work` and `externals` (two volumes per runner that go with it), and a
   rootless daemon runs as the runner's user, so the job's container can write the checkout.
   Nothing to set; the runner's command must be an absolute path (`/home/runner/run.sh`).
+
+## 0.16.2 – 2026-12-18
+
+### Fixed
 
 - **Internet only lost the internet now and then:** the block refused the node's address on the
   runner's own Docker network, which is also the gateway to the internet; the kernel checks its
