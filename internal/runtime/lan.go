@@ -37,14 +37,16 @@ func (d Docker) holderNetwork(class config.Class) (network, scheduler string) {
 
 // HolderArgs are the `docker run` arguments of the holder of a runner's network namespace. It
 // carries DaemonLabel, so it goes with the runner like its Docker daemon (RemoveOrphanDaemons,
-// RemoveLeftovers) and counts with its class. IPv6 is switched off where the kernel has it: the
-// routes cover IPv4 (the helper refuses a namespace with IPv6 left).
+// RemoveLeftovers) and counts with its class. IPv6 is switched off where the kernel has it, for
+// the interfaces there are and any made later: the routes cover IPv4 (the helper refuses a
+// namespace with an IPv6 address left, link-local fe80:: included).
 func HolderArgs(image, network, runner string, ipv6 bool) []string {
 	args := []string{"run", "-d", "--rm", "--name", HolderName(runner),
 		"--label", DaemonLabel + "=" + runner,
 		"--network", network}
 	if ipv6 {
-		args = append(args, "--sysctl", "net.ipv6.conf.all.disable_ipv6=1")
+		args = append(args, "--sysctl", "net.ipv6.conf.all.disable_ipv6=1",
+			"--sysctl", "net.ipv6.conf.default.disable_ipv6=1")
 	}
 	return append(args, "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
 		"--pids-limit", "32", "--memory", "64m", "--memory-swap", "64m",

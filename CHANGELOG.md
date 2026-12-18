@@ -13,6 +13,14 @@ What changed for people who run the scheduler. The format follows
   coordinator keeps its configuration, else *Open in the overview* in the job flow. The status
   page itself still changes nothing. Nothing to do.
 
+### Fixed
+
+- **Internet only (`lan`: `false`):** a class with it can no longer mount the node's Docker
+  socket, or `/`, `/run`, `/var/run`, another `.sock` file or `--volumes-from`: a job could
+  have started a container outside the block. Nodes refuse such a class, so check yours before
+  updating. The runner also does not start any more while its namespace has an IPv6 link-local
+  address; IPv6 is now off for interfaces made later too.
+
 ## 0.17.1 – 2026-12-18
 
 ### Changed
