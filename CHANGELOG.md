@@ -4,6 +4,15 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **A node's status page leads to the overview:** a node that reports to an overview shows a
+  button there that opens this node in it: *Edit in the overview* at the node's settings when the
+  coordinator keeps its configuration, else *Open in the overview* in the job flow. The status
+  page itself still changes nothing. Nothing to do.
+
 ## 0.17.1 – 2026-12-18
 
 ### Changed
