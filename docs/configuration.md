@@ -239,6 +239,13 @@ and goes with it:
   So `runner.memory` is left out, and `extraArgs` cannot change the runner's network (`-p`,
   `--add-host`, `--dns` and the like): it shares the daemon's. The external load does not count
   the daemons.
+- **Jobs in containers.** A job with `container:` or `services:` asks the daemon to mount the
+  runner's work directory and externals. The runner and its daemon therefore share both, in two
+  volumes per runner (`<runner>-work`, `<runner>-externals`) at the same paths: the `_work` and
+  `externals` directories beside the runner's command (`/home/runner/run.sh`: `/home/runner`). A
+  rootless daemon runs as the runner's user (read from its image), so root in a job's container
+  is that user outside and can write what the runner checked out; a runner that runs as root
+  keeps the image's own unprivileged user. The volumes go with the runner like the daemon.
 - **Faster pulls:** each job starts with an empty daemon. A registry mirror in the node's Docker
   (`registry-mirrors` in `daemon.json`) does not reach it; the node's [image cache](#image-cache)
   does.

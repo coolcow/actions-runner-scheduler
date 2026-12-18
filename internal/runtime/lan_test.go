@@ -92,7 +92,7 @@ func TestARunnerWithoutLANReachesTheCacheThroughItsHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := calls()
-	if got := strings.Join(verbsOf(all), " "); got != "create run run run exec start" {
+	if got := strings.Join(verbsOf(all), " "); got != "create run run inspect run exec start" {
 		t.Fatalf("calls %v", all)
 	}
 	runner := all[0]

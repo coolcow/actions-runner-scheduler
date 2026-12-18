@@ -38,7 +38,7 @@ func TestTheRunnerJoinsTheNetworkOfItsDaemon(t *testing.T) {
 }
 
 func TestARootlessDaemonIsNotPrivileged(t *testing.T) {
-	args := DaemonArgs(dockerClass(t, ""), "img-build-1-ab12")
+	args := DaemonArgs(dockerClass(t, ""), "img-build-1-ab12", Owner{})
 	joined := strings.Join(args, " ")
 	if slices.Contains(args, "--privileged") {
 		t.Fatalf("rootless daemon privileged: %s", joined)
@@ -58,7 +58,7 @@ func TestARootlessDaemonIsNotPrivileged(t *testing.T) {
 }
 
 func TestAPrivilegedDaemonRunsDockersRootImage(t *testing.T) {
-	joined := strings.Join(DaemonArgs(dockerClass(t, "privileged"), "n"), " ")
+	joined := strings.Join(DaemonArgs(dockerClass(t, "privileged"), "n", Owner{}), " ")
 	if !strings.Contains(joined, "--privileged") || !strings.Contains(joined, " docker:dind dockerd ") || strings.Contains(joined, "seccomp") || strings.Contains(joined, "--user") {
 		t.Fatal(joined)
 	}
@@ -82,10 +82,10 @@ esac`)
 		}
 		verbs = append(verbs, strings.Fields(c)[0])
 	}
-	if !slices.Equal(verbs, []string{"create", "run", "exec", "exec", "start"}) {
+	if !slices.Equal(verbs, []string{"create", "inspect", "run", "exec", "exec", "start"}) {
 		t.Fatalf("calls %v", calls())
 	}
-	if c := calls()[4]; c != "start img-1" {
+	if c := calls()[5]; c != "start img-1" {
 		t.Fatalf("last call %q", c)
 	}
 }
@@ -117,7 +117,8 @@ func TestRemoveTakesTheDaemonAndItsVolumesAlong(t *testing.T) {
 	if err := d.Remove(context.Background(), "check-1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := calls(); !slices.Equal(got, []string{"rm -f -v check-1", "rm -f -v check-1-docker", "rm -f check-1-net"}) {
+	if got := calls(); !slices.Equal(got, []string{"rm -f -v check-1", "rm -f -v check-1-docker", "rm -f check-1-net",
+		"volume rm -f check-1-work check-1-externals"}) {
 		t.Fatalf("calls %v", got)
 	}
 }
@@ -160,7 +161,7 @@ func TestTheDaemonPullsThroughTheNodesImageCache(t *testing.T) {
 	if err := d.Start(context.Background(), dockerClass(t, ""), "img-1", "jit"); err != nil {
 		t.Fatal(err)
 	}
-	run := calls()[1]
+	run := calls()[2] // after the runner's user (inspect)
 	// A class without actionsCache gets the image cache's own network, not the Actions cache's.
 	for _, want := range []string{"run -d --network arsch-images --rm --name img-1-docker",
 		"dockerd --host=tcp://127.0.0.1:2375 --tls=false --ip=127.0.0.1 --registry-mirror=http://arsch-images:8097"} {
