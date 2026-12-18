@@ -65,6 +65,10 @@ _Avoid_: pool, standby runner, min runners
 **Hardening**:
 How much a job may do inside its **Runner**, chosen per **Class** by a preset (`standard`, `strict`, `off`).
 
+**Internet only**:
+A **Class** whose **Runners** reach the internet and the node's caches but not the LAN (`"lan": false`); a holder container keeps each such runner's network namespace, with routes that refuse private addresses.
+_Avoid_: LAN firewall, egress filter
+
 **Host access**:
 What a **Class** has when it reaches into its **Node** (volumes, devices, extra `docker run` flags, a privileged **Job daemon**); such a class runs only where the node itself allows it.
 

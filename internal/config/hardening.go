@@ -26,6 +26,11 @@ type Hardening struct {
 	KeepCapabilities []string `json:"keepCapabilities,omitempty"`
 	// DropCapabilities are capabilities this class drops beyond the preset.
 	DropCapabilities []string `json:"dropCapabilities,omitempty"`
+	// LANAccess false ("lan": false) keeps the runners out of the LAN: the internet, the node's caches and LANAllow
+	// stay reachable, no other private address (lan.go). No preset changes it; nil is true.
+	LANAccess *bool `json:"lan,omitempty"`
+	// LANAllow are IPv4 addresses or networks a class with LAN false may still reach.
+	LANAllow []string `json:"lanAllow,omitempty"`
 }
 
 // The presets.
@@ -111,8 +116,13 @@ func (r Runner) HardeningArgs() []string {
 }
 
 // HardeningSummary says in a few words how the class is hardened, for the page and the API:
-// the preset, and every switch that departs from it.
+// the preset, every switch that departs from it, and whether the LAN is blocked.
 func (r Runner) HardeningSummary() string {
+	return r.presetSummary() + r.lanSummary()
+}
+
+// presetSummary is the preset and the switches that depart from it.
+func (r Runner) presetSummary() string {
 	h := r.Hardening
 	s := h.preset()
 	if h == nil {

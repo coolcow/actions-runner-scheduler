@@ -122,8 +122,18 @@ func main() {
 	flag.Var(&migrateMaps, "map", "with -migrate: move jobs that ask for exactly these labels to others, from=to, such as ubuntu-latest=self-hosted,linux,check (repeatable)")
 	openPR := flag.Bool("open-pr", false, "with -migrate: open a pull request with the change in each repository (the token needs contents, pull requests and workflows: write)")
 	health := flag.Bool("health", false, "ask the scheduler that runs with this -config whether its scheduling loop is alive, and exit 0 or 1 (container health check)")
+	hold := flag.Bool("hold", false, "keep a network namespace for a runner without LAN until stopped (started by the scheduler)")
+	blockLAN := flag.Bool("block-lan", false, "keep this network namespace out of the LAN, check it and exit (started by the scheduler with NET_ADMIN)")
+	lanAllow := flag.String("lan-allow", "", "with -block-lan: addresses, networks or names (resolved here) still reachable, comma-separated")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	if *hold {
+		holdNamespace()
+		return
+	}
+	if *blockLAN {
+		os.Exit(runBlockLAN(*lanAllow))
+	}
 	if *probe != "" {
 		os.Exit(probeURL(*probe))
 	}

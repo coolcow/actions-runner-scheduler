@@ -467,6 +467,7 @@ func (h *Host) validate() error {
 			errs = append(errs, fmt.Errorf("%s: runner.cpus must not be negative", at))
 		}
 		errs = append(errs, c.Runner.Hardening.validate(at)...)
+		errs = append(errs, c.Runner.validateLAN(at)...)
 		errs = append(errs, c.Runner.validateDocker(at, c.MemoryMB, c.CPUs())...)
 	}
 	return errors.Join(errs...)

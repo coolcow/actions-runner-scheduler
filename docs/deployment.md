@@ -118,7 +118,9 @@ node (T3).
 - **Hardening stays on:** the preset `standard` is the default; `strict` for code you trust
   less. If a job needs `sudo` or `ping`, switch on just that (`"hardening": {"sudo": true}`),
   or better, put what the job installs into the runner image (T1).
-- **Runners out of the LAN:** `ALLOW="<your DNS>" runner-firewall.sh apply` on every node
+- **Runners out of the LAN:** `"hardening": {"lan": false}` per class
+  ([Internet only](configuration.md#internet-only)), or for a whole node
+  `ALLOW="<your DNS>" runner-firewall.sh apply`
   ([maintenance](../examples/deploy/maintenance/runner-firewall.sh)), after a reboot too (T1).
 - **Caches per repository and trust level,** each with a size limit (T4, T19).
 - **Pin images:** the scheduler's in your compose files (`TAG` to a release), the runners' in the
@@ -159,8 +161,8 @@ Network
 - [ ] The coordinator publishes no port, or only to the overview's address (allowlist or
       firewall) and over HTTPS or a VPN.
 - [ ] Every node's `report.url` is `https://…`, unless the overview runs on the same node.
-- [ ] Runner containers cannot reach your LAN's admin interfaces (segment, or
-      `runner-firewall.sh apply` with only DNS and what the jobs need allowed).
+- [ ] Runner containers cannot reach your LAN's admin interfaces (segment, `"lan": false` per
+      class, or `runner-firewall.sh apply` with only DNS and what the jobs need allowed).
 - [ ] Without a login: `updates`, `pageOverrides` and `pageConfig` are off.
 
 Secrets

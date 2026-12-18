@@ -1089,7 +1089,7 @@ function classTable(classes) {
       el("td", { class: "num" + (c.waiting ? " warn" : "") }, String(c.waiting || 0)),
       el("td", { class: "num" }, prioText(c)),
       el("td", {}, c.coordinated ? "coordinator" : "GitHub"),
-      el("td", c.hardening && c.hardening !== "standard" ? { class: "warn", title: "departs from the preset standard" } : {}, el("span", {}, c.hardening || "—",
+      el("td", c.hardening && c.hardening.replace(/, no LAN.*$/, "") !== "standard" ? { class: "warn", title: "departs from the preset standard" } : {}, el("span", {}, c.hardening || "—",
         c.docker ? el("span", { class: c.docker === "privileged" ? "warn" : "small", title: c.docker === "privileged" ? "the job's Docker daemon is root on the node" : "every runner has a Docker daemon of its own" }, " · own Docker, " + c.docker) : "")),
       el("td", { class: "sm2" + (c.offline ? " bad" : "") }, c.offline ? "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "") : reason(c) || (c.busy ? "running" : "idle") + warmText(c)))))));
 }
@@ -1319,6 +1319,19 @@ function hardeningField(c, onchange) {
   };
   return el("label", {}, "Hardening", sel, el("span", { class: "hint2" }, "what a job may do in its container"));
 }
+// Internet only ("lan": false in runner.hardening); lanAllow stays in the JSON and goes with it.
+function lanField(c, onchange) {
+  const box = el("input", { type: "checkbox" });
+  box.checked = !!(c.runner && c.runner.hardening && c.runner.hardening["lan"] === false);
+  box.onchange = () => {
+    c.runner = c.runner || {};
+    const h = { ...(c.runner.hardening || {}) };
+    if (box.checked) h["lan"] = false; else { delete h["lan"]; delete h.lanAllow; }
+    if (Object.keys(h).length) c.runner.hardening = h; else delete c.runner.hardening;
+    onchange();
+  };
+  return el("label", { class: "chk", title: "no private address, not the node, not other containers; the node's caches and runner.hardening.lanAllow stay reachable" }, box, " internet only, no LAN");
+}
 // The Docker daemon of a class's runners as one choice (runner.docker); its other keys stay.
 const dockerChoices = [["", "none"], ["rootless", "rootless"], ["privileged", "privileged (host access)"]];
 function dockerField(c, onchange) {
@@ -1389,6 +1402,7 @@ function classForm(c, all, changed) {
       f("actionsCache", "Actions cache on the node, where it has one", { kind: "bool" }),
       kindField(c, check),
       hardeningField(c, check),
+      lanField(c, check),
       dockerField(c, check)),
     el("details", {}, el("summary", {}, "More: start, environment, aging, needs"),
       el("div", { class: "grid4" },

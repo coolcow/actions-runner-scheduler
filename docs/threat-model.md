@@ -55,8 +55,10 @@ Configuration:
 - Keep the hardening preset `standard` (the default), or `strict` for code you trust less;
   depart from it only per switch (`sudo`, `keepCapabilities`), and only where a job needs it.
   The job flow with that node chosen marks every departure.
-- [`runner-firewall.sh`](../examples/deploy/maintenance/runner-firewall.sh) keeps the runners
-  out of your LAN, with the addresses you allow (DNS, a registry).
+- Keep classes that run code from dependency updates or anything else you trust less out of
+  the LAN: `"hardening": {"lan": false}` ([Internet only](configuration.md#internet-only)).
+  [`runner-firewall.sh`](../examples/deploy/maintenance/runner-firewall.sh) does the same for a
+  whole node, with the addresses you allow (DNS, a registry).
 
 The software:
 - Every runner is a new container that is removed when its job ends (`docker run --rm`), so

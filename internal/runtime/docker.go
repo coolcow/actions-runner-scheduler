@@ -24,8 +24,9 @@ const Label = "arsch.class"
 // an upgrade leaves their busy runners alone.
 var legacyLabels = []string{"actions-runner-scheduler.class", "self-hosted-runner-scheduler.class", "runner-manager.class"}
 
-// DaemonLabel marks the Docker daemon container of a runner of a class with runner.docker; the
-// value is the runner's name. Such a container is no runner: Running leaves it out.
+// DaemonLabel marks the Docker daemon container of a runner of a class with runner.docker, and
+// the holder of the network namespace of a runner without LAN (lan.go); the value is the runner's
+// name. Such a container is no runner: Running leaves it out, and it goes with its runner.
 const DaemonLabel = "arsch.docker-of"
 
 // DockerHost is where a job finds its own Docker daemon: the runner shares the daemon container's
@@ -61,6 +62,9 @@ type Docker struct {
 	// Mirror, when set, is the node's image cache, which the Docker daemons of classes with
 	// runner.docker pull Docker Hub's images through (WithMirror).
 	Mirror *Mirror
+	// SelfImage is the scheduler's own image, for the holder of the network namespace of a
+	// runner without LAN (lan.go); empty: the image of the container the scheduler runs in.
+	SelfImage string
 }
 
 func (d Docker) bin() string {
@@ -164,8 +168,15 @@ func containerArgs(class config.Class, name string) []string {
 	if r.GPUs != "" {
 		args = append(args, "--gpus", r.GPUs)
 	}
+	switch {
+	case r.BlocksLAN():
+		// The namespace without LAN; a Docker daemon of the runner is there too (DaemonArgs).
+		args = append(args, "--network", "container:"+HolderName(name))
+	case r.Docker != nil:
+		args = append(args, "--network", "container:"+DaemonName(name))
+	}
 	if r.Docker != nil {
-		args = append(args, "--network", "container:"+DaemonName(name), "-e", "DOCKER_HOST="+DockerHost)
+		args = append(args, "-e", "DOCKER_HOST="+DockerHost)
 	}
 	// Before extraArgs, so that a class with host access can still decide otherwise.
 	args = append(args, r.HardeningArgs()...)
@@ -181,14 +192,24 @@ func containerArgs(class config.Class, name string) []string {
 // pulls its image), then the daemon is started and asked until it answers, then the runner is
 // started in the daemon's network. Created before the daemon, the runner always exists while its
 // daemon does, so RemoveOrphanDaemons never takes the daemon of a start under way.
+//
+// A class without LAN gets the holder of its network namespace the same way, before the daemon
+// (lan.go): created runner, holder with the routes in place, daemon, runner.
 func (d Docker) Start(ctx context.Context, class config.Class, name, jitConfig string) error {
-	if class.Runner.Docker == nil {
+	lan := class.Runner.BlocksLAN()
+	if class.Runner.Docker == nil && !lan {
 		return d.runWithJIT(ctx, name, jitConfig, d.withCache(RunArgs(class, name), class))
 	}
 	if err := d.runWithJIT(ctx, name, jitConfig, d.withCache(append([]string{"create"}, containerArgs(class, name)...), class)); err != nil {
 		return err
 	}
-	err := d.startDaemon(ctx, class, name)
+	var err error
+	if lan {
+		err = d.startHolder(ctx, class, name)
+	}
+	if err == nil && class.Runner.Docker != nil {
+		err = d.startDaemon(ctx, class, name)
+	}
 	if err == nil {
 		cmd, cancel := d.command(ctx, 0, "start", name)
 		out, serr := cmd.CombinedOutput()
@@ -268,12 +289,16 @@ func (d Docker) startDaemon(ctx context.Context, class config.Class, runner stri
 	// the Actions cache's network, where the image cache answers too, or the image cache's own.
 	network := ""
 	switch {
+	case class.Runner.BlocksLAN():
+		// In the holder's namespace, which is on the cache's network if there is one.
+		network, _ = d.holderNetwork(class)
+		args = slices.Insert(args, 2, "--network", "container:"+HolderName(runner))
 	case d.usesCache(class):
 		network = d.Cache.Network
 	case d.Mirror != nil:
 		network = d.Mirror.Network
 	}
-	if network != "" {
+	if network != "" && !class.Runner.BlocksLAN() {
 		args = slices.Insert(args, 2, "--network", network)
 	}
 	if d.Mirror != nil {
@@ -304,14 +329,18 @@ func (d Docker) startDaemon(ctx context.Context, class config.Class, runner stri
 	}
 }
 
-// Remove force-removes a runner container and, if it has one, its Docker daemon with everything
-// the job pulled and built there; a container that is already gone is no error.
+// Remove force-removes a runner container and, if it has them, its Docker daemon with everything
+// the job pulled and built there and the holder of its namespace without LAN; a container that is
+// already gone is no error.
 func (d Docker) Remove(ctx context.Context, name string) error {
 	// -v: anonymous volumes of the runner image go too (named ones stay, such as caches).
 	if err := d.remove(ctx, "rm", "-f", "-v", name); err != nil {
 		return err
 	}
-	return d.removeDaemon(ctx, name)
+	if err := d.removeDaemon(ctx, name); err != nil {
+		return err
+	}
+	return d.remove(ctx, "rm", "-f", HolderName(name))
 }
 
 // removeDaemon removes the Docker daemon of a runner with its volumes (-v: what the job pulled

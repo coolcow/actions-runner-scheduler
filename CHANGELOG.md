@@ -4,6 +4,17 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Added
+
+- **Internet only, per class:** `"runner": {"hardening": {"lan": false}}` keeps a class's
+  runners, and the containers of their own Docker daemon, out of the LAN: they reach the
+  internet, DNS, the node's caches and the addresses in `lanAllow`, but no private address,
+  not the node itself and not other containers (docs/configuration.md "Internet only"). Nothing
+  to set up on the node. Update every node before you give a class the option: older nodes
+  refuse a configuration with it.
+
 ## 0.15.1 – 2026-12-14
 
 ### Fixed

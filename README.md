@@ -189,8 +189,8 @@ and alert rules ([docs/api.md, "Metrics"](docs/api.md#metrics)).
 A runner runs the code of its repository on your node, and the scheduler holds the Docker
 socket: offer classes only to repositories whose contributors you trust, never run pull requests
 from forks of a public repository on them, and keep the page behind a login. Runners are
-hardened by default (no `sudo`, fewer capabilities), but a container is not a sandbox against
-hostile code. [SECURITY.md](SECURITY.md) has the details.
+hardened by default (no `sudo`, fewer capabilities), and a class can keep them out of your LAN
+(`"lan": false`), but a container is not a sandbox against hostile code. [SECURITY.md](SECURITY.md) has the details.
 
 ## Compared to existing tools
 
