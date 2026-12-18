@@ -113,11 +113,11 @@ esac`)
 }
 
 func TestRemoveTakesTheDaemonAndItsVolumesAlong(t *testing.T) {
-	d, _, calls := fakeDocker(t, `case "$*" in *-docker) echo "Error response from daemon: No such container: x" >&2; exit 1;; esac`)
+	d, _, calls := fakeDocker(t, `case "$*" in *-docker|*-net) echo "Error response from daemon: No such container: x" >&2; exit 1;; esac`)
 	if err := d.Remove(context.Background(), "check-1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := calls(); !slices.Equal(got, []string{"rm -f -v check-1", "rm -f -v check-1-docker"}) {
+	if got := calls(); !slices.Equal(got, []string{"rm -f -v check-1", "rm -f -v check-1-docker", "rm -f check-1-net"}) {
 		t.Fatalf("calls %v", got)
 	}
 }

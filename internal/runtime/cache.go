@@ -71,7 +71,8 @@ func WithCache(args []string, class config.Class, c Cache) []string {
 		return args
 	}
 	out := slices.Clone(args[:len(args)-tail])
-	if class.Runner.Docker == nil {
+	if class.Runner.Docker == nil && !class.Runner.BlocksLAN() {
+		// A runner without LAN is on the cache's network through its namespace's holder.
 		out = append(out, "--network", c.Network)
 	}
 	out = append(out, "-e", "ACTIONS_RESULTS_URL="+c.URL,

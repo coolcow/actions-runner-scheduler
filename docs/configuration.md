@@ -162,7 +162,7 @@ error, so a typo does not pass silently.
 | `classes[].runner` | `image`, `command` (starts the runner with `ACTIONS_RUNNER_INPUT_JITCONFIG`), `user`, `env`, `volumes`, `devices`, `gpus` (`docker run --gpus`), `memory`, `cpus`, `burst` (CPU shares by weight instead of a hard quota: the runner may use idle cores, the planner still counts only its weight), `extraArgs` (more `docker run` flags; the last one wins, so `["--pids-limit", "-1"]` lifts the default limit of 8192 processes), `hardening` (below) |
 | `classes[].runner.kind` | `container` (the default) or `process`: on a Windows node, the official runner as a process in a fresh directory per job, with `version` (`latest`, the default, or a release such as `2.330.0`), `env`, `cpus` and `burst` only. Host access, never for public repositories ([Windows nodes](windows.md)) |
 | `classes[].runner.docker` | a Docker daemon of its own for every runner, gone with the job ([Docker in a job](#docker-in-a-job)): `mode` (`rootless`, the default, or `privileged`), `image` (default Docker's official `docker:dind-rootless` or `docker:dind`), `memoryMB` and `cpus` (the daemon's share of the class's `memoryMB` and CPU, default half of each) |
-| `classes[].runner.hardening` | how much a job may do in its container. `preset`: `standard` (the default: setuid programs such as `sudo` raise no rights, and the capabilities ordinary jobs never use, raw sockets, device files and the audit log, are dropped), `strict` (no capability at all, for code you do not trust) or `off` (Docker's defaults). Switches override the preset: `sudo` (`true` allows it), `keepCapabilities` (give back some that the preset drops, such as `NET_RAW` for `ping`; only Docker's default ones), `dropCapabilities` (drop more). The job flow with one node chosen shows each class's hardening and marks every departure from `standard` |
+| `classes[].runner.hardening` | how much a job may do in its container. `preset`: `standard` (the default: setuid programs such as `sudo` raise no rights, and the capabilities ordinary jobs never use, raw sockets, device files and the audit log, are dropped), `strict` (no capability at all, for code you do not trust) or `off` (Docker's defaults). Switches override the preset: `sudo` (`true` allows it), `keepCapabilities` (give back some that the preset drops, such as `NET_RAW` for `ping`; only Docker's default ones), `dropCapabilities` (drop more). `lan`: `false` keeps the runners out of the LAN, `lanAllow` lists what they may still reach ([Internet only](#internet-only)). The job flow with one node chosen shows each class's hardening and marks every departure from `standard` |
 
 Notes:
 
@@ -246,6 +246,48 @@ and goes with it:
 Rootless needs on the node: Linux 5.11 or newer, `/dev/net/tun` (present on common
 distributions) and unprivileged user namespaces. On Ubuntu 23.10 and newer, AppArmor restricts
 those; if the daemon does not start, see [Troubleshooting](troubleshooting.md#when-something-is-off).
+
+## Internet only
+
+A job runs whatever its dependencies bring. A poisoned package release that reaches a pull
+request (a dependency bot opens one on its own) runs on the node and can scan and attack your
+LAN from there: routers, admin pages, the other nodes. Keep such classes out of it:
+
+```json
+"runner": {"image": "ghcr.io/actions/actions-runner:latest", "command": ["/home/runner/run.sh"],
+           "hardening": {"lan": false, "lanAllow": ["192.168.1.5"]}}
+```
+
+- **What stays reachable:** the internet (GitHub, registries, package mirrors), DNS through
+  Docker (a resolver in your LAN still answers), the node's [Actions cache](actions-cache.md)
+  and [image cache](#image-cache), and the IPv4 addresses and networks in `lanAllow`, such as
+  a package mirror in your LAN.
+- **What does not:** every private address (10/8, 172.16/12, 192.168/16), shared address space
+  (100.64/10, also Tailscale), link-local (169.254/16, also cloud metadata) and the other
+  special-purpose ranges, the node itself, and the other containers on the runner's Docker
+  network. A refused address fails at once ("permission denied"), it does not time out.
+- **How:** every runner gets a small container `<runner>-net`, the scheduler's own image with
+  no capabilities, that holds its network namespace. A short helper sets routes there that
+  refuse those ranges, checks them, and ends; only then do the runner and its Docker daemon
+  start, in that namespace, without the right to change its routes. If the routes cannot be set
+  or checked, the runner does not start. They live as long as the runner: nothing on the node
+  to set up, and nothing to restore after a restart of the node or Docker. IPv6 is switched off
+  for these runners. Runners without a cache are on a Docker network of their own,
+  `arsch-internet`.
+- **With [Docker in a job](#docker-in-a-job):** the daemon is in the same namespace, so the
+  job's containers are kept out too. Rootless only: a privileged daemon could change the routes.
+- **Not with:** `runner.kind` `process`, the preset `off` or `keepCapabilities` `NET_RAW` (a raw
+  socket sends frames past the routes), `extraArgs` that touch the network (`--network`, `-p`,
+  `--add-host`, `--dns` and the like) or add `NET_ADMIN`, `NET_RAW`, `SYS_ADMIN` or all
+  capabilities, or `--privileged`. The node refuses such a class.
+- **Limits:** the node's public address, and whatever you publish on the internet, is reached
+  like any other internet host. Broadcast and multicast on the runner's own Docker network are
+  not covered: a job can still send such a datagram to the node and the containers there
+  (service discovery), but it cannot send anything back to an answer, nor open a connection. Nodes older than this option refuse a configuration with it;
+  update the nodes first. The scheduler must run in a container (it does in every example).
+
+For a whole node instead of a class, see
+[`runner-firewall.sh`](../examples/deploy/maintenance/runner-firewall.sh).
 
 ## Image cache
 

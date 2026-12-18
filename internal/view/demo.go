@@ -163,7 +163,7 @@ func (d *Demo) Overview() Overview {
 				Hold: &plan.Hold{Name: "docs", Waiting: 1, Effective: 6, Reason: plan.ReasonReserved, Blocker: "web-check",
 					Free: plan.Budget{CPU: 0, MemoryMB: 2120}, Need: plan.Budget{CPU: 2, MemoryMB: 3072}},
 				RunnerList: []manager.RunnerStatus{runner(now, "docs-build-1-77qd", 14*time.Minute+run, job(docs, "build site", 1188))}},
-			{Name: "api-ci", Repo: api, Weight: 2, Priority: 7, Assigned: 0, Hardening: "strict"},
+			{Name: "api-ci", Repo: api, Weight: 2, Priority: 7, Assigned: 0, Hardening: "strict, no LAN"},
 		},
 	}}
 	build1.Events = append(demoPast(now, "build-1", 1, []demoJob{
