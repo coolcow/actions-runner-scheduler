@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Actions Runner Scheduler</title>
+<style>
+:root {
+  --bg: #f6f7fb; --card: #ffffff; --text: #161a2b; --muted: #646b85; --line: #e5e7f0;
+  --accent: #4b4fd8; --ok: #139a74; --warn: #c2780f; --bad: #d23f5a; --bar: #eceef6;
+  --grad: linear-gradient(90deg, #2a8fd6, #4b4fd8 50%, #8a55d8);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0f1e; --card: #141a35; --text: #e7e9f6; --muted: #9096b4; --line: #232a4a;
+    --accent: #8f93ff; --ok: #3fd3a0; --warn: #f2b35a; --bad: #ff7a93; --bar: #1c2240;
+    --grad: linear-gradient(90deg, #5ab6ff, #8f93ff 50%, #b88cff);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
+header { background: var(--card); border-bottom: 1px solid var(--line); }
+header::before { content: ""; display: block; height: 3px; background: var(--grad); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 14px 16px; }
+h1 { margin: 0; font-size: 18px; font-weight: 650; }
+h1 small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
+.state { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 6px; color: var(--muted); font-size: 14px; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid currentColor; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.note { font-size: 13px; margin-top: 2px; }
+.meter { display: grid; grid-template-columns: 6em 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; font-size: 14px; }
+.bar { height: 8px; background: var(--bar); border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+pre { margin: 0; padding: 10px 12px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow-y: auto; }
+pre .e { color: var(--bad); } pre .w { color: var(--warn); }
+.empty { padding: 12px; color: var(--muted); }
+footer { color: var(--muted); font-size: 12px; padding: 18px 16px 28px; text-align: center; }
+footer a { color: inherit; }
+@media (max-width: 640px) {
+  .hide-s { display: none; }
+  th, td { padding: 8px 9px; }
+  .meter { grid-template-columns: 4.5em 1fr auto; }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Actions Runner Scheduler <small id="host"></small></h1>
+  <div class="state"><span id="accepting" class="pill">connecting…</span><span id="version"></span><span id="updated"></span></div>
+</div></header>
+<main class="wrap">
+  <h2>Classes</h2>
+  <div class="card"><table>
+    <thead><tr><th>Class</th><th class="n">Jobs running</th><th class="n">Waiting</th><th class="n hide-s">Runners</th><th class="n hide-s">Priority</th></tr></thead>
+    <tbody id="classes"><tr><td colspan="5" class="empty">…</td></tr></tbody>
+  </table></div>
+  <h2>Budget in use</h2>
+  <div class="card" id="budget"></div>
+  <div id="logbox" hidden>
+    <h2>Log <span class="sub" style="text-transform:none;letter-spacing:0">(last lines)</span></h2>
+    <div class="card"><pre id="log"></pre></div>
+  </div>
+</main>
+<footer>This page only shows this node. <a href="https://arsch.dev">arsch.dev</a></footer>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function clock(iso) {
+  const d = new Date(iso), now = new Date();
+  const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { weekday: "short" }) + " " + t;
+}
+const reasons = {
+  budget: "no room in the budget", exclusive: "another class runs alone", reserved: "room kept for another class",
+  max: "class at its maximum", paused: "paused", backoff: "runner failed to start, retrying"
+};
+function noteOf(c) {
+  const notes = [];
+  if (c.offline) notes.push(["bad", "no connection to GitHub" + (c.offline.reason ? ": " + c.offline.reason : "")]);
+  if (c.paused) notes.push(["warn", "paused by an override"]);
+  if (c.failures) notes.push(["bad", c.failures + " failed start" + (c.failures > 1 ? "s" : "") + (c.retryAt ? ", next try " + clock(c.retryAt) : "")]);
+  if (c.hold && c.waiting) notes.push(["warn", "waiting: " + (reasons[c.hold.reason] || c.hold.reason) + (c.hold.blocker ? " (" + c.hold.blocker + ")" : "")]);
+  return notes;
+}
+function render(s) {
+  $("host").textContent = s.host;
+  document.title = s.host + " – Actions Runner Scheduler";
+  const acc = $("accepting");
+  if (s.accepting) { acc.textContent = "takes jobs"; acc.className = "pill ok"; }
+  else { acc.textContent = s.until ? "paused until " + clock(s.until) : "paused"; acc.className = "pill warn"; }
+  $("version").textContent = "version " + s.version;
+  $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+  const body = $("classes");
+  body.replaceChildren();
+  if (!s.classes || !s.classes.length) {
+    const td = el("td", "empty", "This node offers no class."); td.colSpan = 5;
+    body.append(el("tr")); body.lastChild.append(td);
+  }
+  for (const c of s.classes || []) {
+    const tr = el("tr");
+    const name = el("td");
+    name.append(el("div", "", c.name), el("div", "sub", c.repo));
+    for (const [cls, text] of noteOf(c)) name.append(el("div", "note " + cls, text));
+    tr.append(name, el("td", "n", String(c.busy)), el("td", "n", String(c.waiting)),
+      el("td", "n hide-s", String(c.runners)), el("td", "n hide-s", String(c.priority)));
+    body.append(tr);
+  }
+  const budget = $("budget");
+  budget.replaceChildren();
+  for (const [label, used, all, unit] of [["CPU", s.used.cpu, s.budget.cpu, " units"], ["Memory", s.used.memoryMB, s.budget.memoryMB, " MB"]]) {
+    const row = el("div", "meter");
+    const bar = el("div", "bar"), fill = el("i");
+    fill.style.width = (all > 0 ? Math.min(100, 100 * used / all) : 0) + "%";
+    bar.append(fill);
+    row.append(el("span", "", label), bar, el("span", "sub", used + " / " + all + unit));
+    budget.append(row);
+  }
+}
+function renderLog(lines) {
+  const pre = $("log");
+  const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+  pre.replaceChildren();
+  for (const line of lines) {
+    const cls = line.includes("level=ERROR") ? "e" : line.includes("level=WARN") ? "w" : "";
+    pre.append(el("span", cls, line + "\n"));
+  }
+  $("logbox").hidden = false;
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+let haveLog = true;
+async function tick() {
+  try {
+    const r = await fetch("status", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    render(await r.json());
+  } catch (e) {
+    const acc = $("accepting");
+    acc.textContent = "node not reachable"; acc.className = "pill bad";
+  }
+  if (haveLog) {
+    try {
+      const r = await fetch("log", { cache: "no-store" });
+      if (r.status === 404) haveLog = false;
+      else if (r.ok) renderLog((await r.json()).lines);
+    } catch (e) { /* the status above says it */ }
+  }
+}
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

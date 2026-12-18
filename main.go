@@ -125,6 +125,7 @@ func main() {
 	hold := flag.Bool("hold", false, "keep a network namespace for a runner without LAN until stopped (started by the scheduler)")
 	blockLAN := flag.Bool("block-lan", false, "keep this network namespace out of the LAN, check it and exit (started by the scheduler with NET_ADMIN)")
 	lanAllow := flag.String("lan-allow", "", "with -block-lan: addresses, networks or names (resolved here) still reachable, comma-separated")
+	tray := flag.Bool("tray", false, "Windows node: run without a window, with an icon in the notification area and the log in arsch.log (what a node started from Explorer or its Startup file does)")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	if *hold {
@@ -195,6 +196,9 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if windowsNode && !*check {
+		os.Exit(runWindowsNode(*path, *root, *tray))
 	}
 	if err := run(*path, *root, *check, log); err != nil && !errors.Is(err, context.Canceled) {
 		log.Error("manager stopped", "error", err)
@@ -455,7 +459,7 @@ func run(path, root string, check bool, log *slog.Logger) error {
 		// The node file tells arsch.exe install and uninstall, and the helper of an update, that
 		// the node runs: written once per process, at once, and one node per directory.
 		if other := nodeRunning(osInstall{}, config.StateDir); other != "" {
-			return fmt.Errorf("a node runs already in %s (process %s): close its window first", config.StateDir, other)
+			return fmt.Errorf("a node runs already in %s (process %s): quit it first", config.StateDir, other)
 		}
 		defer markRunning(config.StateDir)()
 	}
@@ -480,7 +484,7 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(nodeBase, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var centrally *centralWatch
 	if host.Central != nil {
@@ -691,7 +695,10 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 	if !windowsNode {
 		go watchDaemons(ctx, docker, log.With("part", "docker"))
 	}
-	if host.StatusAddr != "" {
+	// A Windows node serves its status page on the machine itself without statusAddr.
+	if ln, err := listenStatus(host.StatusAddr); err != nil {
+		log.Error("status server", "error", err)
+	} else if ln != nil {
 		// Runners on the caches' networks reach the caches, not the status port.
 		var status http.Handler = mgr
 		if cache != nil {
@@ -700,14 +707,22 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		if mirror != nil {
 			status = notFromRunners(mirror.net, status)
 		}
-		srv := &http.Server{Addr: host.StatusAddr, Handler: status, ReadHeaderTimeout: 5 * time.Second,
+		srv := &http.Server{Handler: statusPage(status, nodeTail), ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 		go func() {
-			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Error("status server", "error", err)
 			}
 		}()
 		defer srv.Close()
+		url := statusURL(ln.Addr())
+		log.Info("status page", "url", url)
+		if nodeTray != nil {
+			nodeTray.setURL(url)
+		}
+	}
+	if nodeTray != nil {
+		nodeTray.setStatus(mgr.Status)
 	}
 
 	// wg holds what must finish before the process may end: the sign-off at the overview and the

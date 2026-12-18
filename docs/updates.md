@@ -74,9 +74,9 @@ Windows program. The node
    if its SHA-256 is the one the release's `SHA256SUMS` names, and if the program says it is
    that version (`arsch.exe version`);
 3. starts a copy of the program it runs as the helper (`arsch.exe update-exe`, without a window)
-   and ends, as when its window is closed: runners keep running;
+   and ends, as when it is quit: runners keep running;
 4. the helper keeps the old program as `arsch.exe.old`, puts the new one in place and starts it
-   minimized, as at logon. If it does not run for 30 seconds, the helper puts the old one back
+   as at logon. If it does not run for 30 seconds, the helper puts the old one back
    (the new one stays as `arsch.exe.failed`) and starts that.
 
 The helper's record is `C:\arsch\update.json`, its log `C:\arsch\update\helper.log`. Only a node

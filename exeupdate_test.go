@@ -104,7 +104,7 @@ func TestNodeRunningAndStartNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(f.started)
-	if !strings.Contains(string(raw), `/min "C:\arsch\arsch.exe" -config "C:\arsch\host.json"`) {
+	if !strings.Contains(string(raw), `/min "C:\arsch\arsch.exe" -tray -config "C:\arsch\host.json"`) {
 		t.Fatalf("script %q", raw)
 	}
 }

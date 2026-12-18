@@ -35,7 +35,7 @@ type exeUpdate struct {
 	// for its version.
 	fetch          func(ctx context.Context, tag, arch, dst string) error
 	programVersion func(ctx context.Context, exe string) (string, error)
-	// quit ends this node, as closing its window does.
+	// quit ends this node, as Quit in the menu of its icon does.
 	quit func()
 	now  func() time.Time
 	// current is this build's version.
@@ -210,7 +210,7 @@ func nodeRunning(sys installSys, dir string) string {
 	return fmt.Sprintf("%d@%d", id.PID, id.Created)
 }
 
-// startNode starts the node as its Startup file does: minimized in a window of its own.
+// startNode starts the node as its Startup file does.
 func startNode(sys installSys, dir, exe, cfg string) error {
 	script := filepath.Join(dir, update.StageDir, "start.cmd")
 	if err := os.WriteFile(script, []byte(startupScript(exe, cfg)), 0o644); err != nil {

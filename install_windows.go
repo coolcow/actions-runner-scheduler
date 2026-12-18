@@ -170,8 +170,8 @@ func (osInstall) unregisterApp() error {
 	return nil
 }
 
-// start runs the startup file in a console of its own, which it leaves at once for the node's
-// minimized window.
+// start runs the startup file in a console of its own, which it leaves at once; the node then
+// starts itself again without a window (winnode.go).
 func (osInstall) start(file string) error {
 	cmd := exec.Command(os.Getenv("ComSpec"), "/d", "/c", file)
 	if cmd.Path == "" || cmd.Err != nil {
