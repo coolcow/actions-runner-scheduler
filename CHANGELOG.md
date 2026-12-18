@@ -4,7 +4,7 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
-## Unreleased
+## 0.17.2 – 2026-12-18
 
 ### Added
 
