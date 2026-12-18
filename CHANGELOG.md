@@ -4,6 +4,22 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Changed
+
+- **Windows nodes run without a console window:** started from the Startup file, Explorer or an
+  update, the node shows an icon in the notification area instead (status in its tooltip, *Open
+  status page*, *Open log file*, *Quit node…* with a question first), writes its log to
+  `C:\arsch\arsch.log` (at most 10 MB) and serves a status page at `http://127.0.0.1:8095/`.
+  Nothing to do: installed nodes switch at their next start. To stop a node, quit it from its icon
+  instead of closing its window ([windows.md](docs/windows.md#status-page-and-icon)).
+
+### Added
+
+- **Status page of a node** at `/` of its `statusAddr`: classes, running and waiting jobs, why they
+  wait, the budget in use, and on a Windows node the end of its log.
+
 ## 0.16.4 – 2026-12-18
 
 ### Fixed

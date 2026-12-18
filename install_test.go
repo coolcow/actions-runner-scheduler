@@ -85,6 +85,9 @@ func TestInstallPutsEverythingInOneDirectoryAndUninstallTakesItAway(t *testing.T
 	if !strings.Contains(string(script), `start "Actions Runner Scheduler" /min`) {
 		t.Fatalf("window title in %q", script)
 	}
+	if !strings.Contains(string(script), " -tray -config ") {
+		t.Fatalf("the node does not start without a window: %q", script)
+	}
 	if strings.Contains(string(script), "tok-123") {
 		t.Fatal("the token is in the startup script")
 	}
@@ -141,7 +144,7 @@ func TestUninstallLeavesARunningNodeAndRunningJobsAlone(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(dir, nodeFile), []byte(`{"pid":7,"created":1}`), 0o644)
 	sys.live = true
-	if err := runUninstall(dir, nil, sys, &strings.Builder{}); err == nil || !strings.Contains(err.Error(), "close its window") {
+	if err := runUninstall(dir, nil, sys, &strings.Builder{}); err == nil || !strings.Contains(err.Error(), "quit it first") {
 		t.Fatalf("error %v", err)
 	}
 	sys.live = false

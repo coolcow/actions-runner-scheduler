@@ -71,16 +71,16 @@ coolcow/arsch`).
    - asks for the report token (or takes it from `RUNNER_SCHEDULER_REPORT_TOKEN`; a node without an
      app also for its GitHub token) and keeps it as an environment variable of the user, never in a
      file,
-   - puts `arsch.cmd` into the user's Startup folder, which starts the node **minimized in a window
-     of its own** at every logon: its log is there, and closing the window stops the node,
+   - puts `arsch.cmd` into the user's Startup folder, which starts the node at every logon,
+     **without a window**, with an icon in the notification area (see below),
    - lists it under the installed apps as "Actions Runner Scheduler node",
    - and starts it (`-no-start`: only at the next logon).
 
 To update, press **Update** on the overview, as for any node: with `"update": {}` in its
 configuration the node replaces its own `arsch.exe` with the one of the overview's release and
-goes back if the new one does not start ([updates.md](updates.md#windows-nodes)). By hand: close
-the node's window and run `install` with the new program. To pause, use the
-node's time windows (`schedule`) or a pause override in the overview, or close the window.
+goes back if the new one does not start ([updates.md](updates.md#windows-nodes)). By hand: quit
+the node from its icon and run `install` with the new program. To pause, use the
+node's time windows (`schedule`) or a pause override in the overview, or quit the node.
 
 **Uninstall** from the installed apps or with `C:\arsch\arsch.exe uninstall` (`-keep-config` keeps
 `host.json` and its tokens). It refuses while the node runs or a runner still runs a job; then it removes the
@@ -91,5 +91,28 @@ A runner started just before the node stopped is found again when it starts, by 
 `arsch-runner.json` in its directory; if a node was stopped while a runner ran, what that
 runner's job left behind is stopped only with the runner's process tree.
 
+## Status page and icon
+
+A node started from Explorer, its Startup file or an update runs without a console window, so it
+cannot be closed by accident:
+
+- **Icon in the notification area** (Windows may put it behind the arrow beside the clock; drag it
+  out to keep it in sight). Its tooltip says how many jobs run and wait, or until when the node
+  pauses. A click opens the status page; its menu has *Open status page*, *Open log file* and
+  *Quit node…*, which asks first. Jobs that run then finish; the node takes no new ones until it
+  starts again (next logon, or start `C:\arsch\arsch.exe`). Starting it while it runs only says
+  so.
+- **Status page** at `http://127.0.0.1:8095/` (or at `statusAddr` when `host.json` sets one; on
+  another free port when 8095 is taken, which the log names): whether the node takes jobs, its
+  classes with running and waiting jobs and why they wait, the budget in use and the last 300
+  lines of the log, refreshed every three seconds. Without `statusAddr` it is reachable only from
+  the machine itself; the log is shown only there in any case.
+- **Log file** `C:\arsch\arsch.log`: at 5 MB it becomes `arsch.log.1`, so the log never takes
+  more than 10 MB.
+
+Run by hand in a terminal (`C:\arsch\arsch.exe -config C:\arsch\host.json`), the node logs there
+as before, and Ctrl+C stops it; `-tray` starts it without a window from there too. The icon
+needs no signed program.
+
 Not yet on Windows: the node's speed (the coordinator sees it as unmeasured), the Actions cache, the disk guard, `externalLoad`, Docker
-in a job, a signed program, an icon beside the clock and a service.
+in a job, a signed program and a service.

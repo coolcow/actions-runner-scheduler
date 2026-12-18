@@ -17,9 +17,10 @@ import (
 )
 
 // Installing a Windows node (docs/windows.md): `arsch.exe install` puts the program and its
-// host.json into one directory, starts it minimized in a window of its own at every logon of the
-// user, lists it under the installed apps, and keeps the report token as an environment variable
-// of the user. `arsch.exe uninstall` takes all of that away again, with the runners' copies and
+// host.json into one directory, starts it at every logon of the user with an icon in the
+// notification area and a status page instead of a window (winnode.go), lists it under the
+// installed apps, and keeps the report token as an environment variable of the user.
+// `arsch.exe uninstall` takes all of that away again, with the runners' copies and
 // downloads. Nothing needs administrator rights.
 
 // nodeFile tells whether the node runs: written when it starts, removed when it ends.
@@ -57,12 +58,12 @@ type installSys interface {
 	spawn(exe string, args []string, log string) error
 }
 
-// startupScript starts the node minimized in a window of its own, so that it shows in the
-// taskbar and its log can be read; closing the window stops it.
+// startupScript starts the node. Its window only shows for a moment: the node starts itself again
+// without one, with an icon in the notification area (-tray, winnode.go).
 func startupScript(exe, cfg string) string {
 	return "@echo off\r\n" +
 		"rem Starts the node of the Actions Runner Scheduler (arsch.exe uninstall removes this file).\r\n" +
-		fmt.Sprintf("start \"Actions Runner Scheduler\" /min \"%s\" -config \"%s\"\r\n", exe, cfg)
+		fmt.Sprintf("start \"Actions Runner Scheduler\" /min \"%s\" -tray -config \"%s\"\r\n", exe, cfg)
 }
 
 // runInstall installs the node into dir (config.StateDir, where the node keeps its runners).
@@ -94,7 +95,7 @@ func runInstall(dir string, args []string, sys installSys, in io.Reader, out io.
 		return errors.New(`install: host.json names the GitHub App's key, which every job on this node could read: sign in through the overview ("githubApp": {"viaOverview": true}) instead (docs/windows.md)`)
 	}
 	if running(sys, dir) {
-		return errors.New("install: the node runs: close its window first (runners with a job finish it), then install again")
+		return errors.New("install: the node runs: quit it first from its icon in the notification area (runners with a job finish it), then install again")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -133,14 +134,14 @@ func runInstall(dir string, args []string, sys installSys, in io.Reader, out io.
 		Uninstall: fmt.Sprintf("\"%s\" uninstall -pause", exe)}); err != nil {
 		return fmt.Errorf("install: list under installed apps: %w", err)
 	}
-	fmt.Fprintf(out, "installed in %s; it starts minimized at every logon (%s)\n", dir, script)
+	fmt.Fprintf(out, "installed in %s; it starts at every logon (%s)\n", dir, script)
 	if *noStart {
 		return nil
 	}
 	if err := sys.start(script); err != nil {
 		return fmt.Errorf("install: start: %w", err)
 	}
-	fmt.Fprintln(out, "started: its window is in the taskbar")
+	fmt.Fprintln(out, "started: its icon is in the notification area (perhaps behind the arrow beside the clock); a click on it opens the status page")
 	return nil
 }
 
@@ -225,7 +226,7 @@ func uninstall(dir string, keepConfig bool, sys installSys, out io.Writer) error
 		return fmt.Errorf("uninstall: %q must be an absolute path below a drive's root", dir)
 	}
 	if running(sys, dir) {
-		return errors.New("uninstall: the node runs: close its window first (runners with a job finish it), then uninstall again")
+		return errors.New("uninstall: the node runs: quit it first from its icon in the notification area (runners with a job finish it), then uninstall again")
 	}
 	// Never stop a running job: a runner that still runs keeps its directory.
 	if n, err := sys.runners(dir); err != nil {
