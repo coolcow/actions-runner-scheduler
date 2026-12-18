@@ -4,3 +4,4 @@
 !main.go
 !internal/
 !*.go
+!statuspage.html
