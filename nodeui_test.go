@@ -97,11 +97,30 @@ func TestStatusPageServesPageAndLog(t *testing.T) {
 		t.Fatalf("page: %s %q", ct, rec.Body.String()[:min(80, rec.Body.Len())])
 	}
 
+	local := func(path, host, from string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Host, r.RemoteAddr = host, from
+		return r
+	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/log", nil))
+	h.ServeHTTP(rec, local("/log", "127.0.0.1:8095", "127.0.0.1:50000"))
 	var body struct{ Lines []string }
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Lines) != 1 {
 		t.Fatalf("log: %v %q", err, rec.Body.String())
+	}
+
+	// Not to another machine, nor to a page that renamed itself to the node's address.
+	for _, r := range []*http.Request{local("/log", "192.168.1.5:8095", "192.168.1.9:50000"), local("/log", "evil.example:8095", "127.0.0.1:50000")} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("log for %s from %s: %d", r.Host, r.RemoteAddr, rec.Code)
+		}
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, local("/log", "localhost:8095", "[::1]:50000"))
+	if rec.Code != http.StatusOK {
+		t.Errorf("log for localhost: %d", rec.Code)
 	}
 
 	rec = httptest.NewRecorder()

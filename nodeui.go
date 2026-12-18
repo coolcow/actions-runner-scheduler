@@ -171,7 +171,9 @@ func statusPage(next http.Handler, tail *logTail) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = io.Copy(w, bytes.NewReader(statusPageHTML))
 		case "/log":
-			if tail == nil {
+			// The log only to a browser on this machine that asks for it by a local name (not a
+			// page that renamed itself to this address).
+			if tail == nil || !localRequest(r) {
 				http.NotFound(w, r)
 				return
 			}
@@ -254,4 +256,22 @@ func statusURL(a net.Addr) string {
 		host = "localhost"
 	}
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(tcp.Port)) + "/"
+}
+
+// localRequest says whether r comes from this machine and names it as localhost or a loopback
+// address.
+func localRequest(r *http.Request) bool {
+	from, _, err := net.SplitHostPort(r.RemoteAddr)
+	if ip := net.ParseIP(from); err != nil || ip == nil || !ip.IsLoopback() {
+		return false
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }

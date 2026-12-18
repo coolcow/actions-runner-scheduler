@@ -106,7 +106,7 @@ cannot be closed by accident:
   another free port when 8095 is taken, which the log names): whether the node takes jobs, its
   classes with running and waiting jobs and why they wait, the budget in use and the last 300
   lines of the log, refreshed every three seconds. Without `statusAddr` it is reachable only from
-  the machine itself.
+  the machine itself; the log is shown only there in any case.
 - **Log file** `C:\arsch\arsch.log`: at 5 MB it becomes `arsch.log.1`, so the log never takes
   more than 10 MB.
 
