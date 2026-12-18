@@ -146,3 +146,57 @@ func TestCoordinatedClassKeepsNoPlaceForAJobThatMoved(t *testing.T) {
 		}
 	}
 }
+
+// A coordinated big class on a node full of equally urgent small runners still takes one job to
+// wait: the coordinator gives it a job only when no node starts it at once, and once it waits
+// here, the room that frees up is kept for it instead of going to the next small job. Without
+// that, four cores were never free at once and the big job never started.
+func TestACoordinatedBigClassWaitsBesideEquallyUrgentRunners(t *testing.T) {
+	m, rt, now := newTest(t)
+	ctx := context.Background()
+	m.classes["e2e"].cfg.Priority = 6 // as urgent as check
+	m.Statistics("check", stats(6))
+	m.schedule(ctx)
+	if e := m.JobCapacity("e2e"); e != 0 {
+		t.Fatalf("not coordinated: e2e capacity %d, want 0 (another node may start it)", e)
+	}
+	m.Coordinated = map[string]bool{"e2e": true, "check": true}
+	room := func(class string) Room {
+		t.Helper()
+		for _, r := range m.Rooms([]string{class}) {
+			return r
+		}
+		t.Fatalf("no room for %s", class)
+		return Room{}
+	}
+	if r := room("e2e"); r.Start != 0 || r.Wait != 1 {
+		t.Fatalf("coordinated e2e %+v, want one job to wait", r)
+	}
+	m.Statistics("e2e", stats(1))
+	m.schedule(ctx)
+	if r := room("e2e"); r.Wait != 0 || r.Stuck != 1 {
+		t.Fatalf("e2e waiting %+v, want no second job and the waiting one movable", r)
+	}
+	// Two checks finish: their room is kept for e2e, check gets no new job.
+	for _, name := range append([]string(nil), rt.running["check"][:2]...) {
+		_ = rt.Remove(ctx, name)
+	}
+	m.Statistics("check", stats(4))
+	*now = now.Add(time.Minute)
+	m.reconcile(ctx)
+	m.schedule(ctx)
+	if r := room("check"); r.Start != 0 || r.Wait != 0 {
+		t.Fatalf("check %+v, want no room while e2e waits", r)
+	}
+	// Two more finish: e2e starts.
+	for _, name := range append([]string(nil), rt.running["check"][:2]...) {
+		_ = rt.Remove(ctx, name)
+	}
+	m.Statistics("check", stats(2))
+	*now = now.Add(time.Minute)
+	m.reconcile(ctx)
+	m.schedule(ctx)
+	if rt.count("e2e") != 1 || rt.count("check") != 2 {
+		t.Fatalf("e2e runners %d, check %d", rt.count("e2e"), rt.count("check"))
+	}
+}

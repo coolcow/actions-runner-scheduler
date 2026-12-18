@@ -371,6 +371,12 @@ func TestListenerStopsWhenNoMachineOffersTheClass(t *testing.T) {
 	gh.listener(t, "check")
 	_ = c.Poll(context.Background(), "a", Poll{Ack: a.ack, Epoch: a.epoch, Start: a.start, Leaving: true}, 0)
 	b.poll(c)
+	// Meanwhile it takes none of the jobs GitHub holds: they would wait for no machine.
+	l := gh.listener(t, "check")
+	l.Statistics(Stats{Available: 2})
+	if got := l.Capacity(); got != 0 {
+		t.Fatalf("capacity %d while no machine offers the class", got)
+	}
 	*now = now.Add(30 * time.Second)
 	b.poll(c)
 	if _, stopped := gh.counts("check"); stopped != 0 {
@@ -519,5 +525,42 @@ func TestNodeBehindItsConfigurationIsNotRefusedForAMoment(t *testing.T) {
 	}
 	if a := poll("b", "c2"); !strings.Contains(a.Classes["e2e"].Offline, "configuration") || refused() != 2 {
 		t.Fatalf("up to date: %+v, %d entries", a.Classes, refused())
+	}
+}
+
+// While every machine is full, the coordinator still takes the jobs GitHub holds for the scale
+// set: it knows them, and hands the most urgent one out the moment a machine has room, instead
+// of whatever GitHub offers first.
+func TestFullMachinesStillSeeTheQueuedJobs(t *testing.T) {
+	c, gh, now := newTest(t)
+	a := &machineSim{name: "a"}
+	a.poll(c, Offer{Class: check, Priority: 6, Room: 0}, Offer{Class: e2e, Priority: 2, Room: 0})
+	lc, le := gh.listener(t, "check"), gh.listener(t, "e2e")
+	if got := lc.Capacity(); got != 0 {
+		t.Fatalf("check capacity %d before any job", got)
+	}
+	// GitHub holds a check job and an e2e job for the scale sets and offers them only within
+	// the capacity: it has to cover them although no machine has room.
+	lc.Statistics(Stats{Available: 1})
+	le.Statistics(Stats{Available: 1})
+	if got := lc.Capacity(); got != 1 {
+		t.Fatalf("check capacity %d with one job at GitHub, want 1", got)
+	}
+	lc.Acquired([]Job{{Request: 1, Name: "lint", QueuedAt: t0}})
+	lc.Statistics(Stats{Waiting: 1})
+	*now = now.Add(time.Minute)
+	le.Acquired([]Job{{Request: 2, Name: "e2e", QueuedAt: t0.Add(time.Minute)}})
+	le.Statistics(Stats{Waiting: 1})
+	if got := lc.Capacity(); got != 1 {
+		t.Fatalf("check capacity %d with its job held, want 1", got)
+	}
+	if ids := queued(a); len(ids) != 0 {
+		t.Fatalf("a got %v while full", ids)
+	}
+	// Room for one job of either class: the more urgent e2e job goes first, though it came later.
+	a.poll(c, Offer{Class: check, Priority: 6, Room: 0}, Offer{Class: e2e, Priority: 2, Room: 0}) // fetches the news
+	a.poll(c, Offer{Class: check, Priority: 6, Room: 1, Start: 1}, Offer{Class: e2e, Priority: 2, Room: 1, Start: 1})
+	if ids := queued(a); len(ids) != 1 || ids[0] != 2 {
+		t.Fatalf("a got %v, want the e2e job 2", ids)
 	}
 }

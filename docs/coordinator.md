@@ -103,10 +103,14 @@ key, and serves the nodes whose configuration has `"coordinated": true`:
 
 - each such node tells it, about every 20 seconds and right after every change, how many jobs of
   each class it would start now (`/api/host/dispatch`, a long poll with the report token);
-- the coordinator takes every job GitHub offers and gives it to a node with room, the most
-  urgent class first and the oldest job first within a class; a node that would start it at
-  once wins over one that would only let it wait, and among those the faster one with more free
-  room (below, [Faster nodes first](#faster-nodes-first));
+- the coordinator takes every job GitHub has for a class, also while every node is full, and
+  gives it to a node with room, the most urgent class first and the oldest job first within a
+  class; a node that would start it at once wins over one that would only let it wait, and among
+  those the faster one with more free room (below, [Faster nodes first](#faster-nodes-first));
+- when no node would start a job at once, it waits on a node it fits once runners finish, and
+  that node keeps the room that frees up for it (the reservation), even beside runners as urgent
+  as it is: a job needing four cores is not overtaken forever by smaller jobs of the same
+  priority, which a node without the coordinator lets happen so that another node may start it;
 - a job a node holds back (its planner keeps it waiting) moves at once to another node that
   would start it, instead of after five minutes;
 - the node registers its runners through the coordinator (`/api/host/runner`), so it needs no

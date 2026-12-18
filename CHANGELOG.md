@@ -4,6 +4,16 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- **Coordinated classes see their queued jobs while every node is full:** the coordinator now
+  takes the jobs GitHub holds for a class even when no node has room, and hands the most urgent
+  one out the moment one has. A big job (four cores, say) beside smaller jobs of the same
+  priority now waits on a node and keeps the room that frees up, instead of starving at GitHub
+  while the small jobs take every core. Update the coordinator and the nodes; nothing to set.
+
 ## 0.16.0 – 2026-12-18
 
 ### Added
