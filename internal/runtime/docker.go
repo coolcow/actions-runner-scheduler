@@ -162,6 +162,8 @@ func containerArgs(class config.Class, name string) []string {
 	for _, v := range r.Volumes {
 		args = append(args, "-v", v)
 	}
+	// The work directory and externals that the jobs' own containers mount through the daemon.
+	args = append(args, sharedMounts(class, name)...)
 	for _, dev := range r.Devices {
 		args = append(args, "--device", dev)
 	}
@@ -241,7 +243,8 @@ func (d Docker) runWithJIT(ctx context.Context, name, jitConfig string, args []s
 func DaemonName(runner string) string { return runner + "-docker" }
 
 // DaemonArgs are the arguments of `docker run` for the Docker daemon of one runner of a class
-// with runner.docker.
+// with runner.docker. owner is the runner's user (runnerOwner): a rootless daemon runs as that
+// user, unless it is root (workdir.go).
 //
 // The daemon listens only on 127.0.0.1 of its network, which the runner joins, without TLS: the
 // runner reaches it, other jobs and the node's other containers do not. Ports that jobs publish
@@ -252,7 +255,7 @@ func DaemonName(runner string) string { return runner + "-docker" }
 // /dev/net/tun for its network. It runs as the image's unprivileged user, so none of that is
 // root on the node, and the job's containers get Docker's guards again from the daemon inside.
 // The CPU limit is the daemon's share of the class's (config.Docker.CPUs), and so is its memory.
-func DaemonArgs(class config.Class, runner string) []string {
+func DaemonArgs(class config.Class, runner string, owner Owner) []string {
 	dk := class.Runner.Docker
 	_, limit := cpuLimit(class, true)
 	args := []string{"run", "-d", "--rm", "--name", DaemonName(runner),
@@ -267,9 +270,14 @@ func DaemonArgs(class config.Class, runner string) []string {
 	if dk.Mode == config.DockerPrivileged {
 		args = append(args, "--privileged")
 	} else {
+		user := []string{"--user", "rootless"}
+		if owner.UID > 0 {
+			// The runner's user, prepared in the container before it starts (prepareDaemonUser).
+			user = []string{"--user", strconv.Itoa(owner.UID) + ":" + strconv.Itoa(owner.GID), "-e", "HOME=/" + daemonHome}
+		}
+		// Never root, whatever the image's tag: an image without this user does not start.
+		args = append(args, user...)
 		args = append(args,
-			// Never root, whatever the image's tag: an image without this user does not start.
-			"--user", "rootless",
 			"--security-opt", "seccomp=unconfined",
 			"--security-opt", "apparmor=unconfined",
 			"--security-opt", "systempaths=unconfined",
@@ -277,6 +285,7 @@ func DaemonArgs(class config.Class, runner string) []string {
 			// rootlesskit forwards the address of the outer network into the daemon's own.
 			"-e", "DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=-p 127.0.0.1:2375:2375/tcp")
 	}
+	args = append(args, sharedMounts(class, runner)...)
 	return append(args, dk.Image, "dockerd", "--host="+DockerHost, "--tls=false", "--ip=127.0.0.1")
 }
 
@@ -284,7 +293,21 @@ func DaemonArgs(class config.Class, runner string) []string {
 // does not come up is removed, and the error carries the last lines of its log.
 func (d Docker) startDaemon(ctx context.Context, class config.Class, runner string) error {
 	daemon := DaemonName(runner)
-	args := DaemonArgs(class, runner)
+	var owner Owner
+	if sharesWork(class) {
+		owner = d.runnerOwner(ctx, runner)
+		if owner.UID > 0 {
+			if err := d.giveWork(ctx, class, runner, owner); err != nil {
+				return err
+			}
+		}
+	}
+	args := DaemonArgs(class, runner, owner)
+	// A daemon that runs as the runner's user needs files for it before it starts.
+	prepare := class.Runner.Docker.Mode != config.DockerPrivileged && owner.UID > 0
+	if prepare {
+		args = append([]string{"create"}, args[2:]...)
+	}
 	// The runner shares the daemon's network, so that is where the caches must be reachable:
 	// the Actions cache's network, where the image cache answers too, or the image cache's own.
 	network := ""
@@ -308,7 +331,20 @@ func (d Docker) startDaemon(ctx context.Context, class config.Class, runner stri
 	out, err := cmd.CombinedOutput()
 	cancel()
 	if err != nil {
-		return fmt.Errorf("docker run %s: %w: %s", daemon, err, lastLines(out, 4))
+		return fmt.Errorf("docker %s %s: %w: %s", args[0], daemon, err, lastLines(out, 4))
+	}
+	if prepare {
+		if err := d.prepareDaemonUser(ctx, daemon, owner); err != nil {
+			_ = d.removeDaemon(context.WithoutCancel(ctx), runner)
+			return err
+		}
+		cmd, cancel := d.command(ctx, 0, "start", daemon)
+		out, err := cmd.CombinedOutput()
+		cancel()
+		if err != nil {
+			_ = d.removeDaemon(context.WithoutCancel(ctx), runner)
+			return fmt.Errorf("docker start %s: %w: %s", daemon, err, lastLines(out, 4))
+		}
 	}
 	wait, stop := context.WithTimeout(ctx, DaemonReady)
 	defer stop()
@@ -340,7 +376,11 @@ func (d Docker) Remove(ctx context.Context, name string) error {
 	if err := d.removeDaemon(ctx, name); err != nil {
 		return err
 	}
-	return d.remove(ctx, "rm", "-f", HolderName(name))
+	if err := d.remove(ctx, "rm", "-f", HolderName(name)); err != nil {
+		return err
+	}
+	// The work directory and externals it shared with its daemon (workdir.go).
+	return d.removeVolumes(ctx, name)
 }
 
 // removeDaemon removes the Docker daemon of a runner with its volumes (-v: what the job pulled
@@ -363,6 +403,25 @@ func (d Docker) remove(ctx context.Context, args ...string) error {
 // their volumes: a runner that crashed or ended while the scheduler was down. A daemon whose
 // runner exists, running or only created, stays. It returns the names it removed.
 func (d Docker) RemoveOrphanDaemons(ctx context.Context) ([]string, error) {
+	labelled := func(args ...string) (map[string]string, error) {
+		out, err := d.output(ctx, listTimeout, append(args, "--filter", "label="+DaemonLabel,
+			"--format", `{{.Name}} {{.Label "`+DaemonLabel+`"}}`)...)
+		if err != nil {
+			return nil, fmt.Errorf("docker %s: %w", args[0], err)
+		}
+		m := map[string]string{}
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			if f := strings.Fields(line); len(f) == 2 {
+				m[f[0]] = f[1]
+			}
+		}
+		return m, nil
+	}
+	// The volumes a runner shares with its daemon (workdir.go), with the daemons.
+	vols, err := labelled("volume", "ls")
+	if err != nil {
+		return nil, err
+	}
 	out, err := d.output(ctx, listTimeout, "ps", "-a", "--filter", "label="+DaemonLabel,
 		"--format", `{{.Names}} {{.Label "`+DaemonLabel+`"}}`)
 	if err != nil {
@@ -374,7 +433,7 @@ func (d Docker) RemoveOrphanDaemons(ctx context.Context) ([]string, error) {
 			daemons[f[0]] = f[1]
 		}
 	}
-	if len(daemons) == 0 {
+	if len(daemons) == 0 && len(vols) == 0 {
 		return nil, nil
 	}
 	// Listed after the daemons: a runner is created before its daemon, so every daemon listed
@@ -398,6 +457,9 @@ func (d Docker) RemoveOrphanDaemons(ctx context.Context) ([]string, error) {
 			continue
 		}
 		removed = append(removed, daemon)
+	}
+	if err := d.orphanVolumes(ctx, vols, exists); err != nil {
+		errs = append(errs, err)
 	}
 	sort.Strings(removed)
 	return removed, errors.Join(errs...)

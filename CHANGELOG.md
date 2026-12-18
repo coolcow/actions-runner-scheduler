@@ -8,6 +8,12 @@ What changed for people who run the scheduler. The format follows
 
 ### Fixed
 
+- **Jobs in containers on classes with `runner.docker`:** a job with `container:` or `services:`
+  failed, as the job's Docker daemon could not mount the runner's work directory. The runner and
+  its daemon now share `_work` and `externals` (two volumes per runner that go with it), and a
+  rootless daemon runs as the runner's user, so the job's container can write the checkout.
+  Nothing to set; the runner's command must be an absolute path (`/home/runner/run.sh`).
+
 - **Internet only lost the internet now and then:** the block refused the node's address on the
   runner's own Docker network, which is also the gateway to the internet; the kernel checks its
   own lookups of the gateway against the routes, and connections failed at random. The gateway now

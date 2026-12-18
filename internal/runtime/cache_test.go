@@ -151,7 +151,7 @@ func TestAClassWithItsOwnDaemonReachesTheCacheThroughTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := calls()
-	runner, daemon := got[0], got[1]
+	runner, daemon := got[0], got[2] // after the runner's user (inspect)
 	if strings.Contains(runner, "--network arsch-cache") || !strings.Contains(runner, "--network container:img-1-docker") ||
 		!strings.Contains(runner, "ACTIONS_RESULTS_URL=http://arsch-cache:8096/") || !strings.Contains(runner, "--entrypoint /bin/sh") {
 		t.Fatalf("runner %q", runner)
