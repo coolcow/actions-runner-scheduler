@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/manager"
 )
 
@@ -89,7 +90,7 @@ func TestStatusPageServesPageAndLog(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("next " + r.URL.Path)) })
 	tail := newLogTail(5)
 	fmt.Fprint(tail, "level=INFO msg=started\n")
-	h := statusPage(next, tail)
+	h := statusPage(next, tail, "", false)
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -131,7 +132,7 @@ func TestStatusPageServesPageAndLog(t *testing.T) {
 
 	// Without a tail (Linux nodes) there is no log.
 	rec = httptest.NewRecorder()
-	statusPage(next, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/log", nil))
+	statusPage(next, nil, "", false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/log", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("log without tail: %d", rec.Code)
 	}
@@ -188,5 +189,46 @@ func TestStatusURL(t *testing.T) {
 		if ln, err := listenStatus(""); ln != nil || err != nil {
 			t.Errorf("a Linux node without statusAddr listens: %v %v", ln, err)
 		}
+	}
+}
+
+func TestOverviewLinkLeadsToThisNode(t *testing.T) {
+	report := &config.Report{URL: "https://overview.example/arsch/api/report"}
+	for _, tc := range []struct {
+		name string
+		host *config.Host
+		link string
+		edit bool
+	}{
+		{"no overview", &config.Host{Name: "build-1"}, "", false},
+		{"reports only", &config.Host{Name: "build-1", Report: report}, "https://overview.example/arsch/#flow/build-1", false},
+		{"configured by the coordinator", &config.Host{Name: "build 1", Report: report, Central: &config.Central{}},
+			"https://overview.example/arsch/#settings/nodes/build%201", true},
+		{"root path", &config.Host{Name: "build-1", Report: &config.Report{URL: "http://10.0.0.1:8080/api/report"}, Central: &config.Central{}},
+			"http://10.0.0.1:8080/#settings/nodes/build-1", true},
+	} {
+		link, edit := overviewLink(tc.host)
+		if link != tc.link || edit != tc.edit {
+			t.Errorf("%s: %q %v, want %q %v", tc.name, link, edit, tc.link, tc.edit)
+		}
+	}
+}
+
+func TestStatusPageGivesTheOverviewLink(t *testing.T) {
+	next := http.NotFoundHandler()
+	get := func(h http.Handler) map[string]any {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/overview", nil))
+		var o map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil {
+			t.Fatalf("overview: %v %q", err, rec.Body.String())
+		}
+		return o
+	}
+	if o := get(statusPage(next, nil, "https://overview.example/#settings/nodes/build-1", true)); o["url"] != "https://overview.example/#settings/nodes/build-1" || o["edit"] != true {
+		t.Errorf("with overview: %v", o)
+	}
+	if o := get(statusPage(next, nil, "", false)); len(o) != 0 {
+		t.Errorf("without overview: %v", o)
 	}
 }

@@ -707,7 +707,8 @@ func runOnce(path, root string, check bool, log *slog.Logger) error {
 		if mirror != nil {
 			status = notFromRunners(mirror.net, status)
 		}
-		srv := &http.Server{Handler: statusPage(status, nodeTail), ReadHeaderTimeout: 5 * time.Second,
+		link, edit := overviewLink(host)
+		srv := &http.Server{Handler: statusPage(status, nodeTail, link, edit), ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 		go func() {
 			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

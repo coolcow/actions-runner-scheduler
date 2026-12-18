@@ -105,7 +105,9 @@ cannot be closed by accident:
 - **Status page** at `http://127.0.0.1:8095/` (or at `statusAddr` when `host.json` sets one; on
   another free port when 8095 is taken, which the log names): whether the node takes jobs, its
   classes with running and waiting jobs and why they wait, the budget in use and the last 300
-  lines of the log, refreshed every three seconds. Without `statusAddr` it is reachable only from
+  lines of the log, refreshed every three seconds. A node that reports to an overview has a
+  button there that opens it in the overview: at its settings (*Edit in the overview*) when the
+  coordinator keeps its configuration, since the status page changes nothing. Without `statusAddr` it is reachable only from
   the machine itself; the log is shown only there in any case.
 - **Log file** `C:\arsch\arsch.log`: at 5 MB it becomes `arsch.log.1`, so the log never takes
   more than 10 MB.

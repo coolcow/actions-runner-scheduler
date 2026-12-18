@@ -9,12 +9,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/coolcow/arsch/internal/config"
 	"github.com/coolcow/arsch/internal/manager"
 )
 
@@ -156,9 +158,29 @@ func nodeLog(console io.Writer, file io.Writer, tail *logTail) io.Writer {
 	return io.MultiWriter(out, tail)
 }
 
-// statusPage serves the page at / and, with a tail, the log at /log; the rest goes to next (the
-// node's /status, /api/state and /healthz).
-func statusPage(next http.Handler, tail *logTail) http.Handler {
+// overviewLink is where the status page's button leads: this node in the overview that takes its
+// reports, at its settings there when the coordinator keeps its configuration (the place to
+// change it: a change on the node would be overwritten), else in the job flow. Without an
+// overview there is no link, and edit says whether the link is for changing the node.
+func overviewLink(h *config.Host) (link string, edit bool) {
+	if h == nil || h.Report == nil || h.Report.URL == "" || h.Name == "" {
+		return "", false
+	}
+	base, err := overviewURL(h.Report.URL, "/")
+	if err != nil {
+		return "", false
+	}
+	name := url.PathEscape(h.Name)
+	if h.Central != nil {
+		return base + "#settings/nodes/" + name, true
+	}
+	return base + "#flow/" + name, false
+}
+
+// statusPage serves the page at /, the link to this node in the overview at /overview (link ""
+// for none) and, with a tail, the log at /log; the rest goes to next (the node's /status,
+// /api/state and /healthz).
+func statusPage(next http.Handler, tail *logTail, link string, edit bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			next.ServeHTTP(w, r)
@@ -170,6 +192,13 @@ func statusPage(next http.Handler, tail *logTail) http.Handler {
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:")
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = io.Copy(w, bytes.NewReader(statusPageHTML))
+		case "/overview":
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(struct {
+				URL  string `json:"url,omitempty"`
+				Edit bool   `json:"edit,omitempty"`
+			}{link, edit})
 		case "/log":
 			// The log only to a browser on this machine that asks for it by a local name (not a
 			// page that renamed itself to this address).

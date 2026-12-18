@@ -30,6 +30,8 @@ h1 small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
 .state { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 6px; color: var(--muted); font-size: 14px; }
 .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid currentColor; }
+.go { margin-left: auto; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.go:hover, .go:focus-visible { background: var(--accent); color: var(--card); }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 table { width: 100%; border-collapse: collapse; }
@@ -57,7 +59,7 @@ footer a { color: inherit; }
 <body>
 <header><div class="wrap">
   <h1>Actions Runner Scheduler <small id="host"></small></h1>
-  <div class="state"><span id="accepting" class="pill">connecting…</span><span id="version"></span><span id="updated"></span></div>
+  <div class="state"><span id="accepting" class="pill">connecting…</span><span id="version"></span><span id="updated"></span><a id="overview" class="go" target="_blank" rel="noopener" hidden></a></div>
 </div></header>
 <main class="wrap">
   <h2>Classes</h2>
@@ -72,7 +74,7 @@ footer a { color: inherit; }
     <div class="card"><pre id="log"></pre></div>
   </div>
 </main>
-<footer>This page only shows this node. <a href="https://arsch.dev">arsch.dev</a></footer>
+<footer>This page only shows this node; it changes nothing. <a href="https://arsch.dev">arsch.dev</a></footer>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -162,6 +164,15 @@ async function tick() {
     } catch (e) { /* the status above says it */ }
   }
 }
+// The overview this node reports to, if any: changes to the node are made there.
+fetch("overview", { cache: "no-store" }).then((r) => r.ok ? r.json() : {}).then((o) => {
+  if (!o.url || !/^https?:\/\//.test(o.url)) return;
+  const a = $("overview");
+  a.href = o.url;
+  a.textContent = o.edit ? "Edit in the overview ›" : "Open in the overview ›";
+  a.title = o.edit ? "This node's settings are kept by the coordinator; change them there." : "This node in the overview of all nodes.";
+  a.hidden = false;
+}).catch(() => { /* no button */ });
 tick();
 setInterval(tick, 3000);
 </script>
