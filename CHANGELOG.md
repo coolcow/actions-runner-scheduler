@@ -4,6 +4,15 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## 0.16.3 – 2026-12-18
+
+### Fixed
+
+- **Job containers on classes with their own Docker daemon:** a job with `container:` or
+  `services:` failed on a class with `runner.docker`. Runner and daemon now share the work
+  directory and the runner's externals in two volumes per runner, removed with it, and a rootless
+  daemon runs as the runner's user, so the job's containers can write the checkout.
+
 ## 0.16.2 – 2026-12-18
 
 ### Fixed
