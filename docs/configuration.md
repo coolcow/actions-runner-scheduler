@@ -242,10 +242,12 @@ and goes with it:
 - **Jobs in containers.** A job with `container:` or `services:` asks the daemon to mount the
   runner's work directory and externals. The runner and its daemon therefore share both, in two
   volumes per runner (`<runner>-work`, `<runner>-externals`) at the same paths: the `_work` and
-  `externals` directories beside the runner's command (`/home/runner/run.sh`: `/home/runner`). A
-  rootless daemon runs as the runner's user (read from its image), so root in a job's container
-  is that user outside and can write what the runner checked out; a runner that runs as root
-  keeps the image's own unprivileged user. The volumes go with the runner like the daemon.
+  `externals` directories beside the runner's command (`/home/runner/run.sh`: `/home/runner`). In
+  a rootless daemon's containers the runner's uid and gid (read from its image) are the same as
+  outside, so a container user of that uid owns the checkout, and root there may write it too. A
+  devcontainer adopts the runner's uid on its own; a `container:` job with another user
+  (`options: --user 1000`) cannot write the checkout. The volumes go with the runner like the
+  daemon.
 - **Faster pulls:** each job starts with an empty daemon. A registry mirror in the node's Docker
   (`registry-mirrors` in `daemon.json`) does not reach it; the node's [image cache](#image-cache)
   does.

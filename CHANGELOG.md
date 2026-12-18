@@ -4,6 +4,15 @@ What changed for people who run the scheduler. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/) from the first tagged release on.
 
+## Unreleased
+
+### Fixed
+
+- **Devcontainers and non-root job containers on classes with `runner.docker`:** the user of a
+  devcontainer (or a `container:` job that runs as the runner's uid) could not write the
+  checkout in a rootless daemon. The daemon now maps the runner's uid and gid to themselves in its
+  containers and keeps its own user; root in a job's container can still write the checkout.
+
 ## 0.16.3 – 2026-12-18
 
 ### Fixed

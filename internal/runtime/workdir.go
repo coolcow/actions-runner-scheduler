@@ -22,9 +22,12 @@ import (
 // mount at the same paths, as GitHub's Docker-in-Docker runners on Kubernetes do. The volumes
 // carry DaemonLabel and go with the runner (Remove, RemoveOrphanDaemons).
 //
-// Root in a job's container is the daemon's user outside it. A rootless daemon therefore runs as
-// the runner's user (Owner): the job writes what the runner checked out, and the runner removes
-// what the job wrote. Never as root: a runner that runs as root keeps the image's own user.
+// A rootless daemon's containers live in a user namespace: root there is the daemon's user
+// outside, every other id one of its subordinate ids. The runner's uid and gid are mapped to
+// themselves there (subIDs), so a container user of the runner's uid (a devcontainer adopts it)
+// owns the checkout, and root there may write it as well: its capabilities count for files whose
+// owner the namespace maps. The daemon keeps an unprivileged user of its own, never root and
+// never the runner's (a runner of that uid makes the daemon take another one).
 
 // WorkVolume and ExternalsVolume are the volumes a runner shares with its Docker daemon.
 func WorkVolume(runner string) string      { return runner + "-work" }
@@ -189,51 +192,76 @@ func (d Docker) giveWork(ctx context.Context, class config.Class, runner string,
 // (.local/share/docker) is one of the image's volumes.
 const daemonHome = "home/rootless"
 
-// prepareDaemonUser makes a created rootless daemon container ready to run as o: o in its
-// /etc/passwd and /etc/group, a range of ids for its containers in /etc/subuid and /etc/subgid,
-// and a home and a runtime directory it owns.
+// rootlessUID is the uid of the user of Docker's rootless image.
+const rootlessUID = 1000
+
+// daemonUser is the uid of a rootless daemon for a runner of uid runner: the image's own user,
+// or the next uid when the runner has that one.
+func daemonUser(runner int) int {
+	if runner == rootlessUID {
+		return rootlessUID + 1
+	}
+	return rootlessUID
+}
+
+// subIDs are the lines of /etc/subuid (or subgid) for the daemon's user: 65536 ids for the
+// containers of its jobs, with the runner's id (uid or gid) mapped to itself at its own place, so
+// that id is the same inside a job's container and outside. Inside, the ids count from 1 through
+// the ranges in their order. The range starts at 100000, or at 200000 when the runner's id is
+// in there. Root's id and the daemon's own are never mapped to themselves.
+func subIDs(daemon, id int) string {
+	start := 100000
+	if id >= start && id < start+65536 {
+		start = 200000
+	}
+	d := strconv.Itoa(daemon)
+	line := func(from, n int) string {
+		if n <= 0 {
+			return ""
+		}
+		return d + ":" + strconv.Itoa(from) + ":" + strconv.Itoa(n) + "\n"
+	}
+	if id <= 0 || id == daemon {
+		// Never root's id, and never the daemon's own: that is root inside already.
+		return line(start, 65536)
+	}
+	if id > 65536 {
+		// Beyond the ids inside: it keeps an id of its own there, after the range.
+		return line(start, 65536) + line(id, 1)
+	}
+	// Inside ids 1..id-1, then id itself, then the rest up to 65536.
+	return line(start, id-1) + line(id, 1) + line(start+id, 65536-id)
+}
+
+// prepareDaemonUser makes a created rootless daemon container ready for a runner of owner o:
+// ranges of ids that map o's ids to themselves, and, when the daemon cannot keep the image's
+// own user (daemonUser), that user in /etc/passwd and /etc/group with a home and a runtime
+// directory it owns.
 func (d Docker) prepareDaemonUser(ctx context.Context, daemon string, o Owner) error {
-	files := map[string]string{}
-	for _, f := range []string{"passwd", "group", "subuid", "subgid"} {
-		s, err := d.readFile(ctx, daemon, "/etc/"+f)
-		if err != nil {
-			return err
-		}
-		if s != "" && !strings.HasSuffix(s, "\n") {
-			s += "\n"
-		}
-		files[f] = s
-	}
-	uid, gid := strconv.Itoa(o.UID), strconv.Itoa(o.GID)
-	has := func(file, field string) bool {
-		for _, line := range strings.Split(files[file], "\n") {
-			if f := strings.Split(line, ":"); len(f) > 2 && f[2] == field {
-				return true
+	du := daemonUser(o.UID)
+	es := []entry{{name: "etc/subgid", data: subIDs(du, o.GID)}, {name: "etc/subuid", data: subIDs(du, o.UID)}}
+	if du != rootlessUID {
+		own := Owner{UID: du, GID: du}
+		id := strconv.Itoa(du)
+		for _, f := range []string{"passwd", "group"} {
+			s, err := d.readFile(ctx, daemon, "/etc/"+f)
+			if err != nil {
+				return err
 			}
+			if s != "" && !strings.HasSuffix(s, "\n") {
+				s += "\n"
+			}
+			if f == "passwd" {
+				s += "arsch-docker:x:" + id + ":" + id + ":arsch docker:/" + daemonHome + ":/bin/sh\n"
+			} else {
+				s += "arsch-docker:x:" + id + ":\n"
+			}
+			es = append(es, entry{name: "etc/" + f, data: s})
 		}
-		return false
-	}
-	if !has("passwd", uid) {
-		files["passwd"] += "arsch-runner:x:" + uid + ":" + gid + ":arsch runner:/" + daemonHome + ":/bin/sh\n"
-	}
-	if !has("group", gid) {
-		files["group"] += "arsch-runner:x:" + gid + ":\n"
-	}
-	// The same range as the image's own user: ids of the job's containers, never the node's.
-	files["subuid"] += uid + ":100000:65536\n"
-	files["subgid"] += uid + ":100000:65536\n"
-	var es []entry
-	names := make([]string, 0, len(files))
-	for f := range files {
-		names = append(names, f)
-	}
-	sort.Strings(names)
-	for _, f := range names {
-		es = append(es, entry{name: "etc/" + f, data: files[f]})
-	}
-	for _, dir := range []string{daemonHome + "/", daemonHome + "/.local/", daemonHome + "/.local/share/",
-		daemonHome + "/.local/share/docker/", "run/user/" + uid + "/"} {
-		es = append(es, entry{name: dir, own: o})
+		for _, dir := range []string{daemonHome + "/", daemonHome + "/.local/", daemonHome + "/.local/share/",
+			daemonHome + "/.local/share/docker/", "run/user/" + id + "/"} {
+			es = append(es, entry{name: dir, own: own})
+		}
 	}
 	return d.copyIn(ctx, daemon, es)
 }
