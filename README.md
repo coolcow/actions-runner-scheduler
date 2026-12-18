@@ -208,8 +208,8 @@ What each one does for a single job, where several now overlap:
 | | Docker per job | Warm runners | Actions cache on the node | Faster nodes first | Disk guard |
 |---|---|---|---|---|---|
 | runscaler | yes | yes (`min-runners`) | yes | single host | yes |
-| Zoomies | yes | yes (pool minimum) | not described | yes (host score) | not described |
-| **Actions Runner Scheduler** | yes (rootless, no socket) | yes (give way to waiting jobs) | yes (size limit) | yes (measured speed × preference) | no (size limits per cache only) |
+| Zoomies | yes | yes (pool minimum) | not described | yes (host score) | partly (a host below its disk reserve takes no new runner; no cleanup) |
+| **Actions Runner Scheduler** | yes (rootless, no socket) | yes (give way to waiting jobs) | yes (size limit) | yes (measured speed × preference) | yes (cleans up in steps when Docker's disk runs low) |
 
 From the projects' own documentation, December 2026; "not described" does not mean missing. What
 this project adds as a combination:
