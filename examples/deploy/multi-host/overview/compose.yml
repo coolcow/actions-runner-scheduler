@@ -16,7 +16,7 @@ name: ars-overview
 
 services:
   view:
-    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.16.1}
+    image: ghcr.io/coolcow/arsch-view:${TAG:-v0.16.2}
     restart: unless-stopped
     command: ["-view", "/etc/arsch/view.json"]
     environment:
@@ -48,7 +48,7 @@ services:
   # The MCP server for AI assistants (examples/mcp), only with --profile mcp. It holds no secret:
   # each request brings its sender's API token, which it passes on to the overview.
   mcp:
-    image: ghcr.io/coolcow/arsch-mcp:${TAG:-v0.16.1}
+    image: ghcr.io/coolcow/arsch-mcp:${TAG:-v0.16.2}
     profiles: [mcp]
     restart: unless-stopped
     depends_on: [view]
