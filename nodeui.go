@@ -170,6 +170,11 @@ func overviewLink(h *config.Host) (link string, edit bool) {
 	if err != nil {
 		return "", false
 	}
+	// Whatever report.url may carry for the node's own requests stays off the page.
+	if u, err := url.Parse(base); err == nil {
+		u.User = nil
+		base = u.String()
+	}
 	name := url.PathEscape(h.Name)
 	if h.Central != nil {
 		return base + "#settings/nodes/" + name, true

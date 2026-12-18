@@ -206,6 +206,8 @@ func TestOverviewLinkLeadsToThisNode(t *testing.T) {
 			"https://overview.example/arsch/#settings/nodes/build%201", true},
 		{"root path", &config.Host{Name: "build-1", Report: &config.Report{URL: "http://10.0.0.1:8080/api/report"}, Central: &config.Central{}},
 			"http://10.0.0.1:8080/#settings/nodes/build-1", true},
+		{"no user info", &config.Host{Name: "build-1", Report: &config.Report{URL: "https://user:secret@overview.example/api/report"}},
+			"https://overview.example/#flow/build-1", false},
 	} {
 		link, edit := overviewLink(tc.host)
 		if link != tc.link || edit != tc.edit {
